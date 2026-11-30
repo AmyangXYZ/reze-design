@@ -11,6 +11,7 @@
 // an AI), and one shape for every library kind beats one convenient one.
 
 import { bezierInterpolate, parseDirectives, type EffectParamDecl, type EffectParamValue } from "reze-engine"
+import { sameEffectLook } from "@/lib/effect-look"
 import { stockEffects } from "@/lib/stock"
 import type { EffectItem } from "@/lib/library"
 import type { EffectWindow } from "@/lib/effect-schedule"
@@ -326,7 +327,8 @@ fn foreground(ray: vec3f, uv: vec2f, time: f32, depth: f32) -> vec4f {
 //   #grid 768               simulation resolution, if you write fn gridStep
 //   #layer additive         the FIELD adds light instead of covering it
 //   #halfres                field mounts run at half resolution
-//   #param float speed 1.0 0 4    a dial the app builds a slider for
+//   #param float speed 1.0 0 4    a dial the app builds a slider for; end the
+//                           line with its label: — Speed | 速度
 //   #duration 3.0           how long ONE firing lasts, in seconds
 //
 // #anchor slots are DECLARATION ORDER: the first is slot 0. Any bone the model
@@ -467,5 +469,5 @@ fn noise2(p: vec2f) -> f32 {
 /** Does this effect's card show the stand-in cast? */
 export const previewHasCast = (wgsl: string) =>
   !stockEffects().some(
-    (e) => e.payload.wgsl === wgsl && (e.payload as { preview?: { cast?: unknown } }).preview?.cast === false,
+    (e) => sameEffectLook(e.payload.wgsl, wgsl) && (e.payload as { preview?: { cast?: unknown } }).preview?.cast === false,
   )

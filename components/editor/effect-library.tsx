@@ -18,6 +18,7 @@ import {
   NEW_EFFECT_TEMPLATE,
   type AppliedEffect,
 } from "@/lib/effects"
+import { sameEffectLook } from "@/lib/effect-look"
 import { EffectPreview } from "@/components/editor/effect-preview"
 import {
   DETAIL_ACTION,
@@ -93,7 +94,7 @@ export function EffectLibrary(props: LibraryProps) {
 /** Whether an applied effect is this card's: its entry, or its code. By value
  *  as the document pins it (lib/refs.ts) — an applied copy's id goes stale
  *  when its draft is published, and the card has to know it all the same. */
-export const wears = (a: AppliedEffect, e: EffectItem) => a.id === e.id || a.wgsl === e.payload.wgsl
+export const wears = (a: AppliedEffect, e: EffectItem) => a.id === e.id || sameEffectLook(a.wgsl, e.payload.wgsl)
 
 /** The card's own applied entry when the scene wears it — so opening the editor
  *  on a card edits what is RUNNING rather than the library's pristine copy. */

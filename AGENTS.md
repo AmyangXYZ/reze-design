@@ -179,8 +179,8 @@ else travels inline. Two consequences:
 - **Compare looks with `sameGraphLook` (`lib/materials.ts`) and `sameGradeLook`
   (`lib/grade.ts`), never with `JSON.stringify`.** Published payloads come back
   from Postgres `jsonb`, which reorders object keys, so comparing JSON text
-  stops matching the moment a look is published. Effects compare their WGSL
-  text, which is a plain string.
+  stops matching the moment a look is published. Effects compare with
+  `sameEffectLook` (`lib/effect-look.ts`): their WGSL without its captions.
 - **Publishing a scene is blocked while it wears a look that matches nothing
   reachable** (`unpublishedUses`). So whatever creates a new look, whether a
   person's editor or an AI tool, must save it as a draft. Otherwise the user is

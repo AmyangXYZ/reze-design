@@ -535,6 +535,10 @@ is a note.
 #param float speed 1.0 0 4 a dial: float name default [min max]
 #param color tint #3b82f6  a colour dial, hex default
 #param vec3 offset 0 1 0   a vector dial
+#param int count 8 1 32    a whole-number dial
+#param bool ring true      a switch: 0 or 1 in the shader
+#param enum mode *rain|雨 dots|点阵   a list, * the default: the choice's index
+#param float fall 24 0 60 — Fall speed | 下落速度
 #duration 3.0              one firing lasts 3 s — the effect is a HIT
 #dissolve                  takes its subjects apart and back
 #ground #202020 grain 0.3  replaces the floor while installed
@@ -551,6 +555,11 @@ is a note.
   a foreground compared against `depth` along every silhouette.
 - **`#duration`** makes the effect a hit with an arc; without it the effect is
   ambient (rain, stars, fog).
+- **A dial's labels** follow its line as `— English | 中文`: the panel shows the one
+  in the reader's language, and the dial's name where there is none. The `|` is
+  what makes it a label; a note without one is only a note. An `enum` choice takes
+  its Chinese after its own `|`, with no spaces. Write both languages on every
+  dial, and keep longer explanations in a `//` line below it.
 - **`#param`** values are read as `params.<name>`. The app builds the controls, so
   what the panel offers and what the shader reads never come apart.
 - **`#dissolve`** timings come from `const DISSOLVE_APART/GONE/BACK/WHOLE` or

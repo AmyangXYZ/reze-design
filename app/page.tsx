@@ -203,6 +203,7 @@ import { buildZip } from "@/lib/bundle"
 import { resolveSceneRefs } from "@/lib/resolve-refs"
 import type { LaneRow } from "@/components/scene/effect-lanes"
 import { curveable, type DialCurvesData } from "@/components/scene/dial-curves"
+import { labelledDials } from "@/lib/effect-look"
 import { effectRef, gradeRef, graphRef, unpublishedUses } from "@/lib/refs"
 import { ShareSceneDialog, type ScenePublishSource } from "@/components/editor/share-scene"
 import { clearLocalBundle, loadLocalBundle, loadModelLooks, saveLocalBundle, saveModelLooks } from "@/lib/asset-store"
@@ -6223,11 +6224,11 @@ function Lab() {
   const curveEffect = curveFx ? (bgEffects.find((e) => (e.uid ?? e.id) === curveFx.uid) ?? null) : null
   const curveDecls = useMemo(
     (): EffectParamDecl[] =>
-      (curveFx ? (effectSurface[curveFx.uid]?.params ?? []) : [])
+      (curveFx && curveEffect ? labelledDials(curveEffect.wgsl, effectSurface[curveFx.uid]?.params ?? []) : [])
         .filter(curveable)
         // The tab reads in the viewer's language, as the dial panel does.
         .map((d) => ({ ...d, label: (locale === "zh" ? (d.labelZh ?? d.label) : d.label) ?? d.name })),
-    [curveFx, effectSurface, locale],
+    [curveFx, curveEffect, effectSurface, locale],
   )
   // The plain values the curves start from: the dials'.
   const curvePlain: Record<string, EffectParamValue> | undefined = curveEffect?.params
@@ -8177,7 +8178,7 @@ function Lab() {
   const effectsTopFirst = [...bgEffects].reverse()
   const effectFx = effectsTopFirst.find((e) => e.uid === selectedEffect) ?? effectsTopFirst[0] ?? null
   const effectFxUid = effectFx?.uid ?? ""
-  const effectFxDecls = effectSurface[effectFxUid]?.params ?? []
+  const effectFxDecls = effectFx ? labelledDials(effectFx.wgsl, effectSurface[effectFxUid]?.params ?? []) : []
   // Who it plays to, only for an effect that reads the cast: a rain effect is
   // handed nothing to aim.
   const effectFxAimable = (effectSurface[effectFxUid]?.readsCast ?? false) && cast.length > 1

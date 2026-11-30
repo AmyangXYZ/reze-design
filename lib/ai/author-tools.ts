@@ -80,7 +80,7 @@ export const AUTHOR_TOOLS: SceneTool[] = [
   {
     name: "write_effect",
     description:
-      "Write a new WGSL effect, or rewrite one in the scene (`replace`: its id or name — it keeps that effect's timing and cast). It is compiled against the whole scene; if it fails, nothing changes and you get the compiler's line:col errors to fix and try again. If it compiles, it is saved to the user's drafts and added to the scene. Loops must have a fixed bound (a literal up to 256, an rz…Count(), arrayLength, or a #param) — `while` and `loop` are refused. Capture or filmstrip afterwards to see it.",
+      "Write a new WGSL effect, or rewrite one in the scene (`replace`: its id or name — it keeps that effect's timing and cast). It is compiled against the whole scene; if it fails, nothing changes and you get the compiler's line:col errors to fix and try again. If it compiles, it is saved to the user's drafts and added to the scene. Loops must have a fixed bound (a literal up to 256, an rz…Count(), arrayLength, or a #param) — `while` and `loop` are refused. Label every dial in both languages, `#param float FALL 24 0 60 — Fall speed | 下落速度`, and an enum's choices as `rain|雨`: the panel shows the reader's language. Capture or filmstrip afterwards to see it.",
     parameters: {
       type: "object",
       properties: {

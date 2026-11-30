@@ -10,6 +10,7 @@
 // again after a reload: the source comes back from the document, the pictures
 // from the stage's own files.
 
+import { findEffectLook } from "@/lib/effect-look"
 import { stockEffects, subscribeStock } from "@/lib/stock"
 
 type EffectTexture = { source: ImageBitmap; srgb: boolean } | null
@@ -40,7 +41,7 @@ export function subscribeEffectTextures(cb: () => void): () => void {
 // it again with them, as a stage's do.
 type PictureSpec = { url: string; srgb?: boolean } | null
 const stockPictures = (wgsl: string): PictureSpec[] | undefined => {
-  const payload = stockEffects().find((e) => e.payload.wgsl === wgsl)?.payload as { textures?: unknown } | undefined
+  const payload = findEffectLook(stockEffects(), wgsl)?.payload as { textures?: unknown } | undefined
   return Array.isArray(payload?.textures) ? (payload.textures as PictureSpec[]) : undefined
 }
 const loading = new Set<string>()

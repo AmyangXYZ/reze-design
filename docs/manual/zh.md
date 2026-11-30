@@ -450,6 +450,10 @@ fn foreground (§2.3)，带有场景深度
 #param float speed 1.0 0 4 a dial: float name default [min max]
 #param color tint #3b82f6  a colour dial, hex default
 #param vec3 offset 0 1 0   a vector dial
+#param int count 8 1 32    a whole-number dial
+#param bool ring true      a switch: 0 or 1 in the shader
+#param enum mode *rain|雨 dots|点阵   a list, * the default: the choice's index
+#param float fall 24 0 60 — Fall speed | 下落速度
 #duration 3.0              one firing lasts 3 s — the effect is a HIT
 #dissolve                  takes its subjects apart and back
 #ground #202020 grain 0.3  replaces the floor while installed
@@ -462,6 +466,7 @@ fn foreground (§2.3)，带有场景深度
 - **`#halfres`** 适合柔和的效果。alpha 有硬边时不要用，例如与 `depth` 比较的前景特效在每条
   轮廓上都有硬边。
 - **`#duration`** 让特效成为有起止的一次性效果；不声明则是持续性的（雨、星空、雾）。
+- **参数的名称**写在该行末尾：`— English | 中文`，面板按界面语言显示，没写则显示参数名。有 `|` 才算名称，没有 `|` 的只是备注。`enum` 的选项在自己的 `|` 后写中文，中间不留空格。请给每个参数写上中英文两种名称，较长的说明放在下一行的 `//` 注释里。
 - **`#param`** 的值通过 `params.<名称>` 读取。界面据此生成控件，面板和着色器读取的值始终一致。
 - **`#dissolve`** 的时间来自 `const DISSOLVE_APART/GONE/BACK/WHOLE`，或同名的 `#param`。
 - **`#mirror`** 的镜面由名为 `POS_X/Y/Z`、`ROT_X/Y/Z`、`WIDTH`、`HEIGHT`、`TINT`、`BLUR`、

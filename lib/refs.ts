@@ -8,6 +8,7 @@
 
 import { DEFAULT_GRAPH, UNLIT_GRAPH, type ShaderGraph } from "reze-engine"
 import { stockEffects, stockGrades, stockGraphs } from "@/lib/stock"
+import { findEffectLook, sameEffectLook } from "@/lib/effect-look"
 import { sameGradeLook, type GradeSpec } from "@/lib/grade"
 import { sameGraphLook } from "@/lib/materials"
 import { stageLightmapGraph, stageLightSheetGraph, stagePbrGraph, stageSheetGraph } from "@/lib/gltf-stage"
@@ -42,7 +43,7 @@ export function graphLibraryName(graph: ShaderGraph): string | undefined {
 }
 
 function effectMatch(wgsl: string): EffectItem | undefined {
-  return candidates<EffectItem>("effect", stockEffects()).find((i) => i.payload.wgsl === wgsl)
+  return findEffectLook(candidates<EffectItem>("effect", stockEffects()), wgsl)
 }
 
 export function effectRef(wgsl: string): ItemRef | undefined {
@@ -192,7 +193,7 @@ export function unpublishedUses(
     if (e.stage) continue
     const hit = effectMatch(e.wgsl)
     const use = { kind: "effect" as const, name: e.name, payload: { wgsl: e.wgsl } }
-    if (!hit) out.push({ ...use, reason: "missing", draft: drafts.effect.find((d) => (d.payload as { wgsl: string }).wgsl === e.wgsl) })
+    if (!hit) out.push({ ...use, reason: "missing", draft: drafts.effect.find((d) => sameEffectLook((d.payload as { wgsl: string }).wgsl, e.wgsl)) })
     else if (!reachable(hit, visibility)) out.push({ ...use, reason: "private" })
   }
   const seen = new Set<string>()

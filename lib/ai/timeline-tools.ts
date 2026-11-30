@@ -304,7 +304,10 @@ export const TIMELINE_TOOLS: SceneTool[] = [
                   default: p.kind === "enum" ? p.options?.[Number(p.value)]?.id : p.kind === "bool" ? p.value === 1 : p.value,
                   ...(p.min !== undefined ? { min: p.min, max: p.max } : {}),
                   ...(p.options ? { options: p.options.map((o) => o.id) } : {}),
+                  ...(p.options?.some((o) => o.labelZh) ? { optionsZh: p.options.map((o) => o.labelZh ?? o.id) } : {}),
                   ...(p.label ? { label: p.label } : {}),
+                  // What a Chinese-speaking user calls it; pass `name`.
+                  ...(p.labelZh ? { zh: p.labelZh } : {}),
                 }))
               : d.params.map((p) => p.name),
           }
