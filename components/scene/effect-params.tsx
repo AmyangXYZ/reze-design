@@ -296,7 +296,7 @@ export function EffectParams({
       const v: EffectPointValue =
         set !== undefined && typeof set === "object" && "x" in set ? set : { x: base[0], y: base[1], z: base[2] }
       // A point is a place in the world: a range that reaches round a stage.
-      const reach = (i: number) => (d.kind === "point" ? Math.max(20, Math.abs(base[i]) * 2) : impliedMax(base[i]))
+      const reach = (i: number) => (d.kind === "point" ? Math.max(100, Math.abs(base[i]) * 2) : impliedMax(base[i]))
       const NOBODY = "\u0000nobody"
       return (
         <div className="flex flex-col">
@@ -309,7 +309,7 @@ export function EffectParams({
               value={v[axis]}
               min={-reach(i)}
               max={reach(i)}
-              step={reach(i) / 100}
+              step={d.kind === "point" ? 0.1 : reach(i) / 100}
               onChange={(n) => change(d, { ...v, [axis]: n })}
               onPreview={preview && ((n) => preview(d, { ...v, [axis]: n }))}
               fmt={(n) => n.toFixed(2)}

@@ -242,6 +242,7 @@ import {
   type AppliedEffect,
   copiesPerCharacter,
   followsCharacter,
+  mergeSetCopies,
   readsXray,
   xrayDefaultCut,
   XRAY_UNGROUPED,
@@ -4383,6 +4384,7 @@ function Lab() {
    */
   useEffect(() => {
     if (effectEditor || castIdList.length < 2) return
+    if (mergeSetCopies(bgEffects) !== bgEffects) return setBgEffects(mergeSetCopies)
     const shared = (e: AppliedEffect) => !e.stage && followsCharacter(e.wgsl) && (e.models?.length ?? castIdList.length) > 1
     if (!bgEffects.some(shared)) return
     setBgEffects((list) =>
@@ -8201,12 +8203,18 @@ function Lab() {
    *  ticked gets a copy of her own, starting from the dials on screen, after
    *  its other copies; one unticked loses hers. */
   /** Several wear it: the panel tunes them all, or one picked character. */
-  const effectFxShared = effectFxAimable && effectFxWearers.length > 1
+  const effectFxOwned = !!effectFx && followsCharacter(effectFx.wgsl) && !effectFx.stage
+  const effectFxShared = effectFxAimable && effectFxOwned && effectFxWearers.length > 1
   const effectFxScope = effectFxShared && effectFxWearers.some((m) => m.id === effectScope) ? effectScope : "all"
   /** The copies a dial change goes to: every wearer's under All, else the one shown. */
   const effectFxTargets = effectFxShared && effectFxScope === "all" ? effectFxCopies.flatMap((e) => (e.uid ? [e.uid] : [])) : [effectFxUid]
   const setEffectWearers = (picked: string[] | undefined) => {
     if (!effectFx) return
+    // A scene effect stays one copy, aimed at the picked.
+    if (!effectFxOwned) {
+      setBgEffects(bgEffects.map((e) => (e.uid === effectFx.uid ? { ...e, models: picked } : e)))
+      return
+    }
     const next = picked ?? castIdList
     const key = fxTabKey(effectFx)
     const have = new Set(effectFxCopies.flatMap((e) => e.models ?? []))

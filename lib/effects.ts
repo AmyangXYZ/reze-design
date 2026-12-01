@@ -63,7 +63,35 @@ export function xrayDefaultCut(groups: readonly { id: string; renderClass?: stri
 }
 
 export function followsCharacter(wgsl: string): boolean {
-  return /\brz(?:Subject|Anchor|Trail|TrailCount)\s*\(/.test(wgsl) || /^#anchor\b/m.test(wgsl) || /^#param\s+bone\b/m.test(wgsl)
+  if (readsBones(wgsl)) return true
+  return /\brzSubject\s*\(/.test(wgsl) && !isCastSet(wgsl)
+}
+
+const readsBones = (wgsl: string): boolean =>
+  /\brz(?:Anchor|Trail|TrailCount)\s*\(/.test(wgsl) || /^#anchor\b/m.test(wgsl) || /^#param\s+bone\b/m.test(wgsl)
+
+/** A background that asks where the cast stands: the set everyone stands in
+ *  front of, one for the scene. A copy each would paint over one another. */
+const isCastSet = (wgsl: string): boolean =>
+  /\brzSubject\s*\(/.test(wgsl) && /^[ \t]*fn\s+background\s*\(/m.test(wgsl) && !readsBones(wgsl)
+
+/** Sets a scene holds as one copy per character, from when they went on that
+ *  way, as the one set they are: the first copy, on everyone. The same list
+ *  back when there are none. */
+export function mergeSetCopies(list: AppliedEffect[]): AppliedEffect[] {
+  const copyOf = (e: AppliedEffect) => !e.stage && e.models?.length === 1 && isCastSet(e.wgsl)
+  const count = new Map<string, number>()
+  for (const e of list) if (copyOf(e)) count.set(e.id, (count.get(e.id) ?? 0) + 1)
+  if (![...count.values()].some((n) => n > 1)) return list
+  const seen = new Set<string>()
+  return list.flatMap((e) => {
+    if (!copyOf(e) || (count.get(e.id) ?? 0) < 2) return [e]
+    if (seen.has(e.id)) return []
+    seen.add(e.id)
+    const { models: _models, ...one } = e
+    void _models
+    return [one]
+  })
 }
 
 /**
