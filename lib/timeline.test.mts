@@ -85,8 +85,14 @@ pushTimeline(engine, timelineOf({ effects: [{}] }))
 eq(writes.filter((w) => w.startsWith("track")), ["track 0 GLOW null"], "a dial no longer keyed is handed back")
 
 // ── The frame ─────────────────────────────────────────────────────────────
-type Fake = { visible: boolean; setVisible(on: boolean): void }
-const fake = (visible = true): Fake => ({ visible, setVisible(on) { this.visible = on } })
+type Fake = { visible: boolean; setVisible(on: boolean): void; getMaterials(): { name: string }[]; update(): boolean }
+const fake = (visible = true): Fake => ({
+  visible,
+  setVisible(on) { this.visible = on },
+  getMaterials: () => [{ name: "card" }],
+  update: () => true,
+})
+const planeWrites: string[] = []
 const models: Record<string, Fake> = { miku: fake(), "miku-costume": fake(), sword: fake() }
 const dissolve: Record<string, number> = {}
 const partDissolve: Record<string, Readonly<Record<string, number>> | null> = {}
@@ -95,7 +101,15 @@ const frameEngine = {
   setModelDissolve: (id: string, v: number) => ((dissolve[id] = v), true),
   setMaterialDissolve: (id: string, v: Readonly<Record<string, number>> | null) => ((partDissolve[id] = v), true),
   setModelPhysicsWhileHidden: () => true,
-  setModelTransform: () => {},
+  setModelTransform: (id: string, t: { position?: unknown; scale?: number }) => void planeWrites.push(`transform ${id} ${t.position ? "placed" : "scaled"}`),
+  setModelParent: (id: string, parent: string | null, bone?: string) => {
+    planeWrites.push(`parent ${id} ${parent} ${bone ?? ""}`)
+    return parent === null || parent in models
+  },
+  setMaterialUniforms: (id: string, _m: string, p: { diffuse?: readonly number[] }) => {
+    planeWrites.push(`light ${id} ${p.diffuse?.[0].toFixed(3)}`)
+    return true
+  },
 }
 const at = (t: SceneTimeline, f: number) => {
   applyTimelineFrame(frameEngine, t, f)
@@ -149,6 +163,35 @@ eq("dress" in (partDissolve.miku ?? {}), false, "a material with an empty lane i
   eq(onStageAt(t, "sword", 160).visible, true, "dropped, it answers to itself")
   const loop = { visibility: {}, parents: { a: [hold(0, "b")], b: [hold(0, "a")] } }
   eq(onStageAt(loop, "a", 0).visible, true, "a cycle ends")
+}
+
+// A hung card rides its bone, keeps its light, and leaves the stage with its holder.
+{
+  const transform = { position: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], scale: 1 }
+  const card = (model: string, extra = {}) => ({ id: "card", transform, attach: { model, bone: "頭" }, ...extra })
+  models.card = fake()
+  models.miku.visible = true
+  const hung = timelineOf({ models: [{ id: "miku", visibility: [{ start: 0, end: 100 }] }], planes: [card("miku", { brightness: 0.5, dim: 1 })] })
+  applyTimelineFrame(frameEngine, hung, 10)
+  eq(planeWrites, ["parent card miku 頭", "transform card scaled", "light card 0.000"], "on its bone, under a full mask")
+  planeWrites.length = 0
+  applyTimelineFrame(frameEngine, hung, 11)
+  eq(planeWrites, [], "a still card writes nothing")
+  eq(models.card.visible, true, "up with its holder")
+  applyTimelineFrame(frameEngine, hung, 120)
+  eq(models.card.visible, false, "gone with its holder")
+  const keyed = timelineOf({ planes: [card("miku", { keys: { brightness: [{ frame: 0, value: 2 }, { frame: 10, value: 1 }] } })] })
+  planeWrites.length = 0
+  applyTimelineFrame(frameEngine, keyed, 0)
+  applyTimelineFrame(frameEngine, keyed, 10)
+  eq(planeWrites.filter((w) => w.startsWith("light")), ["light card 4.595", "light card 1.000"], "its light is keyed")
+  // A holder not loaded is asked for again, the card standing meanwhile.
+  const waiting = timelineOf({ planes: [card("nobody")] })
+  planeWrites.length = 0
+  applyTimelineFrame(frameEngine, waiting, 0)
+  applyTimelineFrame(frameEngine, waiting, 1)
+  eq(planeWrites.filter((w) => w.startsWith("parent card nobody")).length, 2, "a missing holder is tried again")
+  delete models.card
 }
 
 if (failures) {

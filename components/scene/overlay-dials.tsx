@@ -1,7 +1,7 @@
 "use client"
 
-// The picked overlay's dials in the dock: its exact size in the export's
-// pixels, then its fields on the effect dials' panel (keying at the playhead,
+// The picked overlay's dials in the dock: the bone it follows, its exact size
+// (the export's pixels, or world units on a bone), then its fields on the effect dials' panel (keying at the playhead,
 // a drag shown at once and written on release). A drag on the canvas shows
 // here as it happens, read from the drag store — this panel re-renders with
 // it, the page does not.
@@ -10,8 +10,11 @@ import { useSyncExternalStore } from "react"
 import { SliderRow } from "@/components/scene/scene-sidebar"
 import { EffectParams } from "@/components/scene/effect-params"
 import { SizeRow } from "@/components/scene/size-row"
+import { AttachRows, type AttachTarget } from "@/components/scene/attach-rows"
 import { InsertKeysLine } from "@/components/scene/insert-keys-line"
 import {
+  OVERLAY_UNITS,
+  overlayAttach,
   overlayDecls,
   overlayDrag,
   overlayFieldsAt,
@@ -22,6 +25,7 @@ import {
 
 export function OverlayDials({
   overlay,
+  cast,
   labels,
   sizeLabel,
   insertLabel,
@@ -35,6 +39,8 @@ export function OverlayDials({
   onLayer,
 }: {
   overlay: LiveOverlay
+  /** Who it can follow. */
+  cast: AttachTarget[]
   labels: Record<OverlayField, string>
   sizeLabel: string
   insertLabel: string
@@ -60,16 +66,19 @@ export function OverlayDials({
   const patch = drag?.id === overlay.id ? drag.patch : null
   const shown: LiveOverlay = patch ? { ...overlay, ...patch, keys: withoutFields(overlay.keys, patch) } : overlay
   const setSize = (size: number) => onUpdate(overlayFieldsAt(overlay, { size }, Math.round(frameNow())))
+  // What a size of 1 measures.
+  const unit = overlay.attach ? OVERLAY_UNITS : outHeight
   return (
     <div className="mt-3.5">
       <InsertKeysLine label={insertLabel} onInsert={onInsertKeys} />
+      <AttachRows attach={overlay.attach} cast={cast} onAttach={(a) => onUpdate(overlayAttach(overlay, a))} prefer="頭" />
       <SizeRow
         label={sizeLabel}
-        width={shown.size * outHeight * overlay.aspect}
-        height={shown.size * outHeight}
-        onWidth={(w) => setSize(w / overlay.aspect / outHeight)}
-        onHeight={(h) => setSize(h / outHeight)}
-        digits={0}
+        width={shown.size * unit * overlay.aspect}
+        height={shown.size * unit}
+        onWidth={(w) => setSize(w / overlay.aspect / unit)}
+        onHeight={(h) => setSize(h / unit)}
+        digits={overlay.attach ? 1 : 0}
       />
       <EffectParams
         decls={overlayDecls(shown, labels)}

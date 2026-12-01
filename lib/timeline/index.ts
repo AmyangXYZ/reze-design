@@ -41,8 +41,7 @@ import { visibilityAt, type VisibilityState, type VisibilityWindow } from "./vis
 import { applyLampFrame } from "./lights"
 import { applyStageTintFrame } from "./stage-tint"
 import { applyUniformFrame } from "./uniforms"
-import { applyPlaneFrame } from "./planes"
-import type { SceneStageTransform } from "@/lib/scene"
+import { applyPlaneFrame, type PlaneEngine, type PlaneTrack } from "./planes"
 
 export * from "./visibility"
 export * from "./parents"
@@ -84,9 +83,9 @@ export type SceneTimeline = {
   /** Every prop's parent track by id: its start hold at frame 0, then each
    *  switch. See parentTrackOf. */
   parents: Record<string, SceneParentKey[]>
-  /** The keyed cards by model id: each one's placement and its keys. A card
-   *  with no keys stands where it was put and is not here. */
-  planes: Record<string, { transform: SceneStageTransform; keys: Record<string, DialKey[]> }>
+  /** The keyed or hung cards by model id: each one's placement, its light, its
+   *  keys and what it hangs from. Any other stands where it was put. */
+  planes: Record<string, PlaneTrack>
 }
 
 /** What a timeline is read from. Every part is optional so a caller that owns
@@ -103,7 +102,7 @@ export type TimelineSource = {
   props?: readonly (PropTrackSource & { id: string })[]
   effects?: readonly { influence?: number; window?: EffectWindow[]; models?: string[]; keys?: Record<string, DialKey[]> }[]
   /** The cards: on stage by their lanes, placed by their keys. */
-  planes?: readonly { id: string; transform: SceneStageTransform; visibility?: VisibilityWindow[]; keys?: Record<string, DialKey[]> }[]
+  planes?: readonly (PlaneTrack & { id: string; visibility?: VisibilityWindow[] })[]
 }
 
 /** The scene's timed parts, read off its state. Pure. */
@@ -112,10 +111,17 @@ export function timelineOf({ models = [], props = [], effects = [], planes = [] 
   for (const m of models) if (m.visibility?.length) visibility[m.id] = m.visibility
   // A card is a model to the engine, so its lane is one more model's.
   for (const p of planes) if (p.visibility?.length) visibility[p.id] = p.visibility
-  const keyedPlanes: SceneTimeline["planes"] = {}
+  const livePlanes: SceneTimeline["planes"] = {}
   for (const p of planes) {
     const keys = Object.fromEntries(Object.entries(p.keys ?? {}).filter(([, ks]) => ks.length > 0))
-    if (Object.keys(keys).length) keyedPlanes[p.id] = { transform: p.transform, keys }
+    if (Object.keys(keys).length || p.attach)
+      livePlanes[p.id] = {
+        transform: p.transform,
+        keys,
+        ...(p.attach ? { attach: p.attach } : {}),
+        ...(p.brightness !== undefined ? { brightness: p.brightness } : {}),
+        ...(p.dim !== undefined ? { dim: p.dim } : {}),
+      }
   }
   const parts: SceneTimeline["parts"] = {}
   for (const m of models) {
@@ -129,7 +135,7 @@ export function timelineOf({ models = [], props = [], effects = [], planes = [] 
     parts,
     effects: effects.map((e) => ({ influence: e.influence ?? 1, window: e.window ?? null, models: e.models ?? null, keys: e.keys ?? null })),
     parents,
-    planes: keyedPlanes,
+    planes: livePlanes,
   }
 }
 
@@ -205,8 +211,7 @@ export function pushTimeline(
 }
 
 /** As much of the engine as the frame needs: who is loaded, and the dissolve dial. */
-type FrameEngine = Parameters<typeof applyPlaneFrame>[0] & {
-  getModel(id: string): { visible: boolean; setVisible(on: boolean): void } | null | undefined
+type FrameEngine = PlaneEngine & {
   setModelDissolve(id: string, value: number): boolean
   setMaterialDissolve(id: string, values: Readonly<Record<string, number>> | null): boolean
 }
@@ -239,21 +244,23 @@ export function applyTimelineFrame(engine: FrameEngine, timeline: SceneTimeline,
   // The game props' keyed material values, at this frame (uniforms.ts).
   // Nothing when no look keys any or the frame has not moved.
   applyUniformFrame(engine, frame)
-  // The keyed cards, where their keys put them at this frame.
+  // The keyed and hung cards, where they are at this frame.
   applyPlaneFrame(engine, timeline.planes, frame)
   const lanes = timeline.visibility
   const shown = (id: string) => onStageAt(timeline, id, frame)
   for (const id in lanes) {
-    if (id in timeline.parents) continue
+    if (id in timeline.parents || timeline.planes[id]?.attach) continue
     const model = engine.getModel(id)
     if (!model) continue
     const state = shown(id)
     if (model.visible !== state.visible) model.setVisible(state.visible)
     engine.setModelDissolve(id, state.dissolve)
   }
-  // The props, each by its own lane AND its holder's: a prop in a hand leaves
-  // the stage with the hand.
-  for (const id in timeline.parents) {
+  // The props and the hung cards, each by its own lane AND its holder's: a prop
+  // in a hand leaves the stage with the hand.
+  const held = Object.keys(timeline.parents)
+  for (const id in timeline.planes) if (timeline.planes[id].attach) held.push(id)
+  for (const id of held) {
     const model = engine.getModel(id)
     if (!model) continue
     const state = shown(id)
@@ -275,22 +282,22 @@ export function applyTimelineFrame(engine: FrameEngine, timeline: SceneTimeline,
 }
 
 /**
- * A model's state at this frame: its own lane, and for a prop held at this
- * frame, its holder's too: on stage while both are, as much of it as the less
+ * A model's state at this frame: its own lane, and for a prop or a card held at
+ * this frame, its holder's too: on stage while both are, as much of it as the less
  * of the two. A free prop answers to its own lane alone. `seen` stops a prop
  * keyed into a hand that is, through some chain, its own.
  */
 export function onStageAt(
-  timeline: Pick<SceneTimeline, "visibility" | "parents">,
+  timeline: Pick<SceneTimeline, "visibility" | "parents"> & Partial<Pick<SceneTimeline, "planes">>,
   id: string,
   frame: number,
   seen: ReadonlySet<string> = new Set(),
 ): VisibilityState {
   const own = visibilityAt(timeline.visibility[id], frame)
-  const track = timeline.parents[id]
-  if (!track || !own.visible) return own
+  const track = timeline.parents[id] ?? []
+  if (!own.visible) return own
   let at = -1
-  let holder: string | null = null
+  let holder: string | null = timeline.planes?.[id]?.attach?.model ?? null
   for (const k of track)
     if (k.frame <= frame && k.frame >= at) {
       at = k.frame

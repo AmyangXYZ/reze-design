@@ -31,12 +31,13 @@ export function SceneBackdrop({
   // data-keep on whatever renders: the backdrop is scene, and stays when the UI
   // is hidden (components/scene/hide-ui.tsx).
   if (!media) return null
+  const lit = media.gain !== undefined && media.gain !== 1 ? { ...style, filter: `brightness(${media.gain})` } : style
   if (media.kind === "image")
     // eslint-disable-next-line @next/next/no-img-element
-    return <img data-keep src={media.url} alt="" className={className} style={style} />
+    return <img data-keep src={media.url} alt="" className={className} style={lit} />
   // A gif/webp/apng, painted per frame by the clip's clock — an <img> would
   // animate on the browser's clock instead, and an export would freeze it.
-  if (moving) return <canvas data-keep ref={canvasRef} className={className} style={style} />
+  if (moving) return <canvas data-keep ref={canvasRef} className={className} style={lit} />
   if (media.kind === "video")
     return (
       // Played natively — the compositor handles the frames, which is what holds
@@ -55,7 +56,7 @@ export function SceneBackdrop({
         playsInline
         preload="auto"
         className={className}
-        style={style}
+        style={lit}
       />
     )
   return null

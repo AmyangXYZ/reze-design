@@ -43,7 +43,7 @@ export type SceneSnapshot = {
 }
 
 /** A plane without its picture or its size. */
-export type PlanePlacement = Pick<ScenePlane, "transform" | "visibility" | "keys"> & { id: string }
+export type PlanePlacement = Pick<ScenePlane, "transform" | "visibility" | "keys" | "attach" | "brightness" | "dim"> & { id: string }
 
 /** An overlay without its picture: what an undo can put back. */
 export type OverlayPlacement = Omit<SceneOverlay, "asset" | "aspect">

@@ -11,6 +11,7 @@
 import type { BundleEntry } from "@/lib/bundle"
 import type { EngineModelInfo, PropInfo, StageInfo } from "@/hooks/use-engine"
 import type { AssetRef, ModelSource, SceneBackground, SceneModel, SceneOverlay, ScenePlane, SceneStageTransform } from "@/lib/scene"
+import { mediaLightOf } from "@/lib/media-light"
 import { sceneOverlayOf, type LiveOverlay } from "@/lib/overlays"
 import { bundleRoot, modelFilePaths, sceneFiles } from "@/lib/scene-files"
 import { dirOf, stageFolder } from "@/lib/unity-native"
@@ -72,6 +73,9 @@ export type SceneSlotsInput = {
     transform: SceneStageTransform
     visibility?: ScenePlane["visibility"]
     keys?: ScenePlane["keys"]
+    attach?: ScenePlane["attach"]
+    brightness?: number
+    dim?: number
   }[]
   /** Overlays, lowest first, each with its picture. Optional: a caller with no
    *  such slot collects a scene without any. */
@@ -347,6 +351,8 @@ export function collectSceneSlots(input: SceneSlotsInput): SceneSlots {
       transform: p.transform,
       ...(p.visibility?.length ? { visibility: p.visibility } : {}),
       ...(p.keys && Object.keys(p.keys).length ? { keys: p.keys } : {}),
+      ...(p.attach ? { attach: p.attach } : {}),
+      ...mediaLightOf(p),
     }
   })
 

@@ -13,7 +13,7 @@
 import type { Engine, StyleGroup } from "reze-engine"
 import type { AppliedEffect } from "@/lib/effects"
 import type { BackdropMedia } from "@/lib/backdrop"
-import type { SceneCamera, SceneLight, SceneStageTransform } from "@/lib/scene"
+import type { SceneAttach, SceneCamera, SceneLight, SceneStageTransform } from "@/lib/scene"
 import type { VisibilityWindow } from "@/lib/timeline"
 import type { LookPack } from "@/lib/materials"
 import { LOOK_TOOLS } from "@/lib/ai/look-tools"
@@ -77,12 +77,15 @@ export type SceneToolHandles = {
     size: number
     rotation: number
     opacity: number
+    brightness?: number
+    dim?: number
+    attach?: SceneAttach
     visibility?: VisibilityWindow[]
     keys?: Record<string, DialKey[]>
   }[]
   updateOverlay: (
     id: string,
-    patch: Partial<{ x: number; y: number; size: number; rotation: number; opacity: number; visibility: VisibilityWindow[] | undefined; keys: Record<string, DialKey[]> | undefined }>,
+    patch: Partial<{ x: number; y: number; size: number; rotation: number; opacity: number; brightness: number; dim: number; visibility: VisibilityWindow[] | undefined; keys: Record<string, DialKey[]> | undefined }>,
   ) => void
   /** To a place in the pile, 0 at the bottom. */
   reorderOverlay: (id: string, index: number) => void
@@ -93,12 +96,15 @@ export type SceneToolHandles = {
     width: number
     height: number
     transform: SceneStageTransform
+    brightness?: number
+    dim?: number
+    attach?: SceneAttach
     visibility?: VisibilityWindow[]
     keys?: Record<string, DialKey[]>
   }[]
   updatePlane: (
     id: string,
-    patch: { transform?: SceneStageTransform; visibility?: VisibilityWindow[] | undefined; keys?: Record<string, DialKey[]> | undefined },
+    patch: { transform?: SceneStageTransform; brightness?: number; dim?: number; visibility?: VisibilityWindow[] | undefined; keys?: Record<string, DialKey[]> | undefined },
   ) => void
   /** Shaders a group can wear: built-ins and community, with what they are for. */
   shaderLibrary: { name: string; about: string }[]

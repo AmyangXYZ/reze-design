@@ -665,6 +665,7 @@ export const RenderPanel = memo(function RenderPanel({
         // frame under that pose rather than the one it opens on.
         atTime: engine.getModel(modelName)?.getAnimationProgress().current ?? 0,
         overlays,
+        timeline,
       })
       const filename = filenameFor("png", false)
       download(blob, filename)

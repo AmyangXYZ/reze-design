@@ -961,6 +961,8 @@ const en = {
       jellyMotion: "Moves with motion",
       jellyIdle: "Breathing",
       opacity: "Opacity",
+      brightness: "Brightness",
+      blackMask: "Black mask",
       angle: "Angle",
       layer: "Layer",
       orderSteps: { back: "Send to Back", backward: "Send Backward", forward: "Bring Forward", front: "Bring to Front" },
@@ -1011,7 +1013,7 @@ const en = {
       effectsN: (n: number) => `${n} effects`,
       planesN: (n: number) => `${n} planes`,
       propsN: (n: number) => `${n} props`,
-      /** What a prop hangs from. */
+      /** What a prop, a plane or an overlay hangs from. */
       attachTo: "Attach to",
       bone: "Bone",
       none: "None",
@@ -2128,6 +2130,8 @@ const zh: Dictionary = {
       jellyMotion: "随动作晃动",
       jellyIdle: "呼吸感",
       opacity: "不透明度",
+      brightness: "亮度",
+      blackMask: "黑色蒙版",
       angle: "角度",
       layer: "图层",
       orderSteps: { back: "置于底层", backward: "下移一层", forward: "上移一层", front: "置于顶层" },

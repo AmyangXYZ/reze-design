@@ -37,6 +37,8 @@ export type BackdropMedia = {
    *  What lets a paused seek land in the MIDDLE of a frame rather than on a
    *  boundary. Null when unknown. */
   fps: number | null
+  /** What its display values are multiplied by (lib/media-light). Absent is 1. */
+  gain?: number
 }
 
 /** Source crop rect implementing object-fit: cover — drawImage(src, sx,sy,sw,sh → full dst). */

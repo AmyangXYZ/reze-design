@@ -4,12 +4,15 @@
 // them. Placed by CSS in the frame's own terms — centre and height as shares of
 // the frame, the width from the picture's proportions — so they need nothing
 // measured and land where the export puts them. One loop a frame sets each
-// one's opacity from its lane and paints the animated ones on the scene clock.
+// one's opacity from its lane, its light and its place on the bone it follows,
+// and paints the animated ones on the scene clock.
 
 import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { imageSource, type Source } from "@/hooks/use-media-backdrop"
-import { overlayAlphaAt, overlayAt, overlayDrag, type LiveOverlay, type OverlayField, type OverlayOrder } from "@/lib/overlays"
+import { overlayAlphaAt, overlayAt, overlayDrag, overlayOnFrame, type LiveOverlay, type OverlayAnchor, type OverlayField, type OverlayOrder } from "@/lib/overlays"
+import { mediaGain } from "@/lib/media-light"
+import type { SceneAttach } from "@/lib/scene"
 import { FPS } from "@/lib/clip"
 
 /**
@@ -73,9 +76,12 @@ function place(el: HTMLElement, o: Pick<LiveOverlay, "x" | "y" | "size" | "rotat
   if (el.style.transform !== p.transform) el.style.transform = p.transform
 }
 
+const frameAspect = (el: HTMLElement | null) => (el && el.clientHeight > 0 ? el.clientWidth / el.clientHeight : 1)
+
 export function SceneOverlays({
   overlays,
   frameNow,
+  anchorOf,
   previewRef,
   editable = false,
   selected = null,
@@ -87,6 +93,9 @@ export function SceneOverlays({
   style,
 }: {
   overlays: LiveOverlay[]
+  /** Where a bone is on the frame now, for the overlays bound to one; null
+   *  while it is off it. */
+  anchorOf: (attach: SceneAttach, frame: number) => OverlayAnchor | null
   /** Filled with a function that shows a dragged value on one overlay at
    *  once, ahead of the document — a dial's drag, as the effect dials preview. */
   previewRef?: { current: ((id: string, patch: Partial<Pick<LiveOverlay, OverlayField>>) => void) | null }
@@ -165,6 +174,12 @@ export function SceneOverlays({
   useEffect(() => {
     let raf = 0
     let lastFrame = NaN
+    // Each next tick is asked for AFTER the frame, so it runs behind the
+    // engine's own: a bound overlay reads the pose being shown, not the last one.
+    const after = new MessageChannel()
+    after.port1.onmessage = () => {
+      raf = requestAnimationFrame(tick)
+    }
     const tick = () => {
       const frame = frameNow()
       // The playhead moved since the last display frame: playing, or a scrub.
@@ -175,14 +190,23 @@ export function SceneOverlays({
         const o = drag ? { ...doc, ...drag, keys: stripKeys(doc.keys, drag) } : doc
         const el = els.current.get(o.id)
         if (!el) continue
-        const a = overlayAlphaAt(o, frame)
+        const anchor = o.attach ? anchorOf(o.attach, frame) : null
+        const a = o.attach && !anchor ? 0 : overlayAlphaAt(o, frame) * (anchor?.alpha ?? 1)
         const want = a <= 0 ? "0" : String(a)
         if (el.style.opacity !== want) el.style.opacity = want
         // Keyed or dragged placement, frame by frame; written only when it moved.
-        const at = o.keys || drag ? overlayAt(o, frame) : o
-        if (o.keys || drag) place(el, at)
-        // The picked one's frame rides with it.
-        if (handles.current && o.id === picked.current) place(handles.current, at)
+        const fields = o.keys || drag ? overlayAt(o, frame) : o
+        const at = anchor ? overlayOnFrame(fields, anchor, frameAspect(box.current)) : fields
+        if (o.keys || drag || anchor) place(el, at)
+        const gain = mediaGain(fields)
+        const filter = gain === 1 ? "" : `brightness(${gain})`
+        if (el.style.filter !== filter) el.style.filter = filter
+        // The picked one's frame rides with it, and goes where its bone goes.
+        if (handles.current && o.id === picked.current) {
+          place(handles.current, at)
+          const seen = o.attach && !anchor ? "hidden" : ""
+          if (handles.current.style.visibility !== seen) handles.current.style.visibility = seen
+        }
         if (el instanceof HTMLVideoElement) {
           syncVideo(el, frame / FPS, moving)
           continue
@@ -193,11 +217,14 @@ export function SceneOverlays({
           src.paint(((t % src.span) + src.span) % src.span, el)
         }
       }
-      raf = requestAnimationFrame(tick)
+      after.port2.postMessage(null)
     }
     raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [frameNow])
+    return () => {
+      after.port1.close()
+      cancelAnimationFrame(raf)
+    }
+  }, [frameNow, anchorOf])
 
   /**
    * A press on an overlay or one of its handles: picked, and dragged — the body
@@ -215,8 +242,15 @@ export function SceneOverlays({
     const el = e.currentTarget
     el.setPointerCapture(e.pointerId)
     const from = overlayAt({ ...o, ...dragged.current.get(o.id) }, frameNow())
-    const cx = frame.left + from.x * frame.width
-    const cy = frame.top + from.y * frame.height
+    // On a bone, the pointer's travel is measured at the bone's distance.
+    const anchor = o.attach ? anchorOf(o.attach, frameNow()) : null
+    if (o.attach && !anchor) return
+    const aspect = frame.width / frame.height
+    const seen = anchor ? overlayOnFrame(from, anchor, aspect) : from
+    const stepX = anchor ? aspect / anchor.unit : 1
+    const stepY = anchor ? 1 / anchor.unit : 1
+    const cx = frame.left + seen.x * frame.width
+    const cy = frame.top + seen.y * frame.height
     const sx = e.clientX
     const sy = e.clientY
     const reach = Math.max(1, Math.hypot(sx - cx, sy - cy))
@@ -228,7 +262,7 @@ export function SceneOverlays({
     let lastAngle = startAngle
     let patch: Partial<Pick<LiveOverlay, "x" | "y" | "size" | "rotation">> | null = null
     const move = (ev: PointerEvent) => {
-      if (mode === "move") patch = { x: from.x + (ev.clientX - sx) / frame.width, y: from.y + (ev.clientY - sy) / frame.height }
+      if (mode === "move") patch = { x: from.x + ((ev.clientX - sx) / frame.width) * stepX, y: from.y + ((ev.clientY - sy) / frame.height) * stepY }
       else if (mode === "scale") patch = { size: Math.max(0.005, (from.size * Math.hypot(ev.clientX - cx, ev.clientY - cy)) / reach) }
       else {
         // Unwrapped across ±180°, so a turn past the back does not jump.
@@ -279,10 +313,10 @@ export function SceneOverlays({
       }}
     >
       {overlays.map((o) => {
-        // Keyed fields are the loop's to write; React writes the plain ones.
+        // Keyed and bound placement is the loop's to write; React writes the plain.
         const placed: CSSProperties = {
           position: "absolute",
-          ...(o.keys ? {} : placement(o)),
+          ...(o.keys || o.attach ? {} : placement(o)),
           aspectRatio: String(o.aspect),
           opacity: 0,
           ...(editable
@@ -328,7 +362,7 @@ export function SceneOverlays({
           style={{
             color: "var(--foreground)",
             position: "absolute",
-            ...(shown.keys ? {} : placement(shown)),
+            ...(shown.keys || shown.attach ? {} : placement(shown)),
             aspectRatio: String(shown.aspect),
             border: "1px solid currentColor",
             filter: "var(--ink-line-shadow)",

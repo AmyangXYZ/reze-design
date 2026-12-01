@@ -9,6 +9,7 @@
 // own, so the editor can hand it live state and a viewer can hand it a fetched
 // document and neither knows the difference.
 
+import { drawLit, mediaGain } from "@/lib/media-light"
 import { effectTexturesFor, effectTexturesVersion, subscribeEffectTextures } from "@/lib/effect-textures"
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import {
@@ -807,6 +808,9 @@ export function useSceneSync({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scheduleKey, ready, engineRef])
 
+  /** The skybox as decoded, for a change of its light. */
+  const skyPicture = useRef<{ file: File; bitmap: ImageBitmap } | null>(null)
+  const skyGain = mediaGain(settings.background)
   useEffect(() => {
     const engine = engineRef.current
     if (!engine) return
@@ -815,13 +819,32 @@ export function useSceneSync({
       return
     }
     let stale = false
-    void createImageBitmap(skybox).then((b) => {
-      if (!stale) engine.setBackdropEquirect(b)
-    })
+    const held = skyPicture.current?.file === skybox ? skyPicture.current.bitmap : null
+    const show = (b: ImageBitmap) => {
+      if (stale) return
+      if (skyGain === 1) return engine.setBackdropEquirect(b)
+      // The skybox is drawn at its texture's own values, so its light is in them.
+      const lit = document.createElement("canvas")
+      lit.width = b.width
+      lit.height = b.height
+      const ctx = lit.getContext("2d")
+      if (ctx) drawLit(ctx, b, 0, 0, b.width, b.height, skyGain)
+      engine.setBackdropEquirect(ctx ? lit : b)
+    }
+    // A dial's drag uploads the picture where it rests, not at every step.
+    const timer = held ? setTimeout(() => show(held), 80) : undefined
+    if (!held)
+      void createImageBitmap(skybox).then((bitmap) => {
+        if (stale) return bitmap.close()
+        skyPicture.current?.bitmap.close()
+        skyPicture.current = { file: skybox, bitmap }
+        show(bitmap)
+      })
     return () => {
       stale = true
+      clearTimeout(timer)
     }
-  }, [skybox, compositing, engineRef])
+  }, [skybox, skyGain, compositing, engineRef])
 
   /**
    * The scene's lamps.

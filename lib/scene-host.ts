@@ -25,8 +25,9 @@ import { stageMaterialRig } from "@/lib/gltf-stage"
 import { setStageTint } from "@/lib/timeline/stage-tint"
 import { BACKDROP_VIDEO_RE, openAnimatedImage } from "@/lib/backdrop"
 import { groundExtent, hexToLinearVec3, type CastBlink, type CastEyes, type CastJelly } from "@/lib/scene-settings"
-import { castRotationToEngine, pushTimeline, seedLane, seedMaterialLanes, timelineOf, visibleAt, type VisibilityWindow } from "@/lib/timeline"
+import { castRotationToEngine, placePlane, pushTimeline, seedLane, seedMaterialLanes, timelineOf, visibleAt, type VisibilityWindow } from "@/lib/timeline"
 import type { DialKey } from "@/lib/effects"
+import { mediaLightOf } from "@/lib/media-light"
 import { bundleReader, dress, loadNativeLook, loadNativeStage } from "@/lib/unity-native"
 import { bundleZip } from "@/lib/bundle-cipher"
 
@@ -829,6 +830,7 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
         dynamic: media.video !== null,
       })
       sceneFiles.planes.set(id, file)
+      placePlane(engine, id, p, p.attach)
       if (media.animation) restoredAnims.push([id, media.animation])
       planeList.push({
         id,
@@ -838,6 +840,8 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
         transform: p.transform,
         ...(p.visibility?.length ? { visibility: p.visibility } : {}),
         ...(p.keys ? { keys: p.keys } : {}),
+        ...(p.attach ? { attach: p.attach } : {}),
+        ...mediaLightOf(p),
         video: media.video,
         animated: media.animation !== null,
         frameWidth: media.frameWidth,
@@ -1055,6 +1059,10 @@ export type PlaneInfo = {
   /** When it is in the scene, and its keyed placement — the document's. */
   visibility?: VisibilityWindow[]
   keys?: Record<string, DialKey[]>
+  /** The bone it hangs from. */
+  attach?: SceneAttach
+  brightness?: number
+  dim?: number
   /** A MOVING card. The element that plays it lives beside this and its frames
    *  are pushed into the card's texture; null for a still or an animated image. */
   video: HTMLVideoElement | null

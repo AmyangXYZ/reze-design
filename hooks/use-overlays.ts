@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { fetchMedia } from "@/lib/net"
-import { NEW_OVERLAY, probeOverlay, type LiveOverlay, type OverlayOrder } from "@/lib/overlays"
+import { NEW_OVERLAY, overlayAttach, probeOverlay, type LiveOverlay, type OverlayOrder } from "@/lib/overlays"
 import { newSceneId, type Scene } from "@/lib/scene"
 import type { OverlayPlacement } from "@/lib/scene-history"
 import { servedUrl } from "@/hooks/use-scene-media"
@@ -109,6 +109,15 @@ export function useOverlays({
     setOverlays((list) => list.map((o) => (o.id === id ? { ...o, ...patch } : o)))
   }, [])
 
+  /** A model left the scene, or `to` took its place: its overlays go with it. */
+  const rebindOverlays = useCallback((from: string, to: string | null) => {
+    setOverlays((list) =>
+      list.map((o) =>
+        o.attach?.model === from ? { ...o, ...overlayAttach(o, to === null ? null : { ...o.attach, model: to }) } : o,
+      ),
+    )
+  }, [])
+
   const removeOverlay = useCallback((id: string) => {
     setOverlays((list) => {
       const gone = list.find((o) => o.id === id)
@@ -153,12 +162,12 @@ export function useOverlays({
         const o = byId.get(p.id)
         // Every placement field, absent ones included: a key or a lane the
         // step did not have comes off.
-        return o ? [{ ...o, visibility: undefined, keys: undefined, ...p }] : []
+        return o ? [{ ...o, visibility: undefined, keys: undefined, attach: undefined, brightness: undefined, dim: undefined, ...p }] : []
       })
       const ids = new Set(placed.map((p) => p.id))
       return [...kept, ...list.filter((o) => !ids.has(o.id))]
     })
   }, [])
 
-  return { overlays, addOverlay, updateOverlay, removeOverlay, reorderOverlay, placeOverlays }
+  return { overlays, addOverlay, updateOverlay, rebindOverlays, removeOverlay, reorderOverlay, placeOverlays }
 }

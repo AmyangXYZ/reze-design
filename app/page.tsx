@@ -17,7 +17,7 @@
 // link renders" stops being a mode anybody has to maintain.
 
 import { LIGHT_COOKIES, type LightCookie } from "@/lib/light-cookies"
-import {
+import { Fragment,
   startTransition,
   useCallback,
   useEffect,
@@ -121,6 +121,7 @@ import {
 import { EffectParams } from "@/components/scene/effect-params"
 import { QuickPick } from "@/components/scene/quick-pick"
 import { RangeRow, VALUE_BOX } from "@/components/scene/scene-sidebar"
+import { AttachRows } from "@/components/scene/attach-rows"
 import { PlaneDials } from "@/components/scene/plane-dials"
 import { OverlayDials } from "@/components/scene/overlay-dials"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -150,7 +151,7 @@ import { ClipInspectorColumn, type DialEditing, type ObjectEditing } from "@/com
 import { XrayGroups } from "@/components/scene/xray-groups"
 import { boneGroupsOf, charRow, copyEffectTo, effectOn, moveEffectTo, OVERLAYS_ROW, propRow, SCENE_ROW, STAGE_ROW, toggleRow, type RowLabels, type RowSource, type TimelineRow } from "@/lib/timeline/rows"
 import { holdsOf } from "@/lib/prop-throw"
-import { normalizeVisibility, planeTransformAt, timelineOf, type VisibilityWindow } from "@/lib/timeline"
+import { normalizeVisibility, planeAt, timelineOf, type VisibilityWindow } from "@/lib/timeline"
 import { FPS } from "@/lib/clip"
 import { ClipEditor, type ClipEditKind } from "@/context/clip-editor"
 import { primeClipDensity, useAudioPeaks } from "@/hooks/use-lane-graphs"
@@ -162,7 +163,8 @@ import { seedMusic, servedUrl, useSceneMedia, type BgSlot } from "@/hooks/use-sc
 import { useSceneClips } from "@/hooks/use-scene-clips"
 import { FALLBACK_CLIP, useFallbackClock } from "@/hooks/use-fallback-clock"
 import { SceneOverlays } from "@/components/scene/scene-overlays"
-import { OVERLAY_ACCEPT, OVERLAY_FIELDS, OVERLAY_FILE, overlayAt, overlayDecls, overlayFieldsAt, withFieldKeys, type LiveOverlay, type OverlayField } from "@/lib/overlays"
+import { OVERLAY_ACCEPT, OVERLAY_FILE, overlayAnchor, overlayAt, overlayDecls, overlayFields, overlayFieldsAt, withFieldKeys, type LiveOverlay, type OverlayField } from "@/lib/overlays"
+import { BRIGHTNESS_RANGE, DIM_RANGE, mediaGain, mediaLightOf } from "@/lib/media-light"
 import { planeDecls, planeFields, recordAll, withKeys, type PlaneField } from "@/lib/planes"
 import { SceneBackdrop } from "@/components/scene/scene-backdrop"
 import { ShowUiButton, useHideUi } from "@/components/scene/hide-ui"
@@ -193,6 +195,7 @@ import {
   type SceneDoc,
   type SceneLight,
   type SceneState,
+  type SceneAttach,
 } from "@/lib/scene"
 import { collectSceneSlots as collectSlots, type CollectedAnim, type SceneSlots } from "@/lib/scene-collect"
 import { setStageTint } from "@/lib/timeline/stage-tint"
@@ -2353,8 +2356,6 @@ const leadWith = (names: readonly string[], lead: readonly string[]): string[] =
   const firstSet = new Set(first)
   return [...first, ...names.filter((n) => !firstSet.has(n))]
 }
-/** The parent picker's "none". Radix Select refuses an empty string as a value. */
-const NO_PARENT = "__none"
 /** The Pattern select's "none": no gobo on the lamp. */
 const NO_COOKIE = "__none"
 
@@ -2681,6 +2682,7 @@ function Lab() {
    */
   const removeCastMember = (id: string) => {
     removeModelById(id)
+    rebindOverlays(id, null)
     const drop = <T,>(prev: Record<string, T>) => {
       const next = { ...prev }
       delete next[id]
@@ -2817,7 +2819,7 @@ function Lab() {
     },
   })
   // Pictures over the frame — restored with the scene, packed with its bundle.
-  const { overlays, addOverlay, updateOverlay, removeOverlay, reorderOverlay, placeOverlays } = useOverlays({ scene, bundleReady, bundleFile })
+  const { overlays, addOverlay, updateOverlay, rebindOverlays, removeOverlay, reorderOverlay, placeOverlays } = useOverlays({ scene, bundleReady, bundleFile })
   // The scene document's cameraAnimation slot. Seeded from the document like the
   // motion rows: useEngine has already handed the clip to the engine by the time
   // the chrome renders, so the name is known and there is nothing to wait for.
@@ -3122,6 +3124,8 @@ function Lab() {
     y: t.lab.ctl.pos("Y"),
     rotation: t.lab.ctl.angle,
     opacity: t.lab.ctl.opacity,
+    brightness: t.lab.ctl.brightness,
+    dim: t.lab.ctl.blackMask,
   }
   /** Pictures dropped on the Overlays tab, each added on top in order. */
   const dropOverlays = (files: File[]) => {
@@ -3155,6 +3159,8 @@ function Lab() {
     rx: t.lab.ctl.rot("X"),
     ry: t.lab.ctl.rot("Y"),
     rz: t.lab.ctl.rot("Z"),
+    brightness: t.lab.ctl.brightness,
+    dim: t.lab.ctl.blackMask,
   }
   const [selectedProp, setSelectedProp] = useState<string | null>(null)
   // The stage the Environment pane is showing, of the scene's several.
@@ -3169,6 +3175,12 @@ function Lab() {
   /** The moving backdrop — video, gif, webp, apng — drawn from the clip's clock
    *  rather than played on one of its own. See useMediaBackdrop. */
   const mediaBackdrop = useMediaBackdrop(bgImage && bgImage.slot !== "dome" ? bgImage : null)
+  /** The flat backdrop as it is lit, for the live layer and everything that
+   *  draws the frame. */
+  const shotBackdrop = useMemo(
+    () => (bgImage && bgImage.slot !== "dome" ? { ...bgImage, gain: mediaGain(settings.background) } : null),
+    [bgImage, settings.background],
+  )
   /**
    * Is the backdrop part of the shot right now?
    *
@@ -4221,23 +4233,15 @@ function Lab() {
   /** The prop the Props tab's controls show: the selected one, else the first,
    *  so the tab is never chips over nothing. */
   const shownProp = props.find((p) => p.id === selectedProp) ?? props[0] ?? null
-  const propParentId = shownProp?.attach?.model ?? null
-  /** The bones the shown prop can hang from: the usual ones first, then the
-   *  rest of the parent's rig in its own order. */
-  const propBones = useMemo(
-    () => leadWith(models.find((m) => m.id === propParentId)?.bones ?? [], ATTACH_BONES),
-    [propParentId, models],
+  /** Who an object can hang from, each with the usual bones first, then the
+   *  rest of the rig in its own order. */
+  const attachCast = useMemo(
+    () => cast.map((m) => ({ id: m.id, name: displayName(m.file), bones: leadWith(m.bones, ATTACH_BONES) })),
+    [cast],
   )
   /** The bones the camera can ride: the first cast member's, the one follow
    *  binds to (see firstCastId). */
   const followBones = useMemo(() => leadWith(cast[0]?.bones ?? [], FOLLOW_BONES), [cast])
-  /** Where a prop lands when first hung from `parentId`: the right hand when
-   *  the rig has one. */
-  const defaultBoneFor = (parentId: string): string => {
-    const names = models.find((m) => m.id === parentId)?.bones ?? []
-    return ATTACH_BONES.find((b) => names.includes(b)) ?? names[0] ?? "全ての親"
-  }
-
   const effectSummary =
     bgEffects.length === 0 ? null : bgEffects.length === 1 ? bgEffects[0].name : t.lab.ctl.effectsN(bgEffects.length)
 
@@ -4579,6 +4583,14 @@ function Lab() {
    * the prop setters), through the same module's push.
    */
   const timeline = useMemo(() => timelineOf({ models, props, effects: bgEffects, planes }), [models, props, bgEffects, planes])
+  const overlayAnchorOf = useCallback(
+    (attach: SceneAttach, frame: number) => {
+      const engine = engineRef.current
+      const canvas = canvasRef.current
+      return engine && canvas ? overlayAnchor(engine, canvas, attach, frame, timeline) : null
+    },
+    [engineRef, canvasRef, timeline],
+  )
   /**
    * Footstep sounds: a foot that lands is heard (lib/footsteps.ts). A switch in the
    * scene's audio settings rather than a file — the landings are found from
@@ -5990,6 +6002,7 @@ function Lab() {
         setObjectTab("prop")
       } else if (target.mode === "replace") {
         const { id: newId, clock } = await replaceModelFromFiles(target.id, files, pmx)
+        rebindOverlays(target.id, newId)
         adoptReplacedModel(target.id, newId, clock)
         noteStyled(target.id)
         noteArrival(newId)
@@ -6266,13 +6279,10 @@ function Lab() {
         name: o.name,
         decls: overlayDecls(o, overlayLabels),
         keys: o.keys,
-        plain: Object.fromEntries(OVERLAY_FIELDS.map((f) => [f, o[f]])),
+        plain: overlayFields(o),
         firstTab: "size",
         visibility: o.visibility,
-        valuesAt: (frame) => {
-          const at = overlayAt(o, frame)
-          return Object.fromEntries(OVERLAY_FIELDS.map((f) => [f, at[f]]))
-        },
+        valuesAt: (frame) => overlayFields(overlayAt(o, frame)),
         setKeys: (name, ks) => updateOverlay(o.id, { keys: withFieldKeys(o.keys, name, ks) }),
         setAllKeys: (keys) => updateOverlay(o.id, { keys }),
         setVisibility: (w) => updateOverlay(o.id, { visibility: w }),
@@ -6282,12 +6292,12 @@ function Lab() {
       (p): LayerItem => ({
         uid: `plane:${p.id}`,
         name: p.file,
-        decls: planeDecls(p.transform, planeLabels),
+        decls: planeDecls(p, planeLabels),
         keys: p.keys,
-        plain: planeFields(p.transform),
+        plain: planeFields(p),
         firstTab: "px",
         visibility: p.visibility,
-        valuesAt: (frame) => planeFields(planeTransformAt(p, frame)),
+        valuesAt: (frame) => planeFields(planeAt(p, frame)),
         setKeys: (name, ks) => updatePlane(p.id, { keys: withKeys(p.keys, name, ks) }),
         setAllKeys: (keys) => updatePlane(p.id, { keys }),
         setVisibility: (w) => updatePlane(p.id, { visibility: w }),
@@ -6539,7 +6549,7 @@ function Lab() {
   const inspectorObject: ObjectEditing | null = editingProp
                   ? {
                       prop: editingProp,
-                      cast: cast.map((m) => ({ id: m.id, name: displayName(m.file), bones: leadWith(m.bones, ATTACH_BONES) })),
+                      cast: attachCast,
                       engineRef,
                       setParentKeys: setPropParentKeys,
                       setStart: setPropStart,
@@ -6878,8 +6888,10 @@ function Lab() {
   // Where the overlays sit, without their pictures: a new list only when one moved.
   const overlayPlacements = useMemo(
     () =>
-      overlays.map(({ id, x, y, size, rotation, opacity, visibility, keys }) => ({
+      overlays.map(({ id, x, y, size, rotation, opacity, visibility, keys, attach, brightness, dim }) => ({
         id,
+        ...(attach ? { attach } : {}),
+        ...mediaLightOf({ brightness, dim }),
         x,
         y,
         size,
@@ -6893,8 +6905,10 @@ function Lab() {
   // Where the planes stand, keys and lanes with them.
   const planePlacements = useMemo(
     () =>
-      planes.map(({ id, transform, visibility, keys }) => ({
+      planes.map(({ id, transform, visibility, keys, attach, brightness, dim }) => ({
         id,
+        ...(attach ? { attach } : {}),
+        ...mediaLightOf({ brightness, dim }),
         transform,
         ...(visibility?.length ? { visibility } : {}),
         ...(keys && Object.keys(keys).length ? { keys } : {}),
@@ -6933,7 +6947,14 @@ function Lab() {
         for (const want of target.planes) {
           const now = current.planes.find((p) => p.id === want.id)
           if (now && JSON.stringify(now) !== JSON.stringify(want))
-            updatePlane(want.id, { transform: want.transform, visibility: want.visibility, keys: want.keys })
+            updatePlane(want.id, {
+              transform: want.transform,
+              visibility: want.visibility,
+              keys: want.keys,
+              attach: want.attach,
+              brightness: want.brightness,
+              dim: want.dim,
+            })
         }
       }
       // Only models still in the scene: one removed since cannot take its groups back.
@@ -7009,7 +7030,7 @@ function Lab() {
     overlays,
     updateOverlay,
     reorderOverlay,
-    planes: planes.map((p) => ({ id: p.id, name: p.file, width: p.width, height: p.height, transform: p.transform, visibility: p.visibility, keys: p.keys })),
+    planes: planes.map((p) => ({ id: p.id, name: p.file, width: p.width, height: p.height, transform: p.transform, brightness: p.brightness, dim: p.dim, attach: p.attach, visibility: p.visibility, keys: p.keys })),
     updatePlane,
     shaderLibrary: [...stockGraphs(), ...communityItems("graph"), ...loadDrafts().graph].map((g) => ({
       name: g.name,
@@ -7068,7 +7089,7 @@ function Lab() {
       scrub.to(seconds)
       scrub.end()
     },
-    backdrop: bgImage && bgImage.slot !== "dome" ? bgImage : null,
+    backdrop: shotBackdrop,
     backgroundColor: settings.background.color,
     aspect: framing.activeFrame?.aspect ?? 16 / 9,
     defaults: (({ state }) => ({
@@ -7357,6 +7378,9 @@ function Lab() {
                   transform: p.transform,
                   visibility: p.visibility,
                   keys: p.keys,
+                  attach: p.attach,
+                  brightness: p.brightness,
+                  dim: p.dim,
                 },
               ]
             : []
@@ -7774,10 +7798,11 @@ function Lab() {
         engine,
         canvas,
         settings: { width, height, watermark: null, background: "scene" },
-        backdrop: bgImage && bgImage.slot !== "dome" ? bgImage : null,
+        backdrop: shotBackdrop,
         backgroundColor: settings.background.color,
         atTime: engine.getModel(masterId ?? primaryId ?? "")?.getAnimationProgress().current ?? 0,
         overlays,
+        timeline,
       })
     } finally {
       await rasterLyricsAt(canvas.height)
@@ -8247,7 +8272,7 @@ function Lab() {
       sceneName={sceneName}
       animName={masterClipName}
       animDuration={animDuration}
-      backdrop={bgImage && bgImage.slot !== "dome" ? bgImage : null}
+      backdrop={shotBackdrop}
       backgroundColor={settings.background.color}
       musicUrl={musicClip?.url ?? null}
       musicVolume={audio.volume}
@@ -8450,7 +8475,7 @@ function Lab() {
           renders too. Same slot, same object-cover and same frameStyle for all
           three, so changing the export aspect reframes them identically. */}
       <SceneBackdrop
-        media={backdropInShot ? bgImage : null}
+        media={backdropInShot ? shotBackdrop : null}
         moving={mediaBackdrop.moving}
         canvasRef={mediaBackdrop.canvasRef}
         videoRef={bgVideoRef}
@@ -8467,6 +8492,7 @@ function Lab() {
       <SceneOverlays
         overlays={overlays}
         frameNow={playheadFrame}
+        anchorOf={overlayAnchorOf}
         previewRef={overlayPreview}
         // Grabbable while their tab is open; click-through otherwise, so the
         // camera keeps the frame.
@@ -9887,43 +9913,75 @@ function Lab() {
                           }
                         }
                         return (
-                          <FileDropArea key={row.label} onFiles={dropOn} className="-mx-4 mt-2.5 flex h-5 min-w-0 items-center gap-2 px-4">
-                            <span className="shrink-0 text-xs">{row.label}</span>
-                            {filled ? (
-                              <>
-                                {/* Capped rather than merely min-w-0: left to
-                                    itself the name ran up against the two
-                                    buttons, and a filename crowding a control
-                                    reads as a collision. It truncates early
-                                    and keeps the gap. */}
-                                <span className="ml-auto max-w-[7.5rem] min-w-0 truncate text-right text-xs text-muted-foreground">
-                                  {filled.name}
+                          <Fragment key={row.label}>
+                            <FileDropArea onFiles={dropOn} className="-mx-4 mt-2.5 flex h-5 min-w-0 items-center gap-2 px-4">
+                              <span className="shrink-0 text-xs">{row.label}</span>
+                              {filled ? (
+                                <>
+                                  {/* Capped rather than merely min-w-0: left to
+                                      itself the name ran up against the two
+                                      buttons, and a filename crowding a control
+                                      reads as a collision. It truncates early
+                                      and keeps the gap. */}
+                                  <span className="ml-auto max-w-[7.5rem] min-w-0 truncate text-right text-xs text-muted-foreground">
+                                    {filled.name}
+                                  </span>
+                                  <CastAction
+                                    icon={Upload}
+                                    compact
+                                    label={t.lab.aria.replace(row.kind)}
+                                    onClick={pick}
+                                  />
+                                  <CastAction
+                                    icon={X}
+                                    danger
+                                    compact
+                                    label={t.lab.aria.remove(row.kind)}
+                                    onClick={clear}
+                                  />
+                                </>
+                              ) : (
+                                <span className="ml-auto flex min-w-0 justify-end">
+                                  <UploadInvite
+                                    label={row.upload}
+                                    onClick={pick}
+                                    aria={t.lab.aria.upload(row.kind)}
+                                    className="text-right text-xs"
+                                  />
                                 </span>
-                                <CastAction
-                                  icon={Upload}
-                                  compact
-                                  label={t.lab.aria.replace(row.kind)}
-                                  onClick={pick}
+                              )}
+                            </FileDropArea>
+                            {/* The picture's own light, whichever of the two
+                                rows it stands in. */}
+                            {row.slot === "flat" && (
+                              <>
+                                <SliderRow
+                                  label={t.lab.ctl.brightness}
+                                  value={settings.background.brightness ?? 1}
+                                  min={BRIGHTNESS_RANGE[0]}
+                                  max={BRIGHTNESS_RANGE[1]}
+                                  step={0.01}
+                                  inputMin={BRIGHTNESS_RANGE[0]}
+                                  inputMax={BRIGHTNESS_RANGE[1]}
+                                  onChange={(v) => patch("background", { brightness: v })}
+                                  fmt={(v) => v.toFixed(2)}
+                                  disabled={!bgImage}
                                 />
-                                <CastAction
-                                  icon={X}
-                                  danger
-                                  compact
-                                  label={t.lab.aria.remove(row.kind)}
-                                  onClick={clear}
+                                <SliderRow
+                                  label={t.lab.ctl.blackMask}
+                                  value={settings.background.dim ?? 0}
+                                  min={DIM_RANGE[0]}
+                                  max={DIM_RANGE[1]}
+                                  step={0.01}
+                                  inputMin={DIM_RANGE[0]}
+                                  inputMax={DIM_RANGE[1]}
+                                  onChange={(v) => patch("background", { dim: v })}
+                                  fmt={(v) => v.toFixed(2)}
+                                  disabled={!bgImage}
                                 />
                               </>
-                            ) : (
-                              <span className="ml-auto flex min-w-0 justify-end">
-                                <UploadInvite
-                                  label={row.upload}
-                                  onClick={pick}
-                                  aria={t.lab.aria.upload(row.kind)}
-                                  className="text-right text-xs"
-                                />
-                              </span>
                             )}
-                          </FileDropArea>
+                          </Fragment>
                         )
                       })}
                     </>
@@ -10533,6 +10591,7 @@ function Lab() {
                                 return (
                                   <OverlayDials
                                     overlay={o}
+                                    cast={attachCast}
                                     labels={overlayLabels}
                                     sizeLabel={t.lab.ctl.size}
                                     insertLabel={t.lab.timeline.keyAll}
@@ -10636,6 +10695,7 @@ function Lab() {
                             return (
                               <PlaneDials
                                 plane={plane}
+                                cast={attachCast}
                                 labels={planeLabels}
                                 sizeLabel={t.lab.ctl.size}
                                 insertLabel={t.lab.timeline.keyAll}
@@ -10716,49 +10776,7 @@ function Lab() {
                                         The rows are laid out as SliderRow lays
                                         out its own, so the column reads as one
                                         list. */}
-                                    <div className="mt-2.5 flex items-center gap-2 first:mt-0">
-                                      <span className="w-16 shrink-0 truncate text-xs">{t.lab.ctl.attachTo}</span>
-                                      <Select
-                                        value={att?.model ?? NO_PARENT}
-                                        onValueChange={(v) =>
-                                          setPropAttach(prop.id, v === NO_PARENT ? null : { model: v, bone: defaultBoneFor(v) })
-                                        }
-                                      >
-                                        <SelectTrigger size="sm" className={DOCK_SELECT}>
-                                          <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                          <SelectItem value={NO_PARENT}>{t.lab.ctl.none}</SelectItem>
-                                          {cast.map((m) => (
-                                            <SelectItem key={m.id} value={m.id}>
-                                              {displayName(m.file)}
-                                            </SelectItem>
-                                          ))}
-                                        </SelectContent>
-                                      </Select>
-                                    </div>
-                                    {/* Always present, so the column does not
-                                        grow a row when a parent is picked; it
-                                        is simply inert until there is one. */}
-                                    <div className="mt-2.5 flex items-center gap-2 first:mt-0">
-                                      <span className="w-16 shrink-0 truncate text-xs">{t.lab.ctl.bone}</span>
-                                      <Select
-                                        value={att?.bone ?? ""}
-                                        disabled={!att}
-                                        onValueChange={(v) => att && setPropAttach(prop.id, { model: att.model, bone: v })}
-                                      >
-                                        <SelectTrigger size="sm" className={DOCK_SELECT}>
-                                          <SelectValue placeholder={t.lab.ctl.none} />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                          {propBones.map((b) => (
-                                            <SelectItem key={b} value={b}>
-                                              {b}
-                                            </SelectItem>
-                                          ))}
-                                        </SelectContent>
-                                      </Select>
-                                    </div>
+                                    <AttachRows attach={att} cast={attachCast} onAttach={(a) => setPropAttach(prop.id, a)} />
                                     <SliderRow
                                       label={t.lab.ctl.scale}
                                       value={prop.transform.scale}

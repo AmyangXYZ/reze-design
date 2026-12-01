@@ -119,7 +119,11 @@ export const SETTINGS_FIELDS: Record<string, { about: string; fields: Record<str
   },
   background: {
     about: "What shows behind everything when there is no sky or backdrop.",
-    fields: { color: { kind: "color", about: "Background colour." } },
+    fields: {
+      color: { kind: "color", about: "Background colour." },
+      brightness: { kind: "number", min: 0, max: 2, about: "The background image's or skybox's brightness; 1 (the default) is as uploaded." },
+      dim: { kind: "number", min: 0, max: 1, about: "A black mask over the background image or skybox; 0 (the default) is none, 1 is black." },
+    },
   },
   ground: {
     about: "The floor plane under the cast.",

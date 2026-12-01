@@ -10,7 +10,8 @@
 import type { DialKey } from "@/lib/effects"
 import type { VisibilityWindow } from "@/lib/timeline"
 import { FPS } from "@/lib/clip"
-import { OVERLAY_FIELDS, overlayFieldsAt, type OverlayField } from "@/lib/overlays"
+import { BRIGHTNESS_RANGE, DIM_RANGE } from "@/lib/media-light"
+import { OVERLAY_FIELDS, overlayFields, overlayFieldsAt, type OverlayField } from "@/lib/overlays"
 import { PLANE_FIELDS, planeFields, planeFieldsAt, type PlaneField } from "@/lib/planes"
 import type { SceneTool, SceneToolHandles } from "@/lib/ai/scene-tools"
 
@@ -26,6 +27,8 @@ const OVERLAY_RANGE: Record<OverlayField, [number, number]> = {
   size: [0.005, 3],
   rotation: [-180, 180],
   opacity: [0, 1],
+  brightness: BRIGHTNESS_RANGE,
+  dim: DIM_RANGE,
 }
 const PLANE_RANGE: Record<PlaneField, [number, number]> = {
   scale: [0.001, 100],
@@ -35,6 +38,8 @@ const PLANE_RANGE: Record<PlaneField, [number, number]> = {
   rx: [-180, 180],
   ry: [-180, 180],
   rz: [-180, 180],
+  brightness: BRIGHTNESS_RANGE,
+  dim: DIM_RANGE,
 }
 
 const keysOut = (keys: Record<string, DialKey[]> | undefined) =>
@@ -123,7 +128,7 @@ export const OBJECT_TOOLS: SceneTool[] = [
   {
     name: "get_objects",
     description:
-      "The scene's objects. Overlays are pictures or videos laid over the finished frame (logos, stickers, captions, frames), listed bottom layer first: x/y are the centre as a share of the frame (0..1, y from the top), size is the height as a share of the frame's height (over 1 is bigger than the frame), rotation is degrees clockwise, opacity 0..1, layer 1 is the bottom. Planes are pictures or videos standing in the 3D scene: px/py/pz world position (a character is about 18 tall; y up), rx/ry/rz degrees, scale on the plane's own width × height. Each lists its keyed fields as { field: [[seconds, value], …] } and its clips (when it is visible).",
+      "The scene's objects. Overlays are pictures or videos laid over the finished frame (logos, stickers, captions, frames), listed bottom layer first: x/y are the centre as a share of the frame (0..1, y from the top), size is the height as a share of the frame's height (over 1 is bigger than the frame), rotation is degrees clockwise, opacity 0..1, layer 1 is the bottom. Planes are pictures or videos standing in the 3D scene: px/py/pz world position (a character is about 18 tall; y up), rx/ry/rz degrees, scale on the plane's own width × height. Both: brightness (1 as uploaded, 0 to 2) and dim, a black mask over the picture (0 to 1). attachedTo is the bone the user hung it from: a plane's px..rz are then offsets in that bone's space, and an overlay follows the bone, 0.5 0.5 sitting on it and 1 of x, y or size being 20 world units. Each lists its keyed fields as { field: [[seconds, value], …] } and its clips (when it is visible).",
     parameters: { type: "object", properties: {} },
     run: async (_args, h) => ({
       data: {
@@ -132,7 +137,8 @@ export const OBJECT_TOOLS: SceneTool[] = [
           name: o.name,
           kind: o.kind,
           layer: i + 1,
-          ...Object.fromEntries(OVERLAY_FIELDS.map((f) => [f, r3(o[f])])),
+          ...Object.fromEntries(Object.entries(overlayFields(o)).map(([f, v]) => [f, r3(v)])),
+          ...(o.attach ? { attachedTo: o.attach } : {}),
           aspect: r3(o.aspect),
           ...(keysOut(o.keys) ? { keys: keysOut(o.keys) } : {}),
           clips: clipsOut(o.visibility),
@@ -142,7 +148,8 @@ export const OBJECT_TOOLS: SceneTool[] = [
           name: p.name,
           width: r3(p.width),
           height: r3(p.height),
-          ...Object.fromEntries(Object.entries(planeFields(p.transform)).map(([f, v]) => [f, r3(v)])),
+          ...Object.fromEntries(Object.entries(planeFields(p)).map(([f, v]) => [f, r3(v)])),
+          ...(p.attach ? { attachedTo: p.attach } : {}),
           ...(keysOut(p.keys) ? { keys: keysOut(p.keys) } : {}),
           clips: clipsOut(p.visibility),
         })),
@@ -153,7 +160,7 @@ export const OBJECT_TOOLS: SceneTool[] = [
   {
     name: "update_object",
     description:
-      "Change an overlay or a plane, by id or name. `set` moves fields (overlay: x, y, size, rotation, opacity; plane: px, py, pz, rx, ry, rz, scale): a field that has keys gets a key at the current time instead, as the editor's dials do. `keys` animates: { field: [[seconds, value], …] } replaces that field's keys, linear between them; [] stops animating it (it holds its set value). `clips` sets when it is visible (seconds, optional fadeIn/fadeOut), [] for always. `layer` restacks an overlay: 1 is the bottom, the count is the top.",
+      "Change an overlay or a plane, by id or name. `set` moves fields (overlay: x, y, size, rotation, opacity, brightness, dim; plane: px, py, pz, rx, ry, rz, scale, brightness, dim): a field that has keys gets a key at the current time instead, as the editor's dials do. `keys` animates: { field: [[seconds, value], …] } replaces that field's keys, linear between them; [] stops animating it (it holds its set value). `clips` sets when it is visible (seconds, optional fadeIn/fadeOut), [] for always. `layer` restacks an overlay: 1 is the bottom, the count is the top.",
     parameters: {
       type: "object",
       properties: {

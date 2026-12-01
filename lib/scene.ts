@@ -31,6 +31,7 @@ import {
   type StageReflectionProbe,
   type StagePixelFilter,
 } from "@/lib/scene-settings"
+import { mediaLightOf, type MediaLight } from "@/lib/media-light"
 import { storageKey } from "@/lib/storage"
 import { upgradeAssetsDoc, type V1SceneDoc } from "@/lib/scene-upgrade"
 import { isLightCookie, type LightCookie } from "@/lib/light-cookies"
@@ -460,10 +461,13 @@ export type ScenePlane = {
   transform: SceneStageTransform
   /** When it is in the scene. No lane is throughout. */
   visibility?: VisibilityWindow[]
-  /** Its placement keyed, per field (lib/timeline/planes): the transform's
+  /** Its placement and light keyed, per field (lib/timeline/planes): the plain
    *  value where a field has none. */
   keys?: Record<string, DialKey[]>
-}
+  /** Hung from a bone: the transform's position and rotation are then offsets
+   *  in that bone's space. */
+  attach?: SceneAttach
+} & MediaLight
 
 /**
  * A picture over the frame: a still or an animated gif/webp/apng with its
@@ -475,6 +479,9 @@ export type SceneOverlay = {
   /** Minted once; what its timeline lane and its file are kept under. */
   id: string
   asset: AssetRef
+  /** The bone it follows on screen. x, y and size are then measured in
+   *  OVERLAY_UNITS (lib/overlays) at the bone's distance, 0.5 0.5 on the bone. */
+  attach?: SceneAttach
   /** Its centre, as a share of the frame: x from the left, y from the top. */
   x: number
   y: number
@@ -488,11 +495,10 @@ export type SceneOverlay = {
   opacity: number
   /** The stretches it is up for. Absent means throughout. */
   visibility?: VisibilityWindow[]
-  /** Keyed placement, by field (x, y, size, rotation, opacity), as an
-   *  effect's dials are keyed. A keyed field follows its keys; the plain value
-   *  above is what it shows with none. */
+  /** Keyed fields, by name (OVERLAY_FIELDS), as an effect's dials are keyed. A
+   *  keyed field follows its keys; the plain value is what it shows with none. */
   keys?: Record<string, DialKey[]>
-}
+} & MediaLight
 
 export type Scene = {
   version: number
@@ -616,7 +622,8 @@ export type ScenePlaneDoc = {
   transform: SceneStageTransform
   visibility?: VisibilityWindow[]
   keys?: Record<string, DialKey[]>
-}
+  attach?: SceneAttach
+} & MediaLight
 
 /** An overlay in the document: its picture's path and where it sits. */
 export type SceneOverlayDoc = Omit<SceneOverlay, "asset"> & {
@@ -1012,6 +1019,8 @@ export function parseAssetsDoc(a: SceneAssetsDoc): SceneAssets {
             transform: p.transform ?? { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 },
             ...visibilityFieldOf(p.visibility),
             ...(p.keys && typeof p.keys === "object" && Object.keys(p.keys).length ? { keys: p.keys } : {}),
+            ...attachFieldOf(p.attach),
+            ...mediaLightOf(p),
           })),
         }
       : {}),
@@ -1024,6 +1033,11 @@ export function parseAssetsDoc(a: SceneAssetsDoc): SceneAssets {
 /** A finite number, or the fallback: a document is a file on someone else's
  *  disk, and NaN slips every comparison that would have clamped it. */
 const finite = (v: unknown, or: number) => (typeof v === "number" && Number.isFinite(v) ? v : or)
+
+/** A bone binding the document states whole, or none. */
+function attachFieldOf(a: SceneAttach | null | undefined): { attach?: SceneAttach } {
+  return a && typeof a.model === "string" && a.model && typeof a.bone === "string" ? { attach: { model: a.model, bone: a.bone } } : {}
+}
 
 function overlayOf(o: SceneOverlayDoc): SceneOverlay[] {
   if (!o || typeof o.media !== "string" || !o.media) return []
@@ -1039,6 +1053,8 @@ function overlayOf(o: SceneOverlayDoc): SceneOverlay[] {
       opacity: Math.min(1, Math.max(0, finite(o.opacity, 1))),
       ...visibilityFieldOf(o.visibility),
       ...(o.keys && typeof o.keys === "object" && Object.keys(o.keys).length ? { keys: o.keys } : {}),
+      ...attachFieldOf(o.attach),
+      ...mediaLightOf(o),
     },
   ]
 }
@@ -1056,6 +1072,8 @@ export const overlayDocOf = (o: SceneOverlay): SceneOverlayDoc => ({
   opacity: o.opacity,
   ...visibilityFieldOf(o.visibility),
   ...(o.keys && Object.keys(o.keys).length ? { keys: o.keys } : {}),
+  ...attachFieldOf(o.attach),
+  ...mediaLightOf(o),
 })
 
 /** The inverse: live assets back to their authored form, each model under the
@@ -1100,6 +1118,8 @@ export const planeDocOf = (p: ScenePlane) => ({
   transform: p.transform,
   ...(p.visibility?.length ? { visibility: p.visibility } : {}),
   ...(p.keys && Object.keys(p.keys).length ? { keys: p.keys } : {}),
+  ...attachFieldOf(p.attach),
+  ...mediaLightOf(p),
 })
 
 /**
@@ -1228,7 +1248,7 @@ export function parseSceneDoc(
         stageFog: stageFogFromDoc(settings.stageFog),
         stageCastKey: stageCastKeyFromDoc(settings.stageCastKey),
         stageReflections: stageReflectionsFromDoc(settings.stageReflections),
-        background: { color: background.color },
+        background: { color: background.color, ...mediaLightOf(background) },
       },
       backgroundEffects: appliedEffects(background, resolveEffect, resolveRef),
       groups: materials.length ? Object.fromEntries(materials.map(([id, m]) => [id, resolveGroups(m.groups)])) : null,

@@ -16,7 +16,8 @@ import {
 } from "mediabunny"
 import { Vec3, type Engine, type SceneAovs } from "reze-engine"
 import { coverCrop, openAnimatedImage, type BackdropKind, type BackdropMedia } from "./backdrop"
-import { openOverlayFrames, type LiveOverlay } from "./overlays"
+import { openOverlayFrames, overlayAnchor, type LiveOverlay } from "./overlays"
+import { drawLit } from "./media-light"
 import { GREEN, isCompositingBackground, type ExportBackground } from "./export-background"
 import { PngSequenceWriter } from "./png-sequence"
 import { mixFootsteps, footstepsNow, type Footstep, type FootstepSource } from "./footsteps"
@@ -557,6 +558,8 @@ export async function captureStill(opts: {
   atTime?: number
   /** Pictures over the frame, under the watermark. */
   overlays?: readonly LiveOverlay[]
+  /** Who is on stage when, for the overlays bound to them. */
+  timeline?: SceneTimeline
 }): Promise<Blob> {
   const { engine, canvas, settings, backdrop, backgroundColor } = opts
   const { width, height, background } = settings
@@ -605,9 +608,9 @@ export async function captureStill(opts: {
     // dt = 0 redraws the current pose rather than advancing it.
     engine.renderFrame(0)
     paintBase(ctx, background, backgroundColor, width, height)
-    if (bgFrame) ctx.drawImage(bgFrame, 0, 0, width, height)
+    if (bgFrame) drawLit(ctx, bgFrame, 0, 0, width, height, backdrop?.gain ?? 1)
     ctx.drawImage(canvas, 0, 0, width, height)
-    overlayFrames?.draw(ctx, width, height, stillAt)
+    overlayFrames?.draw(ctx, width, height, stillAt, (a) => overlayAnchor(engine, canvas, a, stillAt * FPS, opts.timeline))
     if (settings.watermark) drawMark(ctx, width, height, stillFont, settings.watermark, opts.atTime ?? 0)
   } finally {
     overlayFrames?.close()
@@ -718,7 +721,7 @@ export async function captureViews(opts: {
       }
       engine.renderFrame(0)
       paintBase(ctx, "scene", backgroundColor, width, height)
-      if (bgFrame) ctx.drawImage(bgFrame, 0, 0, width, height)
+      if (bgFrame) drawLit(ctx, bgFrame, 0, 0, width, height, backdrop?.gain ?? 1)
       ctx.drawImage(canvas, 0, 0, width, height)
       const pixels = ctx.getImageData(0, 0, width, height)
       // Read before anything renders again: it is this frame's ids and depth.
@@ -1149,9 +1152,9 @@ export async function exportVideo(opts: {
       if (ctx) {
         paintBase(ctx, background, bgColor, width, height)
         // Already cover-fitted to the output — see BackdropFrames.
-        if (bgFrame) ctx.drawImage(bgFrame, 0, 0, width, height)
+        if (bgFrame) drawLit(ctx, bgFrame, 0, 0, width, height, backdrop?.gain ?? 1)
         ctx.drawImage(canvas, 0, 0, width, height)
-        overlayFrames?.draw(ctx, width, height, clipT)
+        overlayFrames?.draw(ctx, width, height, clipT, (a) => overlayAnchor(engine, canvas, a, clipT * FPS, opts.timeline))
         if (settings.watermark) drawMark(ctx, width, height, watermarkFont, settings.watermark, clipT)
       }
 

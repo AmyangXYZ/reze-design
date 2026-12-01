@@ -112,7 +112,8 @@ export type SceneSettings = {
     recolor: boolean
     color: string
   }
-  background: { color: string }
+  /** The colour, and the light on the backdrop or skybox (lib/media-light). */
+  background: { color: string; brightness?: number; dim?: number }
   /**
    * How the rendered image is mapped to the display, before the grade.
    *

@@ -7,11 +7,13 @@
 // the backdrop's is); in an export it is decoded and drawn into every frame.
 
 import { BACKDROP_ANIMATED_RE, BACKDROP_VIDEO_RE, openAnimatedImage, probeVideoBackdrop } from "@/lib/backdrop"
-import type { AssetRef, SceneOverlay } from "@/lib/scene"
+import type { AssetRef, SceneAttach, SceneOverlay } from "@/lib/scene"
 import { FPS } from "@/lib/clip"
+import { BRIGHTNESS_RANGE, DIM_RANGE, drawLit, mediaGain, mediaLightOf } from "@/lib/media-light"
+import { onStageAt, type SceneTimeline } from "@/lib/timeline"
 import { visibilityAt } from "@/lib/timeline/visibility"
 import { dialAt, type DialKey } from "@/lib/effects"
-import type { EffectParamDecl } from "reze-engine"
+import type { EffectParamDecl, Engine } from "reze-engine"
 import { tgaToPng } from "@/lib/tga"
 
 /** What the picker offers: pictures, with or without motion. */
@@ -93,12 +95,81 @@ export function sceneOverlayOf(o: LiveOverlay, asset: AssetRef): SceneOverlay {
     opacity: o.opacity,
     ...(o.visibility?.length ? { visibility: o.visibility } : {}),
     ...(o.keys && Object.keys(o.keys).length ? { keys: o.keys } : {}),
+    ...(o.attach ? { attach: o.attach } : {}),
+    ...mediaLightOf(o),
   }
 }
 
 /** The fields an overlay keys, in the order its dials and curve tabs list them. */
-export const OVERLAY_FIELDS = ["size", "x", "y", "rotation", "opacity"] as const
+export const OVERLAY_FIELDS = ["size", "x", "y", "rotation", "opacity", "brightness", "dim"] as const
 export type OverlayField = (typeof OVERLAY_FIELDS)[number]
+
+/** An overlay's fields, one number each. */
+export function overlayFields(o: Pick<SceneOverlay, OverlayField>): Record<OverlayField, number> {
+  return { size: o.size, x: o.x, y: o.y, rotation: o.rotation, opacity: o.opacity, brightness: o.brightness ?? 1, dim: o.dim ?? 0 }
+}
+
+/**
+ * What a bound overlay's 1 measures, in world units: about a figure's height.
+ * Free, x, y and size are shares of the frame; bound, they are shares of this
+ * at the bone's distance, so the picture grows as the camera nears her.
+ */
+export const OVERLAY_UNITS = 20
+
+/** A bone on the frame: where, as a share of it, how much of the frame's height
+ *  OVERLAY_UNITS is at its distance, and how much of its holder is on stage. */
+export type OverlayAnchor = { x: number; y: number; unit: number; alpha: number }
+
+/** Where the bone an overlay follows is on the frame the engine last drew, or
+ *  null while it is off stage, behind the camera or not loaded. */
+export function overlayAnchor(
+  engine: Engine,
+  canvas: HTMLCanvasElement,
+  attach: SceneAttach,
+  frame: number,
+  timeline?: SceneTimeline,
+): OverlayAnchor | null {
+  const model = engine.getModel(attach.model)
+  const width = canvas.clientWidth
+  const height = canvas.clientHeight
+  if (!model?.visible || width <= 0 || height <= 0) return null
+  const r = model.getRootMatrix()
+  const b = model.getBoneWorldMatrix(attach.bone)
+  const [x, y, z] = b ? [b[12], b[13], b[14]] : [0, 0, 0]
+  const p = engine.worldToScreen({
+    x: r[0] * x + r[4] * y + r[8] * z + r[12],
+    y: r[1] * x + r[5] * y + r[9] * z + r[13],
+    z: r[2] * x + r[6] * y + r[10] * z + r[14],
+  })
+  if (!p) return null
+  const held = timeline ? onStageAt(timeline, attach.model, frame) : null
+  if (held && !held.visible) return null
+  return {
+    x: p.x / width,
+    y: p.y / height,
+    unit: OVERLAY_UNITS / (2 * p.depth * Math.tan(engine.getCameraFov() / 2)),
+    alpha: held?.dissolve ?? 1,
+  }
+}
+
+/** A bound overlay's placement in the frame's own terms. `frameAspect` is the
+ *  frame's width over its height. */
+export function overlayOnFrame<T extends Pick<SceneOverlay, "x" | "y" | "size">>(o: T, at: OverlayAnchor, frameAspect: number): T {
+  return {
+    ...o,
+    x: at.x + ((o.x - 0.5) * at.unit) / frameAspect,
+    y: at.y + (o.y - 0.5) * at.unit,
+    size: o.size * at.unit,
+  }
+}
+
+/** An overlay bound to a bone, moved to another, or let go, as an update. Its
+ *  place starts over in the middle with its keys where the meaning changes. */
+export function overlayAttach(o: Pick<SceneOverlay, "attach" | "keys">, attach: SceneAttach | null): Partial<LiveOverlay> {
+  const next = attach ?? undefined
+  if (!!next === !!o.attach) return { attach: next }
+  return { attach: next, x: 0.5, y: 0.5, keys: withFieldKeys(withFieldKeys(o.keys, "x", undefined), "y", undefined) }
+}
 /** Where a restack sends an overlay: to an end of the pile, or one step. */
 export type OverlayOrder = "front" | "forward" | "backward" | "back"
 
@@ -143,7 +214,14 @@ export function overlayAlphaAt(o: Pick<SceneOverlay, "opacity" | "visibility" | 
  */
 export type OverlayFrames = {
   prepare(time: number): Promise<void>
-  draw(ctx: CanvasRenderingContext2D, width: number, height: number, time: number): void
+  /** `anchorOf` answers where a bound overlay's bone is on the frame just drawn. */
+  draw(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    time: number,
+    anchorOf: (attach: SceneAttach) => OverlayAnchor | null,
+  ): void
   close(): void
 }
 
@@ -226,17 +304,24 @@ export async function openOverlayFrames(
         a.shown = want
       }
     },
-    draw(ctx, width, height, time) {
+    draw(ctx, width, height, time, anchorOf) {
       for (const l of layers) {
-        const alpha = overlayAlphaAt(l.o, time * FPS)
+        let alpha = overlayAlphaAt(l.o, time * FPS)
         const src = l.anim ? l.anim.frame : l.image
         if (alpha <= 0 || !src) continue
-        const r = overlayRect(overlayAt(l.o, time * FPS), width, height)
+        let at = overlayAt(l.o, time * FPS)
+        if (at.attach) {
+          const anchor = anchorOf(at.attach)
+          if (!anchor) continue
+          alpha *= anchor.alpha
+          at = overlayOnFrame(at, anchor, width / height)
+        }
+        const r = overlayRect(at, width, height)
         ctx.save()
         ctx.globalAlpha = alpha
         ctx.translate(r.cx, r.cy)
         ctx.rotate(r.angle)
-        ctx.drawImage(src, -r.width / 2, -r.height / 2, r.width, r.height)
+        drawLit(ctx, src, -r.width / 2, -r.height / 2, r.width, r.height, mediaGain(at))
         ctx.restore()
       }
     },
@@ -270,8 +355,11 @@ export function overlayDecls(o: Pick<SceneOverlay, OverlayField>, label: Record<
     y: [0, 1],
     rotation: [-180, 180],
     opacity: [0, 1],
+    brightness: BRIGHTNESS_RANGE,
+    dim: DIM_RANGE,
   }
-  return OVERLAY_FIELDS.map((f) => ({ name: f, kind: "float", value: o[f], min: range[f][0], max: range[f][1], label: label[f] }))
+  const v = overlayFields(o)
+  return OVERLAY_FIELDS.map((f) => ({ name: f, kind: "float", value: v[f], min: range[f][0], max: range[f][1], label: label[f] }))
 }
 
 /**

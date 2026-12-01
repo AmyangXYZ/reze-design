@@ -14,6 +14,8 @@ import { stockEffect } from "@/lib/effects"
 import { useEngine } from "@/hooks/use-engine"
 import { useSceneCast, useSceneSync } from "@/hooks/use-scene-sync"
 import { useSceneMedia } from "@/hooks/use-scene-media"
+import { mediaGain } from "@/lib/media-light"
+import { overlayAnchor } from "@/lib/overlays"
 import { useOverlays } from "@/hooks/use-overlays"
 import { SceneOverlays } from "@/components/scene/scene-overlays"
 import { FPS } from "@/lib/clip"
@@ -26,7 +28,7 @@ import { SceneBackdrop } from "@/components/scene/scene-backdrop"
 import { ShowUiButton, useHideUi } from "@/components/scene/hide-ui"
 import { specOf } from "@/lib/grade"
 import { libraryGraph } from "@/lib/materials"
-import { newSceneId, parseSceneDoc, type Scene, type SceneDoc } from "@/lib/scene"
+import { newSceneId, parseSceneDoc, type Scene, type SceneAttach, type SceneDoc } from "@/lib/scene"
 import { timelineOf } from "@/lib/timeline"
 import { saveLocalBundle } from "@/lib/asset-store"
 import type { BundleFile } from "@/lib/uploads"
@@ -564,7 +566,10 @@ function SceneStage({
   /** A flat backdrop: a DOM layer BEHIND the canvas, which only shows if the
    *  canvas stays transparent — that is what `hasBackdrop` buys. A skybox is the
    *  engine's own dome, uploaded by useSceneSync. */
-  const backdrop = bgImage && bgImage.slot !== "dome" ? bgImage : null
+  const backdrop = useMemo(
+    () => (bgImage && bgImage.slot !== "dome" ? { ...bgImage, gain: mediaGain(scene.state.settings.background) } : null),
+    [bgImage, scene],
+  )
   /** A gif/webp/apng backdrop, drawn per frame from the clip's clock. */
   const drawnBackdrop = useMediaBackdrop(backdrop)
   /** A video backdrop, which plays natively and follows the same clock. */
@@ -650,6 +655,14 @@ function SceneStage({
     const id = masterRef.current
     return id ? (engineRef.current?.getModel(id)?.getAnimationProgress().current ?? 0) * FPS : 0
   }, [engineRef])
+  const overlayAnchorOf = useCallback(
+    (attach: SceneAttach, frame: number) => {
+      const engine = engineRef.current
+      const canvas = canvasRef.current
+      return engine && canvas ? overlayAnchor(engine, canvas, attach, frame, timeline) : null
+    },
+    [engineRef, canvasRef, timeline],
+  )
   // The clock — the SAME one the editor runs (hooks/use-audio-clock): the first
   // animated model's clip is the master, and the track, the rzAudio*/MIDI
   // clocks, the lyric pages, moving cards and the backdrop all follow it. The
@@ -692,7 +705,7 @@ function SceneStage({
         className="frame-layer absolute inset-0 h-full w-full object-cover"
       />
       <canvas data-keep ref={canvasRef} className="frame-layer absolute inset-0 h-full w-full touch-none object-contain" />
-      <SceneOverlays overlays={overlays} frameNow={playheadFrame} className="frame-layer absolute inset-0 h-full w-full" />
+      <SceneOverlays overlays={overlays} frameNow={playheadFrame} anchorOf={overlayAnchorOf} className="frame-layer absolute inset-0 h-full w-full" />
 
       {!ready && !error && <LoadingPill label={loadingLabel} />}
       {error && <LoadError error={error} failure={downloadFailure} onRetry={() => window.location.reload()} />}

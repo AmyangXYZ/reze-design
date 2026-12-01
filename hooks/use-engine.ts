@@ -52,7 +52,8 @@ import type {
   NativeStageInfo,
   NativeStageProgress,
 } from "@/lib/scene-host"
-import { forgetPlaneFrame, laneChanged, normalizeVisibility, type VisibilityWindow } from "@/lib/timeline"
+import { forgetPlaneFrame, laneChanged, normalizeVisibility, placePlane, type VisibilityWindow } from "@/lib/timeline"
+import { planeAttach, type PlanePatch } from "@/lib/planes"
 import { clearEngineScene, setNativeStageInTurn, undress } from "@/lib/unity-native"
 
 // Re-exported, because these are this module's public surface as far as the
@@ -463,6 +464,32 @@ export function useEngine(
     propsRef.current = props
   }, [props])
 
+  /** A card's lane, placement, light or bone, written back. A lane goes to the engine
+   *  at once, as a model's does; keys are evaluated per frame by the timeline,
+   *  and the card stands at its plain transform until they say otherwise. */
+  const updatePlane = useCallback(
+    (id: string, patch: PlanePatch & { visibility?: VisibilityWindow[] | undefined }) => {
+      setPlanes((prev) =>
+        prev.map((p) => {
+          if (p.id !== id) return p
+          const next = { ...p, ...patch }
+          const engine = engineRef.current
+          if (engine) {
+            if ("visibility" in patch) laneChanged(engine, id, next.visibility ?? [])
+            if (Object.keys(patch).some((k) => k !== "visibility")) {
+              placePlane(engine, id, next, next.attach)
+              forgetPlaneFrame(engine, id)
+            }
+            // Off its holder, the card answers to its own lane alone.
+            if (p.attach && !next.attach) laneChanged(engine, id, next.visibility ?? [])
+          }
+          return next
+        }),
+      )
+    },
+    [],
+  )
+
   /** Remove a model from the scene entirely (the page keeps ≥1 by policy).
    *  Declared above the adders because replacing a stage builds on it. */
   const removeModelById = useCallback((modelId: string) => {
@@ -490,12 +517,13 @@ export function useEngine(
             : p,
         ),
     )
+    for (const p of planesRef.current) if (p.attach?.model === modelId) updatePlane(p.id, planeAttach(p, null))
     setGroupsByModel((prev) => {
       const next = { ...prev }
       delete next[modelId]
       return next
     })
-  }, [])
+  }, [updatePlane])
 
   const uniqueModelId = (pmxName: string, except?: string | string[]): string => {
     const freed = new Set(typeof except === "string" ? [except] : (except ?? []))
@@ -841,42 +869,6 @@ export function useEngine(
     }
   }, [])
 
-  /** Place a card. Same shape as a stage's — see PlaneInfo. */
-  const setPlaneTransform = useCallback((id: string, patch: Partial<StageTransform>) => {
-    setPlanes((prev) =>
-      prev.map((p) => {
-        if (p.id !== id) return p
-        const next = { ...p.transform, ...patch }
-        engineRef.current?.setModelTransform(id, stageTransformToEngine(next))
-        return { ...p, transform: next }
-      }),
-    )
-  }, [])
-
-  /** A card's lane or keyed placement, written back. A lane goes to the engine
-   *  at once, as a model's does; keys are evaluated per frame by the timeline,
-   *  and the card stands at its plain transform until they say otherwise. */
-  const updatePlane = useCallback(
-    (id: string, patch: { transform?: StageTransform; visibility?: VisibilityWindow[] | undefined; keys?: PlaneInfo["keys"] }) => {
-      setPlanes((prev) =>
-        prev.map((p) => {
-          if (p.id !== id) return p
-          const next = { ...p, ...patch }
-          const engine = engineRef.current
-          if (engine) {
-            if ("visibility" in patch) laneChanged(engine, id, next.visibility ?? [])
-            if (patch.transform || "keys" in patch) {
-              engine.setModelTransform(id, stageTransformToEngine(next.transform))
-              forgetPlaneFrame(engine, id)
-            }
-          }
-          return next
-        }),
-      )
-    },
-    [],
-  )
-
   /** Take every card out of the scene: the models, the decoders, the elements
    *  and the retained bytes. What a reset needs, and what a new scene needs. */
   const clearPlanes = useCallback(() => {
@@ -1160,6 +1152,9 @@ export function useEngine(
       const model = await engine.loadModel(id, { files, pmxFile })
       retainModelFiles(id, pmxFile, Array.from(files), model)
       if (id !== targetId) retire()
+      // The cards the outgoing model held are the new one's.
+      for (const p of planesRef.current)
+        if (p.attach?.model === targetId) updatePlane(p.id, planeAttach(p, { ...p.attach, model: id }))
       if (transform) engine.setModelTransform(id, { position: transform.position })
       const at: [number, number, number] | undefined = transform
         ? [transform.position.x, transform.position.y, transform.position.z]
@@ -1189,7 +1184,7 @@ export function useEngine(
       })
       return { id, clock }
     },
-    [],
+    [updatePlane],
   )
 
   /**
@@ -1786,7 +1781,6 @@ export function useEngine(
     planes,
     addPlaneFromFile,
     tickPlanes,
-    setPlaneTransform,
     updatePlane,
     removePlane,
     clearPlanes,
