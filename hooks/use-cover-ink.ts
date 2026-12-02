@@ -134,15 +134,25 @@ export function useCoverInk(
     }
     document.addEventListener("visibilitychange", shown)
     const touch = isTouchOnly()
-    // A computer keeps the ink with the picture; a phone or tablet reads once a
-    // gesture has let go of the camera.
-    const clock = touch ? 0 : window.setInterval(read, 1000)
+    // A computer keeps the ink with the picture, between drags: a reading
+    // copies the canvas, which Safari does by stopping the frame, so one a
+    // second was a hitch a second through an orbit. A drag reads when it lets
+    // go, as a phone or tablet always does.
+    let held = false
+    const clock = touch ? 0 : window.setInterval(() => !held && read(), 1000)
     let rest = 0
     const letGo = () => {
+      if (!held) return
+      held = false
       clearTimeout(rest)
       rest = window.setTimeout(look, 400)
     }
-    if (touch) canvas.addEventListener("pointerup", letGo)
+    const hold = () => {
+      held = true
+    }
+    canvas.addEventListener("pointerdown", hold)
+    window.addEventListener("pointerup", letGo)
+    window.addEventListener("pointercancel", letGo)
     // The frame, shrunk on the GPU; the stack composed over it; the pixels
     // from the worker. Nothing here waits for the GPU.
     const sample = async (): Promise<Uint8ClampedArray | null> => {
@@ -298,7 +308,9 @@ export function useCoverInk(
       document.removeEventListener("visibilitychange", shown)
       clearInterval(clock)
       clearTimeout(rest)
-      canvas.removeEventListener("pointerup", letGo)
+      canvas.removeEventListener("pointerdown", hold)
+      window.removeEventListener("pointerup", letGo)
+      window.removeEventListener("pointercancel", letGo)
       for (const t of timers) clearTimeout(t)
       clearTimeout(leadTimer)
     }
