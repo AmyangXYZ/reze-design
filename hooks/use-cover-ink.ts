@@ -41,8 +41,8 @@ export function useCoverInk(
     // pixels that came from the GPU waits for the GPU, and a heavy scene froze
     // the page on that wait twice a second (cover-ink.worker.ts).
     const makeProbe = () => {
-      // The stack on top, the canvas alone below it: the lower strip says
-      // whether the canvas held a frame at all (tick).
+      // What stands around the frame: the ground and the pictures behind it on
+      // top, the overlays below (compose).
       const c = document.createElement("canvas")
       c.width = W
       c.height = 2 * H
@@ -61,40 +61,47 @@ export function useCoverInk(
     let media = true
     let gone = false
     let busy = false
-    const compose = (ctx: CanvasRenderingContext2D, frame: ImageBitmap) => {
+    // The probe holds what stands AROUND the frame, never the frame: the
+    // page's ground and the pictures behind it in the upper half, the overlays
+    // alone in the lower. The frame goes to the worker as it was taken, and
+    // the worker lays it between them (cover-ink.worker.ts). Drawn into this
+    // canvas, a frame off the GPU under a heavy effect could land after the
+    // drawing that followed it: the stack read the ground alone while the
+    // frame was there, and the ink turned with every such reading.
+    const compose = (ctx: CanvasRenderingContext2D) => {
+      ctx.clearRect(0, 0, W, 2 * H)
       ctx.fillStyle = getComputedStyle(main).backgroundColor
       ctx.fillRect(0, 0, W, H)
-      if (media) {
-        for (const el of main.querySelectorAll<HTMLElement>(".frame-layer")) {
-          if (el === canvas) continue
-          if (el instanceof HTMLImageElement || el instanceof HTMLVideoElement || el instanceof HTMLCanvasElement) {
-            try {
-              ctx.drawImage(el, 0, 0, W, H)
-            } catch {}
-          }
+      if (!media) return
+      for (const el of main.querySelectorAll<HTMLElement>(".frame-layer")) {
+        if (el === canvas) continue
+        if (el instanceof HTMLImageElement || el instanceof HTMLVideoElement || el instanceof HTMLCanvasElement) {
+          try {
+            ctx.drawImage(el, 0, 0, W, H)
+          } catch {}
         }
       }
-      ctx.drawImage(frame, 0, 0)
       // The overlays, over the frame where they stand and as faint as they
       // are: a picture laid on the shot is behind the type as much as the
       // scene is. Unrotated — a reading of brightness needs no more.
-      if (media) {
-        const box = canvas.getBoundingClientRect()
-        if (box.width > 0 && box.height > 0)
-          for (const el of main.querySelectorAll<HTMLElement>("[data-overlay]")) {
-            const a = Number(el.style.opacity || "1")
-            if (!(a > 0)) continue
-            if (!(el instanceof HTMLImageElement || el instanceof HTMLVideoElement || el instanceof HTMLCanvasElement)) continue
-            const r = el.getBoundingClientRect()
-            try {
-              ctx.globalAlpha = Math.min(1, a)
-              ctx.drawImage(el, ((r.left - box.left) / box.width) * W, ((r.top - box.top) / box.height) * H, (r.width / box.width) * W, (r.height / box.height) * H)
-            } catch {}
-            ctx.globalAlpha = 1
-          }
+      const box = canvas.getBoundingClientRect()
+      if (!(box.width > 0 && box.height > 0)) return
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(0, H, W, H)
+      ctx.clip()
+      for (const el of main.querySelectorAll<HTMLElement>("[data-overlay]")) {
+        const a = Number(el.style.opacity || "1")
+        if (!(a > 0)) continue
+        if (!(el instanceof HTMLImageElement || el instanceof HTMLVideoElement || el instanceof HTMLCanvasElement)) continue
+        const r = el.getBoundingClientRect()
+        try {
+          ctx.globalAlpha = Math.min(1, a)
+          ctx.drawImage(el, ((r.left - box.left) / box.width) * W, H + ((r.top - box.top) / box.height) * H, (r.width / box.width) * W, (r.height / box.height) * H)
+        } catch {}
+        ctx.globalAlpha = 1
       }
-      ctx.clearRect(0, H, W, H)
-      ctx.drawImage(frame, 0, H)
+      ctx.restore()
     }
     const lin = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
     // Where the canvas IS laid out, without the transform that eases it there.
@@ -162,15 +169,12 @@ export function useCoverInk(
     // from the worker. Nothing here waits for the GPU.
     const sample = async (): Promise<Uint8ClampedArray | null> => {
       const frame = await createImageBitmap(canvas, { resizeWidth: W, resizeHeight: H, resizeQuality: "low" })
-      try {
-        compose(g!, frame)
-      } finally {
-        frame.close()
-      }
+      compose(g!)
       let shot: ImageBitmap
       try {
         shot = await createImageBitmap(probe)
       } catch {
+        frame.close()
         // Tainted by a picture: read without pictures from now on.
         if (!media) return null
         media = false
@@ -180,7 +184,7 @@ export function useCoverInk(
       }
       return new Promise((resolve) => {
         answer = resolve
-        worker.postMessage(shot, [shot])
+        worker.postMessage({ around: shot, frame }, [shot, frame])
       })
     }
     const tick = async () => {
