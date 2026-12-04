@@ -41,9 +41,11 @@ export function useCoverInk(
     // pixels that came from the GPU waits for the GPU, and a heavy scene froze
     // the page on that wait twice a second (cover-ink.worker.ts).
     const makeProbe = () => {
+      // The stack on top, the canvas alone below it: the lower strip says
+      // whether the canvas held a frame at all (tick).
       const c = document.createElement("canvas")
       c.width = W
-      c.height = H
+      c.height = 2 * H
       return c
     }
     let probe = makeProbe()
@@ -91,6 +93,8 @@ export function useCoverInk(
             ctx.globalAlpha = 1
           }
       }
+      ctx.clearRect(0, H, W, H)
+      ctx.drawImage(frame, 0, H)
     }
     const lin = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
     // Where the canvas IS laid out, without the transform that eases it there.
@@ -99,6 +103,7 @@ export function useCoverInk(
       const top = canvas.offsetTop
       return { left, top, right: left + canvas.offsetWidth, bottom: top + canvas.offsetHeight, width: canvas.offsetWidth, height: canvas.offsetHeight }
     }
+    let blank = 0
     let timers: number[] = []
     let leadTimer = 0
     let last = 0
@@ -190,6 +195,22 @@ export function useCoverInk(
         busy = false
       }
       if (!d || gone) return
+      // A WebGPU canvas holds its frame only until the task that drew it ends,
+      // and the engine skips a tick while two frames are still on the GPU (a
+      // heavy effect): a reading on that tick finds the canvas empty, and the
+      // ground alone would turn the ink. Read the next frame; a canvas that is
+      // empty frame after frame is what the scene draws.
+      let drawn = false
+      for (let i = W * H * 4 + 3; i < d.length; i += 4)
+        if (d[i] > 0) {
+          drawn = true
+          break
+        }
+      if (!drawn && ++blank < 8) {
+        requestAnimationFrame(tick)
+        return
+      }
+      blank = 0
       const cr = frameBox()
       let read = false
       // ONE ink for the whole cover: every zone's pixels go into one reading,
