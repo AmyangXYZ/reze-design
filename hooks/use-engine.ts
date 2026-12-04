@@ -12,7 +12,7 @@ import { fitLooks, modelLooksKey } from "@/lib/model-looks"
 import { referencedFiles, relFilePath, sceneFiles } from "@/lib/scene-files"
 import { clearMaterialMaps, materialMapPaths, engineGroups } from "@/lib/material-maps"
 import { createMediaFollower, type MediaFollower } from "@/lib/media-clock"
-import { azElToDirection, hexToLinearVec3, hexToSrgbVec3, CAST_EYE_DEFAULTS, type CastEyeSections } from "@/lib/scene-settings"
+import { azElToDirection, hexToLinearVec3, hexToSrgbVec3, CAST_EYE_DEFAULTS, type CastEyeSections, type FillLight } from "@/lib/scene-settings"
 import {
   DEFAULT_STAGE_TRANSFORM,
   PLANE_PIXELS_PER_UNIT,
@@ -1037,13 +1037,13 @@ export function useEngine(
     )
   }, [])
 
-  /** Whether the cast fill lights a cast member. Off is the only state written;
-   *  useSceneSync applies it. */
-  const setCastFill = useCallback((id: string, on: boolean) => {
+  /** A cast member's own fill: false is none, a light is its own, null takes
+   *  the scene's again. useSceneSync applies it. */
+  const setCastFill = useCallback((id: string, fill: false | FillLight | null) => {
     setModels((prev) =>
       prev.map((m) => {
         if (m.id !== id) return m
-        if (!on) return { ...m, fill: false as const }
+        if (fill !== null) return { ...m, fill }
         const rest = { ...m }
         delete rest.fill
         return rest

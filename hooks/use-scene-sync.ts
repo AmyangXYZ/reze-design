@@ -47,6 +47,7 @@ import {
   type CastEyes,
   type CastJelly,
   type SceneSettings,
+  type FillLight,
 } from "@/lib/scene-settings"
 import { keyToEngine, pushTimeline, setLampRig, timelineOf } from "@/lib/timeline"
 import { lightCookieImage, type LightCookie } from "@/lib/light-cookies"
@@ -161,8 +162,9 @@ export function useSceneSync({
   /** Each cast member's own eyes, blink and jelly; a member not listed, or a
    *  section absent, takes the default. */
   castEyes = [],
-  /** The cast members the cast fill leaves out. */
-  unfilledIds = [],
+  /** Each cast member's own fill, as useSceneCast keys it: false is none, a
+   *  light is its own; a member not listed takes settings.fill. */
+  castFillsKey = "{}",
   /** The cast members left out of the bloom. */
   unbloomedIds = [],
   /** Each stage and the sun it carries for itself, or null: a directional
@@ -189,7 +191,7 @@ export function useSceneSync({
   exportBackground?: ExportBackground
   castIds?: string[]
   castEyes?: { id: string; instance: number; eyes?: CastEyes; blink?: CastBlink; jelly?: CastJelly }[]
-  unfilledIds?: string[]
+  castFillsKey?: string
   unbloomedIds?: string[]
   stageSuns?: { id: string; sun: { color: string; strength: number } | null }[]
   onEffectSurface?: (byUid: Record<string, EffectSurface>) => void
@@ -640,17 +642,11 @@ export function useSceneSync({
     if (!engine || !ready) return
     for (const [id, , eyes] of JSON.parse(eyesKey) as [string, number, CastEyes][]) {
       engine.setEyeTracking(id, eyes.enabled ? {} : null)
+      engine.setHeadTracking(id, eyes.head ? {} : null)
       engine.setModelSeeThroughHair(id, eyes.throughHair)
       engine.setModelHairOverEyes(id, eyes.hairOverEyes)
     }
   }, [engineRef, ready, eyesKey])
-
-  // ── Head on the camera ──
-  useEffect(() => {
-    const engine = engineRef.current
-    if (!engine || !ready) return
-    for (const id of castIds) engine.setHeadTracking(id, settings.eyes.head ? {} : null)
-  }, [engineRef, ready, castIds, settings.eyes.head])
 
   // ── Auto blink ──
   //
@@ -722,15 +718,17 @@ export function useSceneSync({
   // her evenly and leaves every toon shadow where it is — in the ambient a ramp
   // would read it as light. Per cast model, and again as models land. Only the
   // cast — a stage or a prop wearing it would lift the room the fill exists to
-  // leave.
+  // leave. A cast member with a fill of its own takes that one instead.
   useEffect(() => {
     const engine = engineRef.current
     if (!engine || !ready) return
-    const f = castFill
-    const c = f && f.strength > 0 ? hexToLinearVec3(f.color) : null
-    const fill = c && f ? { x: c.x * f.strength, y: c.y * f.strength, z: c.z * f.strength } : null
-    for (const id of castIds) engine.setModelFill(id, unfilledIds.includes(id) ? null : fill)
-  }, [engineRef, ready, castIds, unfilledIds, castFill])
+    const own = JSON.parse(castFillsKey) as Record<string, false | FillLight>
+    for (const id of castIds) {
+      const f = own[id] === false ? null : (own[id] ?? castFill)
+      const c = f && f.strength > 0 ? hexToLinearVec3(f.color) : null
+      engine.setModelFill(id, c && f ? { x: c.x * f.strength, y: c.y * f.strength, z: c.z * f.strength } : null)
+    }
+  }, [engineRef, ready, castIds, castFillsKey, castFill])
 
   // ── Who feeds the bloom ──
   //
@@ -1071,7 +1069,7 @@ export function useSceneSync({
  * a new engine Model, which holds none of what was pushed to the old one.
  */
 export function useSceneCast<
-  M extends { id: string; instance: number; fill?: false; bloom?: false; eyes?: CastEyes; blink?: CastBlink; jelly?: CastJelly },
+  M extends { id: string; instance: number; fill?: false | FillLight; bloom?: false; eyes?: CastEyes; blink?: CastBlink; jelly?: CastJelly },
 >(
   models: M[],
   stages: { id: string; partOf?: string; sun?: { color: string; strength: number } | null }[],
@@ -1081,8 +1079,9 @@ export function useSceneCast<
   const cast = useMemo(() => models.filter((m) => !stageIds.has(m.id)), [models, stageIds])
   const castKey = cast.map((m) => `${m.instance}:${m.id}`).join("\u0000")
   const castIds = useMemo(() => (castKey ? castKey.split("\u0000").map((k) => k.slice(k.indexOf(":") + 1)) : []), [castKey])
-  const unfilledKey = cast.filter((m) => m.fill === false).map((m) => m.id).join("\u0000")
-  const unfilledIds = useMemo(() => (unfilledKey ? unfilledKey.split("\u0000") : []), [unfilledKey])
+  // Each cast member's own fill, by id, as JSON: the effect re-runs only when
+  // one of them changes.
+  const castFillsKey = JSON.stringify(Object.fromEntries(cast.flatMap((m) => (m.fill !== undefined ? [[m.id, m.fill]] : []))))
   const unbloomedKey = cast.filter((m) => m.bloom === false).map((m) => m.id).join("\u0000")
   const unbloomedIds = useMemo(() => (unbloomedKey ? unbloomedKey.split("\u0000") : []), [unbloomedKey])
   // The first stage holds the scene's lighting, its sun included: a stage
@@ -1093,5 +1092,5 @@ export function useSceneCast<
   }, [stages])
   // Each cast member's own eyes, blink and jelly, for useSceneSync.
   const castEyes = useMemo(() => cast.map((m) => ({ id: m.id, instance: m.instance, eyes: m.eyes, blink: m.blink, jelly: m.jelly })), [cast])
-  return { stageIds, cast, castIds, castEyes, unfilledIds, unbloomedIds, stageSuns }
+  return { stageIds, cast, castIds, castEyes, castFillsKey, unbloomedIds, stageSuns }
 }

@@ -17,6 +17,16 @@ export type WorldLight = { color: string; strength: number }
 export type FillLight = { color: string; strength: number }
 export const NO_FILL: FillLight = { color: "#ffffff", strength: 0 }
 
+/** A cast member's fill as stored: false is none, a light is its own, absent
+ *  is the scene's (settings.fill). */
+export function castFillFrom(v: unknown): false | FillLight | undefined {
+  if (v === false) return false
+  const f = v as Partial<FillLight> | null
+  return f && typeof f.color === "string" && /^#[0-9a-f]{6}$/i.test(f.color) && typeof f.strength === "number" && Number.isFinite(f.strength) && f.strength >= 0
+    ? { color: f.color, strength: f.strength }
+    : undefined
+}
+
 /** A stage's key light for its cast, turning with the camera as the game's
  *  CharacterEffect key does (the engine's setCastKey): degrees above the ground
  *  and round from straight behind the camera. */
@@ -276,13 +286,6 @@ export type SceneSettings = {
      */
     floor: boolean
   }
-  /** The cast's heads. Each cast member's eyes, blink and jelly are its own
-   *  (SceneModel.eyes, .blink, .jelly). */
-  eyes: {
-    /** The head and neck turn toward the camera, over the motion, eased and
-     *  within a person's reach (Engine.setHeadTracking). */
-    head: boolean
-  }
   /**
    * Motion blur. Live in the engine (Engine.setMotionBlur): per pixel, from
    * the pose and the camera, in the editor and in an export. Palette-only.
@@ -313,6 +316,9 @@ export type SceneSettings = {
  */
 export type CastEyes = {
   enabled: boolean
+  /** The head and neck turn toward the camera too, over the motion, eased and
+   *  within a person's reach (Engine.setHeadTracking). */
+  head: boolean
   /** Eyes show through the hair over them (Engine.setModelSeeThroughHair);
    *  off, the hair covers them. */
   throughHair: boolean
@@ -461,12 +467,9 @@ export const DEFAULT_PHYSICS: SceneSettings["physics"] = {
   floor: true,
 }
 
-/** The head turn is off, as every scene before it was authored. */
-export const DEFAULT_HEAD: SceneSettings["eyes"] = { head: false }
-
 /** Eyes on the camera are off, as the motion gives them; through hair is on,
  *  as every scene before its switch drew them. */
-export const DEFAULT_EYES: CastEyes = { enabled: false, throughHair: true, hairOverEyes: HAIR_OVER_EYES_DEFAULT }
+export const DEFAULT_EYES: CastEyes = { enabled: false, head: false, throughHair: true, hairOverEyes: HAIR_OVER_EYES_DEFAULT }
 
 /** Blink is on, scenes from before it included: a character who never blinks
  *  is the first thing anyone notices. */

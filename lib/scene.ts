@@ -11,9 +11,11 @@ import {
   DEFAULT_GRAIN,
   DEFAULT_RIM,
   DEFAULT_OUTLINE,
-  DEFAULT_EYES, DEFAULT_JELLY, DEFAULT_BLINK, DEFAULT_HEAD, DEFAULT_MOTION_BLUR, DEFAULT_PLAYBACK, playbackSpeedFrom, markersFrom, DEFAULT_PHYSICS,
+  DEFAULT_EYES, DEFAULT_JELLY, DEFAULT_BLINK, DEFAULT_MOTION_BLUR, DEFAULT_PLAYBACK, playbackSpeedFrom, markersFrom, DEFAULT_PHYSICS,
   castSectionDoc,
   castSectionFrom,
+  castFillFrom,
+  type FillLight,
   type CastBlink,
   type CastEyes,
   type CastJelly,
@@ -150,8 +152,9 @@ export type SceneModel = {
    *  band's instruments under the cast's key - says the cast's. Absent = its
    *  kind's own. */
   layers?: number
-  /** Left out of the cast fill (settings.fill). Absent = lit by it. */
-  fill?: false
+  /** Its own cast fill: false is none, a light replaces the scene's
+   *  (settings.fill) for it alone. Absent = lit by the scene's. */
+  fill?: false | FillLight
   /** Left out of the bloom: its own bright pixels do not glow. Absent = glows. */
   bloom?: false
   /** Bundle path to a look.json: the game's own materials for this model, drawn
@@ -593,8 +596,8 @@ export type SceneModelDoc = {
   castShadow?: false
   /** The rendering layers it draws on. Absent = its kind's own. */
   layers?: number
-  /** Left out of the cast fill. Absent = lit by it. */
-  fill?: false
+  /** Its own cast fill: false is none. Absent = the scene's. */
+  fill?: false | FillLight
   /** Left out of the bloom. Absent = glows. */
   bloom?: false
   /** Path to a look.json — the game's own materials for this model. */
@@ -690,10 +693,10 @@ export type SceneAssetsDoc = {
 export type SceneSettingsDoc = Omit<SceneSettings, "background" | "eyes" | "jelly" | "blink" | "playback" | "motionBlur"> & {
   /** Absent before motion blur existed; read as off. */
   motionBlur?: SceneSettings["motionBlur"]
-  /** The head turn. A document written before each cast member had its own
-   *  eyes also carries `enabled` and `throughHair` here, and `jelly` and
-   *  `blink` beside it: read once onto the cast (withLegacyEyes). */
-  eyes?: Partial<SceneSettings["eyes"] & CastEyes>
+  /** A document written before each cast member had its own eyes and head
+   *  carries them here, and `jelly` and `blink` beside it: read once onto the
+   *  cast (withLegacyEyes). */
+  eyes?: Partial<CastEyes>
   jelly?: Partial<CastJelly>
   blink?: Partial<CastBlink>
   /** Absent before speed existed; read as 1×. */
@@ -877,6 +880,7 @@ function stageFieldsOf(
   >,
 ) {
   const eyes = castSectionDoc(m.eyes, DEFAULT_EYES)
+  const fill = castFillFrom(m.fill)
   const blink = castSectionDoc(m.blink, DEFAULT_BLINK)
   const jelly = castSectionDoc(m.jelly, DEFAULT_JELLY)
   const sun = m.sun
@@ -898,7 +902,7 @@ function stageFieldsOf(
     ...materialVisibilityFieldOf(m.materialVisibility),
     ...(m.castShadow === false ? { castShadow: false as const } : {}),
     ...(typeof m.layers === "number" && Number.isInteger(m.layers) && m.layers > 0 ? { layers: m.layers >>> 0 } : {}),
-    ...(m.fill === false ? { fill: false as const } : {}),
+    ...(fill !== undefined ? { fill } : {}),
     ...(m.bloom === false ? { bloom: false as const } : {}),
     // Here with the rest because it has the same three sites to survive.
     ...(typeof m.look === "string" && m.look ? { look: m.look } : {}),
@@ -952,6 +956,9 @@ function withLegacyEyes(
   const eyes = castSectionDoc(castSectionFrom(legacy.eyes, DEFAULT_EYES), DEFAULT_EYES)
   const blink = castSectionDoc(castSectionFrom(legacy.blink, DEFAULT_BLINK), DEFAULT_BLINK)
   const jelly = castSectionDoc(castSectionFrom(legacy.jelly, DEFAULT_JELLY), DEFAULT_JELLY)
+  // The head turn was the scene's after the eyes were each cast member's own,
+  // so a cast member with eyes of its own still takes it.
+  const head = (legacy.eyes as { head?: unknown } | undefined)?.head === true
   if (!eyes && !blink && !jelly) return assets
   return {
     ...assets,
@@ -961,6 +968,7 @@ function withLegacyEyes(
         : {
             ...m,
             ...(eyes && !m.eyes ? { eyes } : {}),
+            ...(head && m.eyes ? { eyes: { ...m.eyes, head: true } } : {}),
             ...(blink && !m.blink ? { blink } : {}),
             ...(jelly && !m.jelly ? { jelly } : {}),
           },
@@ -1168,8 +1176,8 @@ export function parseSceneDoc(
       .filter((g): g is StyleGroup => g !== null)
   }
 
-  // blink and jelly leave the settings here: they are the cast's now.
-  const { camera: docCamera, background, blink: legacyBlink, jelly: legacyJelly, ...settings } = doc.settings
+  // eyes, blink and jelly leave the settings here: they are the cast's now.
+  const { camera: docCamera, background, eyes: legacyEyes, blink: legacyBlink, jelly: legacyJelly, ...settings } = doc.settings
   // Pre-angle documents (and forks copied from them) get the stock angles the
   // engine always used — identical framing to what they had. Same for the lens.
   const camera: SceneCamera = {
@@ -1179,7 +1187,7 @@ export function parseSceneDoc(
     fov: docCamera.fov ?? CAMERA_DEFAULT_FOV,
   }
 
-  const assets = withLegacyEyes(parseAssetsDoc(doc.assets), { eyes: settings.eyes, blink: legacyBlink, jelly: legacyJelly })
+  const assets = withLegacyEyes(parseAssetsDoc(doc.assets), { eyes: legacyEyes, blink: legacyBlink, jelly: legacyJelly })
   const materials = doc.assets.models.flatMap((m) => (m.materials ? [[m.id, m.materials] as const] : []))
   const hidden = materials.filter(([, m]) => m.hidden?.length)
 
@@ -1201,7 +1209,6 @@ export function parseSceneDoc(
       settings: {
         ...settings,
         physics: { ...DEFAULT_PHYSICS, ...settings.physics },
-        eyes: castSectionFrom(settings.eyes, DEFAULT_HEAD),
         motionBlur: { ...DEFAULT_MOTION_BLUR, ...settings.motionBlur },
         playback: { speed: playbackSpeedFrom(settings.playback?.speed ?? DEFAULT_PLAYBACK.speed) },
         markers: markersFrom(settings.markers),
@@ -1937,7 +1944,7 @@ function restored(base: Scene): Scene {
   // the demo. Absent (first visit, or a cleared browser), the demo stands.
   const storedAssets = stored?.id ? loadStoredAssets(stored.id) : null
   const settingsBase = stored?.settings ?? base.state.settings
-  const assets = storedAssets ? withLegacyEyes(parseAssetsDoc(storedAssets), settingsBase) : base.assets
+  const assets = storedAssets ? withLegacyEyes(parseAssetsDoc(storedAssets), settingsBase as { eyes?: unknown; blink?: unknown; jelly?: unknown }) : base.assets
   // Groups restore PER MODEL: an entry only applies when its model id is in the scene (groups
   const storedGroups = stored?.groups ?? null
   const baseIds = new Set(assets.models.map((m) => m.model.id))
@@ -1998,7 +2005,6 @@ function restored(base: Scene): Scene {
         grade: { ...base.state.settings.grade, ...settingsBase.grade },
         ground: { ...base.state.settings.ground, ...settingsBase.ground },
         physics: { ...base.state.settings.physics, ...settingsBase.physics },
-        eyes: castSectionFrom({ ...base.state.settings.eyes, ...settingsBase.eyes }, DEFAULT_HEAD),
         motionBlur: { ...base.state.settings.motionBlur, ...settingsBase.motionBlur },
         playback: { speed: playbackSpeedFrom(settingsBase.playback?.speed ?? base.state.settings.playback.speed) },
         markers: markersFrom(settingsBase.markers ?? base.state.settings.markers),

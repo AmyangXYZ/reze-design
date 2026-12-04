@@ -245,7 +245,7 @@ export function collectSceneSlots(input: SceneSlotsInput): SceneSlots {
       ...(m.materialVisibility && Object.keys(m.materialVisibility).length ? { materialVisibility: m.materialVisibility } : {}),
       ...(m.castShadow === false ? { castShadow: false as const } : {}),
       ...(m.layers ? { layers: m.layers } : {}),
-      ...(m.fill === false ? { fill: false as const } : {}),
+      ...(m.fill !== undefined ? { fill: m.fill } : {}),
       ...(m.bloom === false ? { bloom: false as const } : {}),
       ...(m.eyes ? { eyes: m.eyes } : {}),
       ...(m.blink ? { blink: m.blink } : {}),

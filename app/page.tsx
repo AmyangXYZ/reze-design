@@ -307,7 +307,7 @@ import { toast } from "sonner"
 import { fetchJson, fetchMedia } from "@/lib/net"
 import { lipSyncVmdFile } from "@/lib/lipsync"
 import { lipSyncVmdFromLyricsAndMusic, lipSyncVmdFromMusic } from "@/lib/lipsync-audio"
-import { FOLLOW_BONE, FOLLOW_OFFSET_DEFAULT, GRID_SIZE_DEFAULT, GROUND_FADE, TARGET_DEFAULT, WIND_MAX, azElToDirection, windDirection, hexToLinearVec3, windFreqFromSlider, windSliderFromFreq, sceneOwned, NO_FILL, VIEW_TRANSFORMS, PLAYBACK_SPEEDS, playbackSpeedFrom, markersFrom, DEFAULT_BLINK, DEFAULT_EYES, DEFAULT_JELLY, type CastEyeSections, type SceneSettings, type TimelineMarker } from "@/lib/scene-settings"
+import { FOLLOW_BONE, FOLLOW_OFFSET_DEFAULT, GRID_SIZE_DEFAULT, GROUND_FADE, TARGET_DEFAULT, WIND_MAX, azElToDirection, windDirection, hexToLinearVec3, windFreqFromSlider, windSliderFromFreq, sceneOwned, NO_FILL, VIEW_TRANSFORMS, PLAYBACK_SPEEDS, playbackSpeedFrom, markersFrom, DEFAULT_BLINK, DEFAULT_EYES, DEFAULT_JELLY, type CastEyeSections, type FillLight, type SceneSettings, type TimelineMarker } from "@/lib/scene-settings"
 import { cn } from "@/lib/utils"
 import { storageKey } from "@/lib/storage"
 
@@ -2022,6 +2022,7 @@ function CastMemberRow({
   onRotation,
   onCastShadow,
   onFill,
+  sceneFill,
   onBloom,
   onReset,
   onReplace,
@@ -2046,15 +2047,18 @@ function CastMemberRow({
   spawnGuess?: boolean
   /** Whether the sun's shadow includes them. */
   castShadow: boolean
-  /** Whether the cast fill lights them. */
-  fill: boolean
+  /** Their own fill: false is none, absent is the scene's. */
+  fill?: false | FillLight
+  /** The scene's fill, which they take while they have none of their own. */
+  sceneFill: FillLight
   /** Whether their own bright pixels feed the bloom. */
   bloom: boolean
   onPosition: (position: [number, number, number]) => void
   onScale: (scale: number) => void
   onRotation: (rotation: [number, number, number]) => void
   onCastShadow: (on: boolean) => void
-  onFill: (on: boolean) => void
+  /** False is none, a light is their own, null is the scene's again. */
+  onFill: (fill: false | FillLight | null) => void
   onBloom: (on: boolean) => void
   /** Back to where the model rests: origin, unturned, life size. */
   onReset: () => void
@@ -2213,10 +2217,30 @@ function CastMemberRow({
           <span className="text-2xs">{t.lab.ctl.shadow}</span>
           <Switch size="sm" checked={castShadow} onCheckedChange={onCastShadow} />
         </div>
+        {/* Their fill: the scene's until a colour or strength here makes it
+            their own. */}
         <div className="mt-1.5 flex items-center justify-between">
           <span className="text-2xs">{t.lab.ctl.castFill}</span>
-          <Switch size="sm" checked={fill} onCheckedChange={onFill} />
+          <Switch size="sm" checked={fill !== false} onCheckedChange={(on) => onFill(on ? null : false)} />
         </div>
+        <ColorRow
+          label={t.lab.ctl.color}
+          value={(fill || sceneFill).color}
+          dense
+          disabled={fill === false}
+          onChange={(hex) => onFill({ ...(fill || sceneFill), color: hex })}
+        />
+        <SliderRow
+          label={t.lab.ctl.strength}
+          value={(fill || sceneFill).strength}
+          min={0}
+          max={4}
+          step={0.01}
+          dense
+          disabled={fill === false}
+          onChange={(v) => onFill({ ...(fill || sceneFill), strength: v })}
+          fmt={(v) => v.toFixed(2)}
+        />
         <div className="mt-1.5 flex items-center justify-between">
           <span className="text-2xs">{t.lab.ctl.bloom}</span>
           <Switch size="sm" checked={bloom} onCheckedChange={onBloom} />
@@ -2771,7 +2795,7 @@ function Lab() {
    * here would give it two homes and two delete buttons. The shipped editor
    * filters by exactly this set.
    */
-  const { stageIds, cast, castIds: castIdList, castEyes, unfilledIds, unbloomedIds, stageSuns: stageSunList } = useSceneCast(models, stages, props)
+  const { stageIds, cast, castIds: castIdList, castEyes, castFillsKey, unbloomedIds, stageSuns: stageSunList } = useSceneCast(models, stages, props)
   /**
    * Cast rows still ON THE WAY — one skeleton each.
    *
@@ -4074,7 +4098,7 @@ function Lab() {
     // the first of them is the engine's subject 0.
     castIds: castIdList,
     castEyes,
-    unfilledIds,
+    castFillsKey,
     unbloomedIds,
     stageSuns: stageSunList,
     onEffectSurface: setEffectSurface,
@@ -6979,17 +7003,15 @@ function Lab() {
     canvas: () => canvasRef.current,
     // What the AI reads as eyes, blink and jelly: the first cast member's.
     settings: Object.assign({}, settings, {
-      eyes: { ...settings.eyes, ...DEFAULT_EYES, ...cast[0]?.eyes },
+      eyes: { ...DEFAULT_EYES, ...cast[0]?.eyes },
       blink: { ...DEFAULT_BLINK, ...cast[0]?.blink },
       jelly: { ...DEFAULT_JELLY, ...cast[0]?.jelly },
     }),
-    // Eyes, blink and jelly are each cast member's own: the AI's patch reaches
-    // the whole cast, and only the head turn is the scene's.
+    // Eyes, head, blink and jelly are each cast member's own: the AI's patch
+    // reaches the whole cast.
     patchSettings: (section, part) => {
       if (section === "eyes" || section === "blink" || section === "jelly") {
-        const { head, ...cast } = part as Record<string, unknown>
-        if (section === "eyes" && typeof head === "boolean") patch("eyes", { head })
-        if (Object.keys(cast).length) patchCastEyes(castIdList, section, cast as Partial<CastEyeSections[typeof section]>)
+        patchCastEyes(castIdList, section, part as Partial<CastEyeSections[typeof section]>)
         return
       }
       patch(section, part as Partial<SceneSettings[typeof section]>)
@@ -9538,13 +9560,14 @@ function Lab() {
                   rotation={m.rotation}
                   spawnGuess={m.spawnGuess}
                   castShadow={m.castShadow !== false}
-                  fill={m.fill !== false}
+                  fill={m.fill}
+                  sceneFill={settings.fill ?? NO_FILL}
                   bloom={m.bloom !== false}
                   onPosition={(position) => setCastPosition(m.id, position)}
                   onScale={(v) => setCastScale(m.id, v)}
                   onRotation={(rotation) => setCastRotation(m.id, rotation)}
                   onCastShadow={(on) => setCastShadow(m.id, on)}
-                  onFill={(on) => setCastFill(m.id, on)}
+                  onFill={(fill) => setCastFill(m.id, fill)}
                   onBloom={(on) => setCastBloom(m.id, on)}
                   onReset={() => {
                     setCastScale(m.id, 1)
@@ -11492,6 +11515,10 @@ function Lab() {
                           <span className="text-xs">{t.lab.ctl.eyesOnCamera}</span>
                           <Switch size="sm" checked={ownEyes.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "eyes", { enabled: v })} />
                         </div>
+                        <div className="mt-2.5 flex items-center justify-between">
+                          <span className="text-xs">{t.lab.ctl.headOnCamera}</span>
+                          <Switch size="sm" checked={ownEyes.head} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "eyes", { head: v })} />
+                        </div>
                         {/* Eyes through hair, past a hairline: its switch, then
                             its dial, always there and inert while off. */}
                         <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2.5">
@@ -11797,18 +11824,6 @@ function Lab() {
                                   disabled={!camera.follow || !!cameraClip}
                                   checked={!!camera.follow && !!camera.followTurn}
                                   onCheckedChange={(on) => changeCamera({ ...camera, followTurn: on || undefined })}
-                                />
-                              </div>
-                              {/* Her head turning to the camera: the other way round
-                                  from the camera turning with her face. Works under
-                                  any camera, a camera motion included, so it is
-                                  never greyed with the rows above. */}
-                              <div className="mt-2.5 flex items-center justify-between">
-                                <span className="text-xs">{t.lab.ctl.headOnCamera}</span>
-                                <Switch
-                                  size="sm"
-                                  checked={settings.eyes.head}
-                                  onCheckedChange={(v) => patch("eyes", { head: v })}
                                 />
                               </div>
                             </DockSection>

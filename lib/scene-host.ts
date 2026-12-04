@@ -24,7 +24,7 @@ import { loadParticleTextures } from "@/lib/effect-textures"
 import { stageMaterialRig } from "@/lib/gltf-stage"
 import { setStageTint } from "@/lib/timeline/stage-tint"
 import { BACKDROP_VIDEO_RE, openAnimatedImage } from "@/lib/backdrop"
-import { groundExtent, hexToLinearVec3, type CastBlink, type CastEyes, type CastJelly } from "@/lib/scene-settings"
+import { groundExtent, hexToLinearVec3, type CastBlink, type CastEyes, type CastJelly, type FillLight } from "@/lib/scene-settings"
 import { castRotationToEngine, placePlane, pushTimeline, seedLane, seedMaterialLanes, timelineOf, visibleAt, type VisibilityWindow } from "@/lib/timeline"
 import type { DialKey } from "@/lib/effects"
 import { mediaLightOf } from "@/lib/media-light"
@@ -731,7 +731,7 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
         engine.setMaterialLayers(entry.model.id, Object.fromEntries([...all].map((n) => [n, entry.layers!])))
         info.layers = entry.layers
       }
-      if (entry.fill === false) info.fill = false
+      if (entry.fill !== undefined) info.fill = entry.fill
       if (entry.eyes) info.eyes = entry.eyes
       if (entry.blink) info.blink = entry.blink
       if (entry.jelly) info.jelly = entry.jelly
@@ -1016,8 +1016,8 @@ export type EngineModelInfo = {
   castShadow?: false
   /** The rendering layers it draws on — see SceneModel.layers. */
   layers?: number
-  /** Left out of the cast fill — see SceneModel.fill. */
-  fill?: false
+  /** Its own cast fill — see SceneModel.fill. */
+  fill?: false | FillLight
   /** Left out of the bloom — see SceneModel.bloom. */
   bloom?: false
   /** Its own eyes, blink and jelly — see SceneModel.eyes. Absent = the defaults. */

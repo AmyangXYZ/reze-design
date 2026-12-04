@@ -336,10 +336,10 @@ const CORE_TOOLS: SceneTool[] = [
       const reset: string[] = []
       if (asked.includes("look")) {
         for (const section of LOOK_SECTIONS) {
-          // Eyes and blink: the cast's own defaults, and the scene's head turn.
+          // Eyes and blink: the cast's own defaults.
           const value =
             section === "eyes" || section === "blink"
-              ? { ...CAST_EYE_DEFAULTS[section], ...(section === "eyes" ? d.settings.eyes : {}) }
+              ? CAST_EYE_DEFAULTS[section]
               : d.settings[section as keyof SceneSettings]
           if (value && typeof value === "object") h.patchSettings(section, value as Record<string, unknown>)
         }
