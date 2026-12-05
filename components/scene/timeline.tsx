@@ -718,12 +718,16 @@ function TimelineCanvas({
   }, [onClearSelectionProp])
   /** Latest frame for the draw closure to read — keeps `currentFrame` out of
    *  the `draw` useCallback deps so playback ticks don't re-run layout effects.
-   *  Synced after every commit, not during render: declared before the paint
-   *  effect below, so it has landed by the time that effect draws. */
+   *  Synced when `currentFrame` CHANGES, not after every commit: during playback
+   *  the store holds the frame play started from and the tick writes the live
+   *  one here, so re-syncing on any render (a hover, a selection, a resize)
+   *  drew the playhead back at the start for a frame, and the next tick put it
+   *  forward again — two playheads fighting. Declared before the paint effect
+   *  below, so it has landed by the time that effect draws. */
   const frameRef = useRef(currentFrame)
   useLayoutEffect(() => {
     frameRef.current = currentFrame
-  })
+  }, [currentFrame])
   const sizeRef = useRef({ w: 0, h: 0, dpr: 0 })
   /** Where each named marker's tag was last drawn, so a press on it picks it. */
   const markerTagsRef = useRef<Array<{ frame: number; x0: number; x1: number; y0: number; y1: number }>>([])
@@ -3301,6 +3305,17 @@ export function Timeline({
     trackWidthRef.current = trackWidth
     playingRef.current = playing
   })
+  // The field is CONTROLLED, so every render during playback put its value back
+  // to the store's frame — where play started — until the next tick wrote the
+  // live one: the number flickered between the two. Restored before paint.
+  useLayoutEffect(() => {
+    if (!playingRef.current) return
+    const field = frameFieldRef.current
+    if (!field || document.activeElement === field) return
+    const text = formatFrame(frameRef.current, unitRef.current)
+    field.value = text
+    field.style.width = `${text.length}ch`
+  })
   useEffect(() => {
     if (!playheadDrawRef) return
     playheadDrawRef.current = (frame: number) => {
@@ -3344,7 +3359,10 @@ export function Timeline({
       const field = frameFieldRef.current
       // Never while it is focused — that is someone typing a frame to jump to,
       // and overwriting it under the caret would make the field unusable.
-      if (field && document.activeElement !== field) field.value = formatFrame(frame, unitRef.current)
+      if (field && document.activeElement !== field) {
+        field.value = formatFrame(frame, unitRef.current)
+        field.style.width = `${field.value.length}ch`
+      }
       const thumb = thumbElRef.current
       if (thumb) {
         const total = fcRef.current

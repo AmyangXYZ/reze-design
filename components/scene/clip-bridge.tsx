@@ -258,7 +258,10 @@ export function ClipBridge({
     // The edited model's own clock, to the playhead. Scrub moves the transport's
     // models, and a prop joins those only once its clip has been saved — until
     // then this is the only seek it gets, and a clip paused at 0 resumes from 0.
-    model.seek(framesToSeconds(currentFrame))
+    // The LIVE frame, not the store's: during playback the store holds where
+    // play started, and an edit mid-play snapped the scene back there.
+    const at = frameRef.current
+    model.seek(framesToSeconds(at))
     // Ours, not an arrival — see stampOf.
     loaded.current = stampOf(clipName, clip)
     // The camera half of the same commit. commitCamera and commit share one
@@ -268,7 +271,7 @@ export function ClipBridge({
     // Re-seek, or the viewport keeps showing the pose it sampled before the
     // upload — a key you just moved appears not to have moved until something
     // else advances the clock, which reads as the edit having been dropped.
-    scrubRef.current?.to(framesToSeconds(currentFrame))
+    scrubRef.current?.to(framesToSeconds(at))
     // currentFrame deliberately absent: this fires on COMMITS, and reading the
     // playhead's latest value at that moment is the point. Subscribing to it
     // would re-upload the clip on every scrub.
