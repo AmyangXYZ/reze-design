@@ -1161,6 +1161,14 @@ export function useEngine(
         : undefined
       // Uploaded models have no curated map — auto-styled from names alone.
       const groups = withSpecialGroups(await autoStyleOnEngine(engine, id, engine.getStyleGroups(id)), { character: isFigureModel(engine, id) })
+      // The slot's timeline is the new model's: its lane, and the lanes of the
+      // materials it also has (a costume's parts by name; a part it lacks has
+      // nothing to come and go).
+      const old = modelsRef.current.find((m) => m.id === targetId)
+      const visibility = old?.visibility?.length ? old.visibility : undefined
+      const names = new Set(model.getMaterials().map((mat) => mat.name))
+      const parts = Object.fromEntries(Object.entries(old?.materialVisibility ?? {}).filter(([name]) => names.has(name)))
+      laneChanged(engine, id, visibility ?? [])
       setModels((prev) =>
         prev.map((m) =>
           m.id === targetId
@@ -1172,10 +1180,27 @@ export function useEngine(
                 ...(m.eyes ? { eyes: m.eyes } : {}),
                 ...(m.blink ? { blink: m.blink } : {}),
                 ...(m.jelly ? { jelly: m.jelly } : {}),
+                ...(visibility ? { visibility } : {}),
+                ...(Object.keys(parts).length ? { materialVisibility: parts } : {}),
               }
             : m,
         ),
       )
+      // What the outgoing model held, and the switches that hand a prop to it,
+      // go to the new one: the bone is a name, and a rig that lacks it is the
+      // same as a model without that hand.
+      if (id !== targetId) {
+        const held = (p: PropInfo) => p.attach?.model === targetId || p.parentKeys.some((k) => k.model === targetId)
+        const rebound = propsRef.current.filter(held).map(
+          (p): PropInfo => ({
+            ...p,
+            attach: p.attach?.model === targetId ? { ...p.attach, model: id } : p.attach,
+            parentKeys: p.parentKeys.map((k) => (k.model === targetId ? { ...k, model: id } : k)),
+          }),
+        )
+        for (const p of rebound) placeProp(engine, p)
+        if (rebound.length) setProps((prev) => prev.map((p) => rebound.find((r) => r.id === p.id) ?? p))
+      }
       setGroupsByModel((prev) => {
         const next = { ...prev }
         delete next[targetId]
