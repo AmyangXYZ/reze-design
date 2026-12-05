@@ -39,6 +39,28 @@ export function fitLooks(saved: StyleGroup[], model: Pick<Model, "getMaterials">
   return saved.map((g) => ({ ...g, materials: g.materials.filter((n) => names.has(n)) })).filter((g) => g.materials.length > 0)
 }
 
+/**
+ * A replaced model's looks carried to what replaced it: every material the new
+ * model shares by name keeps the group it was in, and the rest keep the look the
+ * new model was given (`fresh`). A fresh group with the same id as a carried one
+ * is the same role, so its remaining materials join the carried look.
+ */
+export function carryLooks(old: StyleGroup[], fresh: StyleGroup[], model: Pick<Model, "getMaterials">): StyleGroup[] {
+  const carried = fitLooks(old, model)
+  if (!carried.length) return fresh
+  const taken = new Set(carried.flatMap((g) => g.materials))
+  const byId = new Map(carried.map((g) => [g.id, g]))
+  const rest: StyleGroup[] = []
+  for (const g of fresh) {
+    const materials = g.materials.filter((n) => !taken.has(n))
+    if (!materials.length) continue
+    const same = byId.get(g.id)
+    if (same) same.materials = [...same.materials, ...materials]
+    else rest.push({ ...g, materials })
+  }
+  return [...carried, ...rest]
+}
+
 /** Whether `groups` are the saved looks: the same materials together, wearing
  *  the same look the same way. */
 export function sameLooks(saved: StyleGroup[], groups: StyleGroup[]): boolean {

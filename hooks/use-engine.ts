@@ -8,7 +8,7 @@ import { Engine, parseLRC, parseMidi, Vec3, type ApplyStyleGroupResult, type Com
 import { rasterizeLyrics } from "@/lib/lyrics-raster"
 import { modelKey, mountOptions, type Scene, type SceneAttach, type SceneCamera, type SceneParentKey, type StageSun } from "@/lib/scene"
 import { loadModelLooks, sweepRetiredBundles } from "@/lib/asset-store"
-import { fitLooks, modelLooksKey } from "@/lib/model-looks"
+import { carryLooks, fitLooks, modelLooksKey } from "@/lib/model-looks"
 import { referencedFiles, relFilePath, sceneFiles } from "@/lib/scene-files"
 import { clearMaterialMaps, materialMapPaths, engineGroups } from "@/lib/material-maps"
 import { createMediaFollower, type MediaFollower } from "@/lib/media-clock"
@@ -1139,6 +1139,9 @@ export function useEngine(
       if (!engine) throw new Error("engine not ready")
       const id = uniqueModelId(pmxFile.name, targetId)
       sceneFiles.models.delete(targetId)
+      // The slot as it stood, read before anything is torn down.
+      const old = modelsRef.current.find((m) => m.id === targetId)
+      const oldGroups = groupsRef.current[targetId] ?? []
       const transform = engine.getModelTransform(targetId)
       // The outgoing model's game look goes with it; the upload is a new model.
       undress(engine, targetId)
@@ -1155,36 +1158,61 @@ export function useEngine(
       // The cards the outgoing model held are the new one's.
       for (const p of planesRef.current)
         if (p.attach?.model === targetId) updatePlane(p.id, planeAttach(p, { ...p.attach, model: id }))
-      if (transform) engine.setModelTransform(id, { position: transform.position })
+      // EVERYTHING THE SLOT WAS SET TO IS THE NEW MODEL'S. Replacing a cast
+      // member swaps the file, not the choices made about them: where and how
+      // they stand, how they render, what is hidden, what they wear, and their
+      // timeline. Per-material choices carry by material name; a material the
+      // new model lacks has nothing to carry them.
       const at: [number, number, number] | undefined = transform
         ? [transform.position.x, transform.position.y, transform.position.z]
         : undefined
-      // Uploaded models have no curated map — auto-styled from names alone.
-      const groups = withSpecialGroups(await autoStyleOnEngine(engine, id, engine.getStyleGroups(id)), { character: isFigureModel(engine, id) })
-      // The slot's timeline is the new model's: its lane, and the lanes of the
-      // materials it also has (a costume's parts by name; a part it lacks has
-      // nothing to come and go).
-      const old = modelsRef.current.find((m) => m.id === targetId)
-      const visibility = old?.visibility?.length ? old.visibility : undefined
+      const scale = old?.scale
+      const rot = old?.rotation
+      if (transform)
+        engine.setModelTransform(id, {
+          position: transform.position,
+          ...(scale !== undefined ? { scale } : {}),
+          ...(rot ? { rotation: castRotationToEngine(rot) } : {}),
+        })
       const names = new Set(model.getMaterials().map((mat) => mat.name))
+      if (old?.castShadow === false) engine.setModelCastShadow(id, false)
+      if (old?.layers) engine.setMaterialLayers(id, Object.fromEntries([...names].map((n) => [n, old.layers!])))
+      const hidden = (old?.materials ?? []).filter((mat) => !mat.visible && names.has(mat.name)).map((mat) => mat.name)
+      for (const name of hidden) engine.toggleMaterialVisible(id, name)
+      // Its looks: the old groups over whatever the new model was given.
+      const fresh = await autoStyleOnEngine(engine, id, engine.getStyleGroups(id))
+      const carried = carryLooks(oldGroups, fresh, model)
+      if (carried !== fresh)
+        reportGroups("carried looks", await engine.applyStyleGroups(id, engineGroups(id, carried.filter((g) => g.materials.length > 0))))
+      const groups = withSpecialGroups(carried, { character: isFigureModel(engine, id) })
+      const visibility = old?.visibility?.length ? old.visibility : undefined
       const parts = Object.fromEntries(Object.entries(old?.materialVisibility ?? {}).filter(([name]) => names.has(name)))
       laneChanged(engine, id, visibility ?? [])
       setModels((prev) =>
-        prev.map((m) =>
-          m.id === targetId
-            ? // The slot's placement survives the upload, and so does whether
-              // anyone chose it: replacing the model does not place it. Its
-              // eyes, blink and jelly are the slot's too.
-              {
-                ...infoFor(id, pmxBaseName(pmxFile.name), model, undefined, at ? { at, guess: m.spawnGuess } : undefined),
-                ...(m.eyes ? { eyes: m.eyes } : {}),
-                ...(m.blink ? { blink: m.blink } : {}),
-                ...(m.jelly ? { jelly: m.jelly } : {}),
-                ...(visibility ? { visibility } : {}),
-                ...(Object.keys(parts).length ? { materialVisibility: parts } : {}),
-              }
-            : m,
-        ),
+        prev.map((m) => {
+          if (m.id !== targetId) return m
+          // Whether anyone chose the placement survives too: replacing the
+          // model does not place it.
+          const info = infoFor(
+            id,
+            pmxBaseName(pmxFile.name),
+            model,
+            hidden,
+            at ? { at, scale: m.scale, rot: m.rotation, guess: m.spawnGuess } : undefined,
+            visibility,
+            parts,
+          )
+          return {
+            ...info,
+            ...(m.castShadow === false ? { castShadow: false as const } : {}),
+            ...(m.layers !== undefined ? { layers: m.layers } : {}),
+            ...(m.fill !== undefined ? { fill: m.fill } : {}),
+            ...(m.bloom === false ? { bloom: false as const } : {}),
+            ...(m.eyes ? { eyes: m.eyes } : {}),
+            ...(m.blink ? { blink: m.blink } : {}),
+            ...(m.jelly ? { jelly: m.jelly } : {}),
+          }
+        }),
       )
       // What the outgoing model held, and the switches that hand a prop to it,
       // go to the new one: the bone is a name, and a rig that lacks it is the
