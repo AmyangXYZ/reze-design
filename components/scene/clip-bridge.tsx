@@ -306,10 +306,24 @@ export function ClipBridge({
   // simulation tracks that perfectly well and re-seeding would fight it.
   useEffect(() => {
     if (!modelId) return
-    const model = engineRef.current?.getModel(modelId)
-    if (!model) return
-    const at = model.getAnimationProgress().current * FPS
-    if (Math.abs(currentFrame - at) < 0.75) return
+    const engine = engineRef.current
+    const model = engine?.getModel(modelId)
+    if (!engine || !model) return
+    // EVERY model holding a clip, not just the one being edited. The editor's
+    // door seeks its own model alone (a drag's preview, a pose sampled at a
+    // frame), so by the time the playhead lands she is often already there
+    // while the rest of the cast is not — and checking her alone skipped the
+    // scrub that would have brought them. The cast then played that far
+    // apart, and the lanes, read off the master's clock, showed the wrong
+    // costume for the frame on screen.
+    const away = engine.getModelNames().some((id) => {
+      const p = engine.getModel(id)?.getAnimationProgress()
+      if (!p || p.duration <= 0) return false
+      // A shorter clip parked on its last pose is where it should be.
+      const want = Math.min(framesToSeconds(currentFrame), p.duration)
+      return Math.abs(p.current - want) * FPS >= 0.75
+    })
+    if (!away) return
     scrubRef.current?.to(framesToSeconds(currentFrame))
     scrubRef.current?.end()
     // The edited model's own clock as well: Scrub moves the transport's models,

@@ -23,6 +23,9 @@ const fmt = (s: number) => {
 }
 
 const AT_END_EPS = 0.02
+/** How far a cast member may sit from the master's clock before the transport
+ *  puts her back on it: a frame and a half, so rounding never triggers it. */
+const DRIFT_SECONDS = 1.5 / FPS
 
 type Progress = { current: number; duration: number; playing: boolean; paused: boolean }
 
@@ -353,6 +356,24 @@ export const AnimPlayer = memo(function AnimPlayer({
         return
       }
       const p = m.getAnimationProgress()
+      // ONE TRANSPORT. Everything the playhead drives — the lanes below, the
+      // timeline, the bar — reads the master's clock, and each cast member
+      // plays on its own. A seek that reached one of them alone (the editor's
+      // door previews and samples the model it edits, and only that model)
+      // left her that far apart for good: play resumes each from where it
+      // stands. So while the master plays, a member that has drifted is put
+      // back on it; one whose shorter clip has ended holds its last pose.
+      if (p.playing) {
+        for (const other of cast()) {
+          if (other === m) continue
+          const q = other.getAnimationProgress()
+          if (q.duration <= 0) continue
+          const ended = p.current >= q.duration - AT_END_EPS
+          if (ended) continue
+          if (Math.abs(q.current - p.current) > DRIFT_SECONDS) other.seek(p.current)
+          if (!q.playing) other.play()
+        }
+      }
       // Who is on stage at this instant. The export answers the same question
       // with the same function, which is what stops a rendered file disagreeing
       // with the playback it was rendered from — and it runs whether or not the

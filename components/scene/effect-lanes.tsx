@@ -21,6 +21,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -778,18 +779,25 @@ export function EffectLanes<T extends LaneRow>({
   // during playback the frame moves without a render.
   const playheadLine = useRef<SVGLineElement>(null)
   const framesRef = usePlayheadFrameRef()
-  useEffect(() => {
+  // A layout effect that places it once before the loop: a scroll or zoom
+  // re-renders the line from the stored frame, which during playback is where
+  // play started, and that was painted for a frame before the loop caught up.
+  useLayoutEffect(() => {
     if (!visible) return
     let raf = 0
-    const tick = () => {
+    const place = () => {
       const x = String(framesRef.current * pxPerFrame - scrollX)
       const el = playheadLine.current
       if (el && el.getAttribute("x1") !== x) {
         el.setAttribute("x1", x)
         el.setAttribute("x2", x)
       }
+    }
+    const tick = () => {
+      place()
       raf = requestAnimationFrame(tick)
     }
+    place()
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
   }, [visible, framesRef, pxPerFrame, scrollX])

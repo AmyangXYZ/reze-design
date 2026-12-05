@@ -394,6 +394,7 @@ const FRAME_BAR_W = OUTLINER_W + 56
 
 function TransportFrameSlider({
   thumbRef,
+  fillRef,
   frameCount,
   value,
   onChange,
@@ -402,6 +403,9 @@ function TransportFrameSlider({
   /** Filled by the parent so the playback rAF can move the thumb without a
    *  render — see the draw wrapper in Timeline. */
   thumbRef?: RefObject<HTMLDivElement | null>
+  /** The played fill, moved with the thumb. Its own ref: the markers sit
+   *  between the two, so "the thumb's sibling" was a marker once one existed. */
+  fillRef?: RefObject<HTMLDivElement | null>
   frameCount: number
   value: number
   onChange: (f: number) => void
@@ -480,7 +484,7 @@ function TransportFrameSlider({
             played part in the ink, a 2×12 tick. The tick and the fill are
             moved by playback without a render (the draw wrapper in Timeline). */}
         <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-line-strong" />
-        <div className="pointer-events-none absolute top-1/2 left-0 h-px -translate-y-1/2 bg-foreground" style={{ width: `${pct}%` }} />
+        <div ref={fillRef} className="pointer-events-none absolute top-1/2 left-0 h-px -translate-y-1/2 bg-foreground" style={{ width: `${pct}%` }} />
         {!disabled &&
           markers.map((m) =>
             m.frame <= frameCount ? (
@@ -3295,6 +3299,7 @@ export function Timeline({
   // rendered one never disagree once anything stops moving.
   const frameFieldRef = useRef<HTMLInputElement>(null)
   const thumbElRef = useRef<HTMLDivElement>(null)
+  const fillElRef = useRef<HTMLDivElement>(null)
   const fcRef = useRef(fc)
   const trackWidthRef = useRef(trackWidth)
   // Whether the scene is actually MOVING, which is not the same as whether this
@@ -3368,8 +3373,7 @@ export function Timeline({
         const total = fcRef.current
         const at = `${total > 0 ? Math.max(0, Math.min(100, (frame / total) * 100)) : 0}%`
         thumb.style.left = at
-        // The played fill, the thumb's sibling just before it.
-        const fill = thumb.previousElementSibling as HTMLElement | null
+        const fill = fillElRef.current
         if (fill) fill.style.width = at
       }
       innerDrawRef.current?.(frame)
@@ -3959,6 +3963,7 @@ export function Timeline({
           frameCount={fc}
           value={currentFrame}
           thumbRef={thumbElRef}
+          fillRef={fillElRef}
           markers={markers}
           onChange={(f) => {
             setPlaying(false)
