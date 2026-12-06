@@ -32,14 +32,17 @@ import { GraphMinimap } from "@/components/editor/graph-minimap"
 import { useReport } from "@/hooks/use-report"
 import { useSession } from "@/lib/auth-client"
 import { useI18n, useT } from "@/lib/i18n"
+import { stockName, type StockKind } from "@/lib/stock-text"
 import { cn } from "@/lib/utils"
 
 type Published = { id: string; name: string; description: string; likeCount: number; createdAt: string }
+/** A preset carries its Chinese name, shown in its place to a zh reader. */
+type PublishedPreset = Published & { nameZh: string }
 
 export type ProfileScene = Published & { poster: string | null; pinned: boolean }
-export type ProfileEffect = Published & { wgsl: string }
-export type ProfileGraph = Published & { graph: ShaderGraph }
-export type ProfileGrade = Published & { spec: GradeSpec }
+export type ProfileEffect = PublishedPreset & { wgsl: string }
+export type ProfileGraph = PublishedPreset & { graph: ShaderGraph }
+export type ProfileGrade = PublishedPreset & { spec: GradeSpec }
 
 /** Three across a laptop, four from 1280px, five on the widest screens — near
  *  300px a card, big enough to read a poster, small enough to see the body of work. */
@@ -224,7 +227,7 @@ export function Profile({
               <TabsContent value="effects" className="pt-8">
                 <div className={PRESET_GRID}>
                   {effects.map((effect) => (
-                    <PresetCard key={effect.id} item={effect}>
+                    <PresetCard key={effect.id} kind="effect" item={effect}>
                       <EffectPreview wgsl={effect.wgsl} />
                     </PresetCard>
                   ))}
@@ -233,7 +236,7 @@ export function Profile({
               <TabsContent value="graphs" className="pt-8">
                 <div className={PRESET_GRID}>
                   {graphs.map((graph) => (
-                    <PresetCard key={graph.id} item={graph}>
+                    <PresetCard key={graph.id} kind="graph" item={graph}>
                       <GraphMinimap graph={graph.graph} />
                     </PresetCard>
                   ))}
@@ -242,7 +245,7 @@ export function Profile({
               <TabsContent value="grades" className="pt-8">
                 <div className={PRESET_GRID}>
                   {grades.map((grade) => (
-                    <PresetCard key={grade.id} item={grade}>
+                    <PresetCard key={grade.id} kind="grade" item={grade}>
                       <GradePreview spec={grade.spec} />
                     </PresetCard>
                   ))}
@@ -410,12 +413,13 @@ function SceneCard({ handle, scene, ...rest }: { handle: string; scene: ProfileS
 }
 
 /** A preset the same way, smaller: its live picture, then its name and likes. */
-function PresetCard({ item, children }: { item: Published; children: React.ReactNode }) {
+function PresetCard({ kind, item, children }: { kind: StockKind; item: PublishedPreset; children: React.ReactNode }) {
+  const { locale } = useI18n()
   return (
     <div>
       <div className="relative aspect-video overflow-hidden rounded-surface bg-white/5">{children}</div>
       <div className="mt-2.5 flex items-baseline justify-between gap-2">
-        <div className="min-w-0 truncate text-sm text-foreground">{item.name}</div>
+        <div className="min-w-0 truncate text-sm text-foreground">{stockName(kind, item, locale)}</div>
         <span className="flex shrink-0 items-center gap-1 self-center text-sm leading-none text-muted-foreground tabular-nums">
           <Heart className="size-3.5 shrink-0" />
           <span className="leading-none">{item.likeCount}</span>

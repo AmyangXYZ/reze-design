@@ -213,7 +213,7 @@ import { clearLocalBundle, loadLocalBundle, loadModelLooks, saveLocalBundle, sav
 import { modelLooksKey, sameLooks, savableLooks } from "@/lib/model-looks"
 import { preload } from "react-dom"
 import { dictionaries, LOCALES, LOCALE_LABELS, useI18n, useT, type Dictionary, type Locale } from "@/lib/i18n"
-import { stockName, localGroupLabel } from "@/lib/stock-text"
+import { stockName, localGroupLabel, wornName } from "@/lib/stock-text"
 import { type BundleFile, bundleFileOf, expandUploadFiles, holdBundle, openZip, releaseBundle } from "@/lib/uploads"
 import { gradeSpec, NEUTRAL_SPEC, sameGradeLook, NEW_GRADE_SPEC, recallIntensity, rememberIntensity } from "@/lib/grade"
 import {
@@ -3810,12 +3810,6 @@ function Lab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- stockName reads the shelf
     [uiLocale, gradeShelf],
   )
-  // An applied effect's shown name: a built-in's translates, anything else is
-  // its author's (an effect is a built-in when the library ships one by that name).
-  const effectLabel = useCallback(
-    (name: string) => (effectShelf.some((x) => x.name === name) ? stockName("effect", { name }, uiLocale) : name),
-    [uiLocale, effectShelf],
-  )
   const pickGrade = useCallback(
     // The pin and the spec belong to the grade that WAS chosen, and `patch`
     // merges — so they are cleared here or the next grade renders as the last
@@ -4236,6 +4230,12 @@ function Lab() {
   // Effects: drafts and community rows, for resolving what the scene wears.
   const { drafts: effectDrafts } = useDrafts<EffectItem>("effect")
   const communityEffects = useCommunity<EffectItem>("effect")
+  /** An applied effect's shown name, everywhere it shows: its library row's, as
+   *  the library's card reads (lib/stock-text wornName). */
+  const effectLabel = useCallback(
+    (e: { id?: string; name: string }) => wornName("effect", e, [...effectShelf, ...communityEffects, ...effectDrafts], uiLocale),
+    [uiLocale, effectShelf, communityEffects, effectDrafts],
+  )
   /** What the row, the picker and the palette all say at rest.
    *
    *  One effect is NAMED — that is the decision, and reciting a count instead
@@ -4267,7 +4267,7 @@ function Lab() {
    *  binds to (see firstCastId). */
   const followBones = useMemo(() => leadWith(cast[0]?.bones ?? [], FOLLOW_BONES), [cast])
   const effectSummary =
-    bgEffects.length === 0 ? null : bgEffects.length === 1 ? bgEffects[0].name : t.lab.ctl.effectsN(bgEffects.length)
+    bgEffects.length === 0 ? null : bgEffects.length === 1 ? effectLabel(bgEffects[0]) : t.lab.ctl.effectsN(bgEffects.length)
 
   /** The edited effect back into the list it came from. The code is the
    *  effect's, so EVERY copy of it takes the new code IN PLACE and keeps its
@@ -6275,7 +6275,7 @@ function Lab() {
   const dialCurves: DialCurvesData | null =
     curveFx && curveEffect && curveDecls.length && editingKind === "effect"
       ? {
-          name: curveEffect.name,
+          name: effectLabel(curveEffect),
           decls: curveDecls,
           tab: curveTab,
           onTab: (tab) => setCurveFx((c) => (c ? { ...c, tab, keys: [] } : c)),
@@ -6420,10 +6420,10 @@ function Lab() {
     }
   }, [bgEffects, groupsByModel, cast, ready, engineRef])
 
-  /** The Effects tab's rows: each effect, by its strips. */
+  /** The Effects tab's rows: each effect, by its strips, under its shown name. */
   const effectRows = useMemo(
-    () => bgEffects.map((e): LaneRow => ({ id: e.id, uid: e.uid, name: e.name, ...(e.window ? { window: e.window } : {}) })),
-    [bgEffects],
+    () => bgEffects.map((e): LaneRow => ({ id: e.id, uid: e.uid, name: effectLabel(e), ...(e.window ? { window: e.window } : {}) })),
+    [bgEffects, effectLabel],
   )
 
   // ── The outliner ──
@@ -6443,7 +6443,7 @@ function Lab() {
       stages: stageModels.map((m) => ({ id: m.id, name: displayName(m.file), part: false, materials: [...new Set(m.materials.map((x) => x.name))] })),
       props: props.map((p) => ({ id: p.id, name: displayName(p.file), materials: [...new Set((models.find((m) => m.id === p.id)?.materials ?? []).map((x) => x.name))] })),
       // A character's when it follows one (her bones, where she stands); else the scene's.
-      effects: bgEffects.map((e) => ({ uid: e.uid ?? e.id, name: e.name, models: e.models, cast: followsCharacter(e.wgsl), keyCount: Object.values(e.keys ?? {}).reduce((n, ks) => n + ks.length, 0) })),
+      effects: bgEffects.map((e) => ({ uid: e.uid ?? e.id, name: effectLabel(e), models: e.models, cast: followsCharacter(e.wgsl), keyCount: Object.values(e.keys ?? {}).reduce((n, ks) => n + ks.length, 0) })),
       // Always: a camera with no clip yet is still one you can key.
       camera: true,
       // Listed top first: the overlays as stacked, then the planes.
@@ -9244,7 +9244,7 @@ function Lab() {
           sessionId={effectEditor.sessionId}
           rect={effectPanelRect}
           onRectChange={updateEffectPanelRect}
-          title={effectEditor.subject.name}
+          title={effectLabel(effectEditor.subject)}
           initial={effectEditor.subject.wgsl}
           onCompile={(wgsl) => commitEffectCode(effectEditor.prior, effectEditor.subject, wgsl)}
           onClose={(code) => void requestCloseEffectEditor(code)}
@@ -10418,7 +10418,7 @@ function Lab() {
                             <TabsList className="w-full border-b-0">
                               {effectTabs.map(([key, [e]]) => (
                                 <TabsTrigger key={key} value={key} data-effect-tab={key} className="min-w-0">
-                                  <span className="truncate">{effectLabel(e.name)}</span>
+                                  <span className="truncate">{effectLabel(e)}</span>
                                 </TabsTrigger>
                               ))}
                             </TabsList>
@@ -10520,7 +10520,7 @@ function Lab() {
                             </Button>
                             <Button
                               variant="bare"
-                              aria-label={t.lab.aria.removeEffect(effectFx.name)}
+                              aria-label={t.lab.aria.removeEffect(effectLabel(effectFx))}
                               // BY INSTANCE. Filtering on id took every copy of
                               // the effect with it.
                               // A character effect's tab stays on whoever else

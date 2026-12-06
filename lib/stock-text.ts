@@ -68,6 +68,21 @@ export function stockName(kind: StockKind, item: Item, locale: Locale): string {
   return (locale === "zh" && zhOf(kind, item).name) || item.name
 }
 
+/** The name to show for an item the scene WEARS (an applied effect), wherever it
+ *  shows — the dock, the timeline, the palette, the editor's title: its library
+ *  row's, found by the id it carries, so it reads as that row's card does; else,
+ *  for a copy no row on hand answers to, the stock's by its stored name. The
+ *  stored name is never changed. */
+export function wornName(
+  kind: StockKind,
+  worn: { id?: string; name: string },
+  rows: readonly (Item & { id: string })[],
+  locale: Locale,
+): string {
+  const row = worn.id ? rows.find((r) => r.id === worn.id && r.name === worn.name) : undefined
+  return stockName(kind, row ?? { name: worn.name }, locale)
+}
+
 /** The description to show: its Chinese where it has one, else the stored one. */
 export function stockDescription(kind: StockKind, item: Item & { description?: string }, locale: Locale): string {
   return (locale === "zh" && zhOf(kind, item).description) || item.description || ""

@@ -46,6 +46,8 @@ const load = cache(async (handle: string) => {
         id: items.id,
         name: items.name,
         description: items.description,
+        // Its Chinese, for a zh reader (lib/stock-text), as the library shows it.
+        nameZh: items.nameZh,
         payload: items.payload,
         likeCount: items.likeCount,
         createdAt: items.createdAt,
