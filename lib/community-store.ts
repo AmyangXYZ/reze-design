@@ -19,7 +19,7 @@ import { stockEffects, stockGrades, stockGraphs, isStock, subscribeStock } from 
 import type { LibraryItem, LibraryKind } from "@/lib/library"
 import { fetchJson, retryLater, retrySettled } from "@/lib/net"
 import { readSaved, writeSaved } from "@/lib/saved"
-import { editMine, mineRows, subscribeMine } from "@/lib/mine-store"
+import { editMine, mineRows, mineStockIds, subscribeMine } from "@/lib/mine-store"
 
 /** `authorImage` is the account's avatar and `authorVerified` its check;
  *  `createdAt` and `visibility` ride on the envelope itself. */
@@ -68,13 +68,13 @@ let hydrating = false
 
 /**
  * The cache is ONE merge: everyone's rows plus yours (lib/mine-store), yours
- * winning, the stock left out (lib/stock holds it; the admin's own rows include
- * it), newest first.
+ * winning, the stock left out (lib/stock holds it; the stock account's rows in
+ * it are named by id, so they still count as yours), newest first.
  * Rebuilt whenever either side changes, so neither can overwrite the other.
  */
 function rebuild() {
   const own = mineRows()
-  mineIds = new Set(own.map((i) => i.id))
+  mineIds = new Set([...own.map((i) => i.id), ...mineStockIds()])
   const byId = new Map<string, CommunityItem>()
   for (const r of publicRows ?? []) byId.set(r.id, { ...r, mine: mineIds.has(r.id) })
   for (const r of own) byId.set(r.id, r)

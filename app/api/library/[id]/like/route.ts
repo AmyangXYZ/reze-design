@@ -8,34 +8,26 @@ import { NextResponse } from "next/server"
 import { and, eq, sql } from "drizzle-orm"
 import { auth } from "@/lib/auth"
 import { hasDatabase, db, schema } from "@/lib/db"
-import { refreshLibrary } from "@/lib/public-pages"
+import { handleOf, refreshLibrary, refreshMakerPages, refreshPeople } from "@/lib/public-pages"
+import { likeState } from "@/lib/personal-rows"
 
 /**
  * Whether YOU like it, and its live count. The scene page is cached for
  * everyone, so it can say neither: without this a refresh drew your heart
  * empty on a scene you had liked, and showed whatever count was cached.
  *
- * Signed in only, and the session is checked BEFORE any query: an anonymous
- * visit must leave the database asleep (Neon wakes on any query, read or
- * write), and a visitor with no session has no like to report.
+ * Signed in only, and the session is checked BEFORE any read: an anonymous
+ * visit has no like to report. Cached per person (lib/personal-rows), so a
+ * signed-in visit leaves the database asleep too.
  */
 export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }) {
   if (!hasDatabase) return NextResponse.json({ liked: false, likeCount: null })
   const session = await auth.api.getSession({ headers: request.headers })
   if (!session) return NextResponse.json({ liked: false, likeCount: null })
   const { id } = await ctx.params
-  const [row] = await db
-    .select({ likeCount: schema.libraryItems.likeCount, visibility: schema.libraryItems.visibility })
-    .from(schema.libraryItems)
-    .where(eq(schema.libraryItems.id, id))
-    .limit(1)
-  if (!row || row.visibility === "private") return NextResponse.json({ error: "not found" }, { status: 404 })
-  const mine = await db
-    .select({ userId: schema.likes.userId })
-    .from(schema.likes)
-    .where(and(eq(schema.likes.userId, session.user.id), eq(schema.likes.itemId, id)))
-    .limit(1)
-  return NextResponse.json({ liked: mine.length > 0, likeCount: row.likeCount })
+  const state = await likeState(session.user.id, id)
+  if (!state) return NextResponse.json({ error: "not found" }, { status: 404 })
+  return NextResponse.json(state)
 }
 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -48,7 +40,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
 
   const { id } = await ctx.params
   const [item] = await db
-    .select({ visibility: schema.libraryItems.visibility })
+    .select({ visibility: schema.libraryItems.visibility, ownerId: schema.libraryItems.ownerId })
     .from(schema.libraryItems)
     .where(eq(schema.libraryItems.id, id))
     .limit(1)
@@ -89,6 +81,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     .from(schema.libraryItems)
     .where(eq(schema.libraryItems.id, id))
     .limit(1)
+  // The count shows on its owner's rows and page, and on every liker's shelf.
+  const likers = await db.select({ id: schema.likes.userId }).from(schema.likes).where(eq(schema.likes.itemId, id))
   refreshLibrary(id)
+  refreshPeople(session.user.id, item.ownerId, ...likers.map((l) => l.id))
+  refreshMakerPages(await handleOf(item.ownerId))
   return NextResponse.json({ liked, likeCount: row?.likeCount ?? 0 })
 }

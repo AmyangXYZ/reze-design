@@ -4,9 +4,9 @@
 // this is "what have I published, and how did it land".
 
 import { NextResponse } from "next/server"
-import { eq, sql } from "drizzle-orm"
 import { auth } from "@/lib/auth"
-import { hasDatabase, db, schema } from "@/lib/db"
+import { hasDatabase } from "@/lib/db"
+import { meRows } from "@/lib/personal-rows"
 
 export type MeStats = { scene: number; effect: number; grade: number; graph: number; likes: number }
 
@@ -15,15 +15,7 @@ export async function GET(request: Request) {
   const session = await auth.api.getSession({ headers: request.headers })
   if (!session) return NextResponse.json({ error: "unauthenticated" }, { status: 401 })
 
-  const rows = await db
-    .select({
-      kind: schema.libraryItems.kind,
-      n: sql<number>`count(*)::int`,
-      likes: sql<number>`coalesce(sum(${schema.libraryItems.likeCount}), 0)::int`,
-    })
-    .from(schema.libraryItems)
-    .where(eq(schema.libraryItems.ownerId, session.user.id))
-    .groupBy(schema.libraryItems.kind)
+  const rows = await meRows(session.user.id)
 
   const stats: MeStats = { scene: 0, effect: 0, grade: 0, graph: 0, likes: 0 }
   for (const r of rows) {

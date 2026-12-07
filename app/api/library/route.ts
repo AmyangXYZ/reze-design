@@ -11,11 +11,12 @@ import { hasDatabase, db, schema } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
 import { nameClash } from "@/lib/db/names"
 import { TREND_EPOCH, TREND_HALF_LIFE } from "@/lib/trend"
-import { LIBRARY_TAG, refreshLibrary, refreshMakerPages } from "@/lib/public-pages"
+import { LIBRARY_TAG, peopleOf, refreshLibrary, refreshMakerPages, refreshPeople } from "@/lib/public-pages"
 import { normalizeName, withGraphName, type LibraryKind } from "@/lib/library"
 import type { Visibility } from "@/lib/db/schema"
 import { cacheImmutably, deleteReplacedBundle, ownsBundleKey } from "@/lib/bundle-owner"
 import { presetsStamp, publicPresets } from "@/lib/library-rows"
+import { facetCounts, personal } from "@/lib/personal-rows"
 import { publicJson, stampedJson } from "@/lib/cdn"
 import { parseVideoLink } from "@/lib/video-link"
 import { SCENE_FORMAT_VERSION } from "@/lib/scene"
@@ -112,33 +113,11 @@ export async function GET(request: Request) {
     // is also what those rails hold for a signed-out reader.
     if (url.searchParams.get("counts") === "facets") {
       const viewer = await auth.api.getSession({ headers: request.headers })
-      const n = sql<number>`count(*)::int`
-      const [all, yours, liked] = await Promise.all([
+      const [all, mine] = await Promise.all([
         galleryCount(),
-        viewer
-          ? db
-              .select({ n })
-              .from(schema.libraryItems)
-              .where(
-                and(
-                  eq(schema.libraryItems.kind, "scene"),
-                  isNull(schema.libraryItems.deletedAt),
-                  eq(schema.libraryItems.ownerId, viewer.user.id),
-                ),
-              )
-          : Promise.resolve([{ n: 0 }]),
-        viewer
-          ? db
-              .select({ n })
-              .from(schema.libraryItems)
-              .innerJoin(
-                schema.likes,
-                and(eq(schema.likes.itemId, schema.libraryItems.id), eq(schema.likes.userId, viewer.user.id)),
-              )
-              .where(PUBLISHED_SCENE)
-          : Promise.resolve([{ n: 0 }]),
+        viewer ? facetCounts(viewer.user.id) : Promise.resolve({ yours: 0, liked: 0 }),
       ])
-      return NextResponse.json({ all, yours: yours[0]?.n ?? 0, liked: liked[0]?.n ?? 0 })
+      return NextResponse.json({ all, ...mine })
     }
 
     const sort = url.searchParams.get("sort") ?? "hot"
@@ -149,12 +128,16 @@ export async function GET(request: Request) {
     const tag = url.searchParams.get("tag")
     const maker = url.searchParams.get("maker")
 
-    // The public pages are cached for everyone; only the personal facets read a
-    // session, and those go to the database.
+    // The public pages are cached for everyone, the personal facets per person.
     if (!facet) return publicJson(await publicGalleryPage(sort, before, limit, tag, maker))
     const viewer = await auth.api.getSession({ headers: request.headers })
     if (!viewer || (facet !== "yours" && facet !== "liked")) return NextResponse.json({ scenes: [], nextCursor: null })
-    return NextResponse.json(await galleryPage(sort, before, limit, { facet, viewerId: viewer.user.id }))
+    const viewerId = viewer.user.id
+    return NextResponse.json(
+      await personal(viewerId, ["shelf", facet, sort, String(before), String(limit)], () =>
+        galleryPage(sort, before, limit, { facet, viewerId }),
+      ),
+    )
   }
 
   // The presets: every public row, the same for everyone, so cached at the CDN
@@ -537,6 +520,7 @@ export async function POST(request: Request) {
       })
     }
     refreshLibrary(scene.id, ...added, ...removed)
+    refreshPeople(session.user.id, ...(await peopleOf(scene.id)))
     if (nextVisibility === "public") refreshMakerPages(author)
     // The scene now serves the new bundle, so the one it replaced has no reader.
     if (replacing?.bundleKey && hasBundle && replacing.bundleKey !== bundleKey) {
@@ -627,6 +611,7 @@ export async function POST(request: Request) {
   }
 
   refreshLibrary(itemId)
+  refreshPeople(session.user.id, ...(await peopleOf(itemId)))
   if (wantVisibility === "public") refreshMakerPages(author)
   return NextResponse.json({ item: row }, { status: 201 })
 }

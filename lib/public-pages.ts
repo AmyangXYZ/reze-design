@@ -1,12 +1,14 @@
 import "server-only"
 
-// What every visitor sees the same is cached, so the database sleeps between
-// visits and wakes only for someone signed in. Two layers:
+// Every read is cached, so browsing leaves the database asleep and only a write
+// wakes it. Three layers:
 //
-// - Maker pages are whole cached pages, rebuilt at most hourly.
+// - Maker pages are whole cached pages.
 // - The shared library reads — the preset list, stats, the gallery, scene pages,
-//   resolved pins — are cached query results under the tags below, kept until a
-//   write marks them stale.
+//   resolved pins — are cached query results under the tags below.
+// - What one signed-in person sees alone — their own rows, their likes, their
+//   shelves and counts — is cached per person under `user:<id>`
+//   (lib/personal-rows).
 //
 // What these show changes only through the routes that write it, and each of
 // those marks what it touched stale here: the next visit rebuilds it. Expired at
@@ -14,7 +16,7 @@ import "server-only"
 
 import { revalidatePath, revalidateTag } from "next/cache"
 import { eq } from "drizzle-orm"
-import { db } from "@/lib/db"
+import { db, schema } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
 
 /** The shared lists and counts: the preset list, stats, the gallery and its counts. */
@@ -25,6 +27,10 @@ export const ITEMS_TAG = "items"
 export const BILI_TAG = "bilibili"
 /** One item's cached row: its scene page, its resolved payload. */
 export const itemTag = (id: string) => `item:${id}`
+/** Everyone's personal reads at once. */
+export const PEOPLE_TAG = "people"
+/** One person's personal reads: their rows, likes, shelves and counts. */
+export const userTag = (id: string) => `user:${id}`
 
 const NOW = { expire: 0 }
 
@@ -39,11 +45,29 @@ export function refreshLibrary(...ids: string[]) {
   for (const id of new Set(ids)) revalidateTag(itemTag(id), NOW)
 }
 
-/** Mark the shared lists and every item's row stale — for a write that rewrites
- *  all of one maker's items at once (a rename carries the author onto each). */
+/** Mark the shared lists, every item's row and everyone's personal reads stale —
+ *  for a write that rewrites all of one maker's items at once (a rename carries
+ *  the author onto each). */
 export function refreshEveryItem() {
   revalidateTag(LIBRARY_TAG, NOW)
   revalidateTag(ITEMS_TAG, NOW)
+  revalidateTag(PEOPLE_TAG, NOW)
+}
+
+/** Mark these people's personal reads stale. */
+export function refreshPeople(...ids: (string | null | undefined)[]) {
+  for (const id of new Set(ids)) if (id) revalidateTag(userTag(id), NOW)
+}
+
+/** Whose personal reads show this item: its owner (their rows, their counts)
+ *  and everyone who liked it (their liked set and shelf). Read before a write
+ *  that changes or removes it. */
+export async function peopleOf(itemId: string): Promise<string[]> {
+  const [owner, likers] = await Promise.all([
+    db.select({ id: schema.libraryItems.ownerId }).from(schema.libraryItems).where(eq(schema.libraryItems.id, itemId)).limit(1),
+    db.select({ id: schema.likes.userId }).from(schema.likes).where(eq(schema.likes.itemId, itemId)),
+  ])
+  return [...(owner[0]?.id ? [owner[0].id] : []), ...likers.map((l) => l.id)]
 }
 
 /** Mark /bilibili's videos stale: after the daily job has written them. */

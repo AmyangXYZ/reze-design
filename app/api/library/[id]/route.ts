@@ -4,11 +4,12 @@
 // admin page is only a convenience — the API is the boundary.
 
 import { NextResponse } from "next/server"
+import { unstable_cache } from "next/cache"
 import { and, eq, inArray, ne } from "drizzle-orm"
 import { auth } from "@/lib/auth"
 import { requireAdmin } from "@/lib/admin"
 import { hasDatabase, db, schema } from "@/lib/db"
-import { handleOf, refreshLibrary, refreshMakerPages } from "@/lib/public-pages"
+import { ITEMS_TAG, handleOf, itemTag, peopleOf, refreshLibrary, refreshMakerPages, refreshPeople } from "@/lib/public-pages"
 import { nameClash } from "@/lib/db/names"
 import { normalizeName, withGraphName, type ScenePayload } from "@/lib/library"
 import type { Visibility } from "@/lib/db/schema"
@@ -29,45 +30,53 @@ async function authorize(request: Request, id: string) {
   return { id, admin: false as const }
 }
 
+/** An item's row, cached until a write to it marks it stale (lib/public-pages),
+ *  so opening a scene in the editor leaves the database asleep. */
+const itemRow = (id: string) =>
+  unstable_cache(
+    async () => {
+      const [row] = await db
+        .select({
+          id: schema.libraryItems.id,
+          kind: schema.libraryItems.kind,
+          name: schema.libraryItems.name,
+          author: schema.libraryItems.author,
+          description: schema.libraryItems.description,
+          tags: schema.libraryItems.tags,
+          payload: schema.libraryItems.payload,
+          likeCount: schema.libraryItems.likeCount,
+          createdAt: schema.libraryItems.createdAt,
+          visibility: schema.libraryItems.visibility,
+          ownerId: schema.libraryItems.ownerId,
+          // The cover and the 借物表, so an author reopening their own scene to
+          // correct it gets back everything they wrote rather than a blank form.
+          posterKey: schema.libraryItems.posterKey,
+          credits: schema.libraryItems.credits,
+          video: schema.libraryItems.video,
+          displayOnly: schema.libraryItems.displayOnly,
+        })
+        .from(schema.libraryItems)
+        .where(eq(schema.libraryItems.id, id))
+        .limit(1)
+      return row ? { ...row, createdAt: row.createdAt.toISOString() } : null
+    },
+    ["item-row", id],
+    { tags: [itemTag(id), ITEMS_TAG] },
+  )()
+
 /** A single PUBLIC item — how the viewer page resolves a share link. */
 export async function GET(_request: Request, ctx: { params: Promise<{ id: string }> }) {
   // No database configured — see lib/db. Nothing to publish to, and nothing to
   // sign in as, so the honest answer is that this deployment cannot do it.
   if (!hasDatabase) return NextResponse.json({ error: "no database on this deployment" }, { status: 503 })
   const { id } = await ctx.params
-  const [row] = await db
-    .select({
-      id: schema.libraryItems.id,
-      kind: schema.libraryItems.kind,
-      name: schema.libraryItems.name,
-      author: schema.libraryItems.author,
-      description: schema.libraryItems.description,
-      tags: schema.libraryItems.tags,
-      payload: schema.libraryItems.payload,
-      likeCount: schema.libraryItems.likeCount,
-      createdAt: schema.libraryItems.createdAt,
-      visibility: schema.libraryItems.visibility,
-      // The cover and the 借物表, so an author reopening their own scene to
-      // correct it gets back everything they wrote rather than a blank form.
-      posterKey: schema.libraryItems.posterKey,
-      credits: schema.libraryItems.credits,
-      video: schema.libraryItems.video,
-      displayOnly: schema.libraryItems.displayOnly,
-    })
-    .from(schema.libraryItems)
-    .where(eq(schema.libraryItems.id, id))
-    .limit(1)
+  const row = await itemRow(id)
   if (!row) return NextResponse.json({ error: "not found" }, { status: 404 })
   // Private is a 404 to everyone but its owner: a 403 would confirm it exists.
   if (row.visibility === "private") {
     const session = await auth.api.getSession({ headers: _request.headers })
-    const [owner] = await db
-      .select({ ownerId: schema.libraryItems.ownerId })
-      .from(schema.libraryItems)
-      .where(eq(schema.libraryItems.id, id))
-      .limit(1)
     // 404, never 403: a stranger learns nothing about what exists.
-    if (!session || owner?.ownerId !== session.user.id) {
+    if (!session || row.ownerId !== session.user.id) {
       return NextResponse.json({ error: "not found" }, { status: 404 })
     }
   }
@@ -77,10 +86,12 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
     ...row,
     visibility: undefined,
     posterKey: undefined,
+    ownerId: undefined,
     poster: row.posterKey ? `${process.env.R2_PUBLIC_BASE_URL}/${row.posterKey}` : null,
   }
   delete item.visibility
   delete item.posterKey
+  delete item.ownerId
   return NextResponse.json({ item })
 }
 
@@ -140,6 +151,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
       .set({ featuredAt: featured ? new Date() : null })
       .where(eq(schema.libraryItems.id, id))
     refreshLibrary(id)
+    refreshPeople(row.ownerId)
     refreshMakerPages(await handleOf(row.ownerId))
     return NextResponse.json({ id, featured })
   }
@@ -212,6 +224,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     return NextResponse.json({ error: "name-taken" }, { status: 409 })
   }
   refreshLibrary(id)
+  refreshPeople(...(await peopleOf(id)))
   if ((wantVisibility ?? row.visibility) === "public") {
     refreshMakerPages(await handleOf(row.ownerId))
   }
@@ -231,8 +244,11 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
     .from(schema.libraryItems)
     .where(eq(schema.libraryItems.id, id))
     .limit(1)
+  // Read before the delete takes its likes with it.
+  const people = await peopleOf(id)
   await db.delete(schema.libraryItems).where(eq(schema.libraryItems.id, id))
   refreshLibrary(id)
+  refreshPeople(...people)
   if (owned?.visibility === "public") {
     refreshMakerPages(await handleOf(owned.ownerId))
   }

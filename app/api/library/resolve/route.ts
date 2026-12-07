@@ -10,10 +10,11 @@
 
 import { NextResponse } from "next/server"
 import { unstable_cache } from "next/cache"
-import { and, eq, inArray, ne } from "drizzle-orm"
+import { and, inArray, ne } from "drizzle-orm"
 import { auth } from "@/lib/auth"
 import { hasDatabase, db, schema } from "@/lib/db"
 import { ITEMS_TAG, itemTag } from "@/lib/public-pages"
+import { ownPayloads, type Resolved } from "@/lib/personal-rows"
 
 const MAX_REFS = 64
 
@@ -48,25 +49,17 @@ export async function POST(request: Request) {
   // PRIVATE is not. Private means never seen, and that only holds if this route
   // refuses to hand the payload to anyone but its owner — a pin is a bare id, so
   // without the check any id is a read. The shared answer is public rows only,
-  // cached for everyone; an id it lacks is looked up live, and only for a
-  // signed-in owner. To anyone else a private item simply has no key in the
+  // cached for everyone; an id it lacks is looked up only for a signed-in owner,
+  // cached per person. To anyone else a private item simply has no key in the
   // answer, which is what a deleted one looks like.
   const payloads = await publicPayloads(ids)
   const missing = ids.filter((id) => !(id in payloads))
   if (missing.length) {
     const viewer = await auth.api.getSession({ headers: request.headers })
-    if (viewer) {
-      const own = await db
-        .select({ id: schema.libraryItems.id, payload: schema.libraryItems.payload, name: schema.libraryItems.name, author: schema.libraryItems.author })
-        .from(schema.libraryItems)
-        .where(and(inArray(schema.libraryItems.id, missing), eq(schema.libraryItems.ownerId, viewer.user.id)))
-      for (const r of own) payloads[r.id] = { payload: r.payload, name: r.name, author: r.author }
-    }
+    if (viewer) Object.assign(payloads, await ownPayloads(viewer.user.id, missing))
   }
   return NextResponse.json({ payloads })
 }
-
-type Resolved = Record<string, { payload: unknown; name: string; author: string }>
 
 /** The public payloads among these ids, cached per id set until a write to any
  *  of them marks it stale (lib/public-pages). */

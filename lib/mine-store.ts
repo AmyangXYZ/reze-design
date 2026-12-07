@@ -1,5 +1,6 @@
 // What the library shows only you: your own published presets (private ones
-// among them) and what you liked, from /api/library/mine.
+// among them) and what you liked, from /api/library/mine. Your rows in the
+// stock come as ids alone (`stockIds`): lib/stock already holds them.
 //
 // React-free, like lib/community-store, which merges these rows into the
 // public ones. Loaded when a session appears and after you change something,
@@ -12,14 +13,15 @@ import { fetchJson, retryLater, retrySettled } from "@/lib/net"
 import { clearSaved, readSaved, writeSaved } from "@/lib/saved"
 
 export type MineRow = LibraryItem & { mine: true; authorImage?: string | null; authorVerified?: boolean }
-type Mine = { items: MineRow[]; liked: string[] }
+type Mine = { items: MineRow[]; stockIds: string[]; liked: string[] }
 type SavedMine = Mine & { userId: string }
 
-const SAVED = "mine.v1"
+const SAVED = "mine.v2"
 
 /** Whose rows these are; null signed out. */
 let userId: string | null = null
 let rows: MineRow[] = []
+let stockIds: string[] = []
 let liked = new Set<string>()
 let generation = 0
 const listeners = new Set<() => void>()
@@ -28,6 +30,8 @@ const notify = () => {
 }
 
 export const mineRows = () => rows
+/** Your rows that are in the stock, by id. */
+export const mineStockIds = () => stockIds
 export const likedIds = () => liked
 export const mineUser = () => userId
 
@@ -52,6 +56,7 @@ export function syncMine(nextUser: string | null, force = false): void {
     retrySettled("mine")
     userId = nextUser
     rows = []
+    stockIds = []
     liked = new Set()
     notify()
     if (!nextUser) clearSaved(SAVED)
@@ -59,6 +64,7 @@ export function syncMine(nextUser: string | null, force = false): void {
       void readSaved<SavedMine>(SAVED).then((saved) => {
         if (gen !== generation || landed || saved?.userId !== nextUser) return
         rows = saved.items
+        stockIds = saved.stockIds
         liked = new Set(saved.liked)
         notify()
       })
@@ -69,8 +75,9 @@ export function syncMine(nextUser: string | null, force = false): void {
       if (gen !== generation) return
       landed = true
       rows = d.items
+      stockIds = d.stockIds
       liked = new Set(d.liked)
-      writeSaved(SAVED, { userId: nextUser, items: d.items, liked: d.liked } satisfies SavedMine)
+      writeSaved(SAVED, { userId: nextUser, items: d.items, stockIds: d.stockIds, liked: d.liked } satisfies SavedMine)
       retrySettled("mine")
       notify()
     })
@@ -84,7 +91,7 @@ export function syncMine(nextUser: string | null, force = false): void {
  *  rename, a visibility change, a delete), without waiting for a refetch. */
 export function editMine(edit: (rows: MineRow[]) => MineRow[]): void {
   rows = edit(rows)
-  if (userId) writeSaved(SAVED, { userId, items: rows, liked: [...liked] } satisfies SavedMine)
+  if (userId) writeSaved(SAVED, { userId, items: rows, stockIds, liked: [...liked] } satisfies SavedMine)
   notify()
 }
 
@@ -94,6 +101,6 @@ export function noteLike(id: string, on: boolean): void {
   liked = new Set(liked)
   if (on) liked.add(id)
   else liked.delete(id)
-  if (userId) writeSaved(SAVED, { userId, items: rows, liked: [...liked] } satisfies SavedMine)
+  if (userId) writeSaved(SAVED, { userId, items: rows, stockIds, liked: [...liked] } satisfies SavedMine)
   notify()
 }
