@@ -103,13 +103,13 @@ export const auth = betterAuth({
     // these proves the address before we see it.
     accountLinking: { enabled: true, trustedProviders: ["google", "github", "email-otp"] },
   },
-  // The signed-in session rides in a signed cookie for a day, so the session
+  // The signed-in session rides in a signed cookie for a week, so the session
   // check every page makes reads the cookie instead of the database, and a
-  // signed-in tab wakes it at most once a day. A day and no longer: the session
-  // is extended (updateAge, a day) only on a database read, so a longer cookie
-  // would let an active session run out. A ban or a revoked session reaches an
-  // open tab when that cookie expires.
-  session: { cookieCache: { enabled: true, maxAge: 86_400 } },
+  // signed-in tab wakes it at most once a week. The session itself lasts 30
+  // days: it is extended only on a database read, which now comes weekly, so
+  // a session as short as the cookie would sign active people out. A ban or a
+  // revoked session reaches an open tab when that cookie expires.
+  session: { expiresIn: 30 * 86_400, cookieCache: { enabled: true, maxAge: 7 * 86_400 } },
   user: {
     additionalFields: {
       banned: { type: "boolean", required: false, input: false },
