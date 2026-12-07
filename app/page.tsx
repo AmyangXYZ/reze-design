@@ -194,6 +194,7 @@ import {
   type SceneCamera,
   type SceneDoc,
   type SceneLight,
+  type SceneStageTransform,
   type SceneState,
   type SceneAttach,
 } from "@/lib/scene"
@@ -214,6 +215,7 @@ import { modelLooksKey, sameLooks, savableLooks } from "@/lib/model-looks"
 import { preload } from "react-dom"
 import { dictionaries, LOCALES, LOCALE_LABELS, useI18n, useT, type Dictionary, type Locale } from "@/lib/i18n"
 import { stockName, localGroupLabel, wornName } from "@/lib/stock-text"
+import { carryStageLamps } from "@/lib/stage-lamps"
 import { type BundleFile, bundleFileOf, expandUploadFiles, holdBundle, openZip, releaseBundle } from "@/lib/uploads"
 import { gradeSpec, NEUTRAL_SPEC, sameGradeLook, NEW_GRADE_SPEC, recallIntensity, rememberIntensity } from "@/lib/grade"
 import {
@@ -2536,7 +2538,7 @@ function Lab() {
     removeNativeStage,
     addStageFromFiles,
     addStagePartFromFiles,
-    setStageTransform,
+    setStageTransform: placeStageOnly,
     setStageSun,
     props,
     addPropFromFiles,
@@ -3626,6 +3628,14 @@ function Lab() {
     (id: string, part: Partial<SceneLight>) =>
       setLightsState((list) => list.map((l) => (l.id === id ? { ...l, ...part } : l))),
     [],
+  )
+  /** Place a stage, and the lamps it brought with it (lib/stage-lamps). */
+  const setStageTransform = useCallback(
+    (id: string, patch: Partial<SceneStageTransform>) => {
+      const moved = placeStageOnly(id, patch)
+      if (moved) setLightsState((list) => carryStageLamps(list, moved.ids, moved.from, moved.to))
+    },
+    [placeStageOnly],
   )
   /** Where a spot aimed "at the character" points: the cast's hips (センター,
    *  posed, in the world), averaged over everyone visible. Null with no cast. */
@@ -5921,7 +5931,12 @@ function Lab() {
             console.warn(`[stage] the lamps it brought could not be read:`, e)
           }
         }
-        const lamps = rig?.lamps ?? []
+        // A stage uploaded again keeps where it was placed, so its lamps,
+        // which the file states unplaced, go there with it.
+        const placedAt = same?.transform
+        const lamps = placedAt
+          ? carryStageLamps(rig?.lamps ?? [], new Set([id]), { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 }, placedAt)
+          : (rig?.lamps ?? [])
         const leavingIds = new Set(leaving.map((s) => s.id))
         setLightsState((list) => [...list.filter((l) => !l.stage || !leavingIds.has(l.stage)), ...lamps])
         // The sun, SPLIT. Its colour and strength are the stage's own — the

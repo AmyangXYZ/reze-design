@@ -958,16 +958,25 @@ export function useEngine(
   )
 
   /** Place a stage. Position and rotation are absolute, scale is uniform. Its
-   *  parts are the same set, so they move with it; other stages stay put. */
-  const setStageTransform = useCallback((id: string, patch: Partial<StageTransform>) => {
-    const current = stagesRef.current.find((s) => s.id === id)
-    if (!current) return
-    const root = current.partOf ?? current.id
-    const next = { ...current.transform, ...patch }
-    const moves = (s: StageInfo) => s.id === root || s.partOf === root
-    for (const s of stagesRef.current) if (moves(s)) engineRef.current?.setModelTransform(s.id, stageTransformToEngine(next))
-    setStages((prev) => prev.map((s) => (moves(s) ? { ...s, transform: next } : s)))
-  }, [])
+   *  parts are the same set, so they move with it; other stages stay put.
+   *  Returns the move — the set that moved, from where to where — for what
+   *  else rides the stage (its lamps), or null when there is no such stage. */
+  const setStageTransform = useCallback(
+    (id: string, patch: Partial<StageTransform>): { ids: Set<string>; from: StageTransform; to: StageTransform } | null => {
+      const current = stagesRef.current.find((s) => s.id === id)
+      if (!current) return null
+      const root = current.partOf ?? current.id
+      const from = current.transform
+      const next = { ...from, ...patch }
+      const moves = (s: StageInfo) => s.id === root || s.partOf === root
+      for (const s of stagesRef.current) if (moves(s)) engineRef.current?.setModelTransform(s.id, stageTransformToEngine(next))
+      // current at once, so a second step before the render starts from this one
+      stagesRef.current = stagesRef.current.map((s) => (moves(s) ? { ...s, transform: next } : s))
+      setStages((prev) => prev.map((s) => (moves(s) ? { ...s, transform: next } : s)))
+      return { ids: new Set(stagesRef.current.filter(moves).map((s) => s.id)), from, to: next }
+    },
+    [],
+  )
 
   /** The sun a stage carries for itself — what its rig brought — or none. */
   const setStageSun = useCallback((id: string, sun: StageSun | null) => {
