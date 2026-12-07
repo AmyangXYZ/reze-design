@@ -216,6 +216,7 @@ import { preload } from "react-dom"
 import { dictionaries, LOCALES, LOCALE_LABELS, useI18n, useT, type Dictionary, type Locale } from "@/lib/i18n"
 import { stockName, localGroupLabel, wornName } from "@/lib/stock-text"
 import { carryStageLamps } from "@/lib/stage-lamps"
+import { attachLamp, lampAimAt, lampInWorld } from "@/lib/lamp-attach"
 import { type BundleFile, bundleFileOf, expandUploadFiles, holdBundle, openZip, releaseBundle } from "@/lib/uploads"
 import { gradeSpec, NEUTRAL_SPEC, sameGradeLook, NEW_GRADE_SPEC, recallIntensity, rememberIntensity } from "@/lib/grade"
 import {
@@ -2709,6 +2710,7 @@ function Lab() {
    * The clips were about that model. They go with it.
    */
   const removeCastMember = (id: string) => {
+    freeLampsOf(id)
     removeModelById(id)
     rebindOverlays(id, null)
     const drop = <T,>(prev: Record<string, T>) => {
@@ -3633,10 +3635,9 @@ function Lab() {
   )
   /** Whether a stage moved carries the lamps placed by hand too (the stage
    *  row's "Lamps follow"). On by default; this browser remembers it. */
-  const [lampsFollow, setLampsFollowState] = useState(true)
-  useEffect(() => {
-    if (window.localStorage.getItem(LAMPS_FOLLOW_KEY) === "0") setLampsFollowState(false)
-  }, [])
+  const [lampsFollow, setLampsFollowState] = useState(
+    () => typeof window === "undefined" || window.localStorage.getItem(LAMPS_FOLLOW_KEY) !== "0",
+  )
   const setLampsFollow = useCallback((on: boolean) => {
     setLampsFollowState(on)
     window.localStorage.setItem(LAMPS_FOLLOW_KEY, on ? "1" : "0")
@@ -3648,7 +3649,7 @@ function Lab() {
       const moved = placeStageOnly(id, patch)
       if (moved)
         setLightsState((list) =>
-          carryStageLamps(list, (l) => (l.stage ? moved.ids.has(l.stage) : lampsFollow), moved.from, moved.to),
+          carryStageLamps(list, (l) => !l.attach && (l.stage ? moved.ids.has(l.stage) : lampsFollow), moved.from, moved.to),
         )
     },
     [placeStageOnly, lampsFollow],
@@ -3674,6 +3675,43 @@ function Lab() {
     }
     return n ? [sum[0] / n, sum[1] / n, sum[2] / n] : null
   }, [cast, engineRef])
+  /** Put a lamp on a bone, or take it off with null, where it stands now
+   *  (lib/lamp-attach). */
+  const attachLampTo = useCallback(
+    (l: SceneLight, attach: SceneAttach | null) => {
+      const engine = engineRef.current
+      if (engine) patchLight(l.id, attachLamp(engine, l, attach))
+    },
+    [engineRef, patchLight],
+  )
+  /** A spot's aim at a world point, in the lamp's own space. */
+  const aimLampAt = useCallback(
+    (l: SceneLight, to: [number, number, number]) => {
+      const engine = engineRef.current
+      return engine ? lampAimAt(engine, l, to) : aimAt(l.position, to)
+    },
+    [engineRef],
+  )
+  /** Point a spot at the cast's hips (castHips). */
+  const aimLampAtCast = useCallback(
+    (l: SceneLight) => {
+      const to = castHips()
+      if (to) patchLight(l.id, { aim: aimLampAt(l, to) })
+    },
+    [castHips, aimLampAt, patchLight],
+  )
+  /** The lamps riding a cast member, taken off where they stand: run before
+   *  the member leaves, while the engine still has the bones to read. */
+  const freeLampsOf = useCallback(
+    (model: string) => {
+      const engine = engineRef.current
+      const riding = lights.filter((l) => l.attach?.model === model)
+      if (!engine || !riding.length) return
+      const freed = new Map(riding.map((l) => [l.id, attachLamp(engine, l, null)]))
+      setLightsState((list) => list.map((l) => (freed.has(l.id) ? { ...l, ...freed.get(l.id) } : l)))
+    },
+    [engineRef, lights],
+  )
   /** Which effect's strip is open below the list. BY UID, like everything else
    *  addressing one COPY of an effect rather than the effect. */
   const [selectedEffect, setSelectedEffect] = useState<string | null>(null)
@@ -4152,74 +4190,88 @@ function Lab() {
       engine.setOverlay("lights", [])
       return
     }
-    const marks: OverlayPrimitive[] = []
-    for (const l of lights) {
-      const c = hexToLinearVec3(l.color)
-      const a = l.on === false ? 0.3 : 1
-      // THE DROP LINE, which is the one that makes three sliders usable. A lamp
-      // floating in an empty viewport has no depth at all — you cannot tell a
-      // near lamp low down from a far one up high. A dashed line to the floor
-      // underneath it says where it actually stands, the way every DCC does.
-      // Dashed rather than solid so it reads as a helper and not as geometry.
-      if (l.position[1] > 0.01)
-        marks.push({
-          shape: "dashedLine",
-          position: [l.position[0], 0, l.position[2]],
-          scale: [1, l.position[1], 1],
-          color: [c.x, c.y, c.z, a * 0.5],
-        })
-      // THE REACH, AS TWO RINGS. Only for the lamp being edited: thirty of these
-      // at once is a fog, and the number is only in question while you move it.
-      //
-      // Rings rather than the sphere it used to be. The overlay draws a sphere as
-      // three great circles, which at a radius of a hundred units is three vast
-      // intersecting hoops filling the viewport that you have to mentally unpick
-      // into a volume. `circle` faces the camera, so ONE of them reads as a disc
-      // of exactly the right size from any angle, with nothing to unpick.
-      //
-      // And the outer ring is the least useful number on the dial. Falloff here
-      // is (1 - t²)², so the light is at HALF strength at t = 0.54 — barely past
-      // halfway — and everything you can actually see happens inside that. The
-      // inner ring is where the lamp does its work; the outer is only where it
-      // finally reaches nothing.
-      if (l.id === lampOpen) {
-        marks.push({
-          shape: "circle",
-          position: l.position,
-          scale: [l.radius * HALF_POWER, l.radius * HALF_POWER, l.radius * HALF_POWER],
-          color: [c.x, c.y, c.z, 0.5],
-          thickness: 2,
-        })
-        marks.push({
-          shape: "circle",
-          position: l.position,
-          scale: [l.radius, l.radius, l.radius],
-          color: [c.x, c.y, c.z, 0.22],
-          thickness: 1,
-        })
-        // A spot's cone, out to where it is at half strength like the inner
-        // ring: four edges and the rim. The full-strength core is the same
-        // shape, fainter, so Blend reads as the gap between the two rims.
-        if (l.aim) {
-          const angle = l.angle ?? SPOT_ANGLE
-          const reach = l.radius * HALF_POWER
-          const outer = coneSegments(l.position, l.aim, angle, reach)
-          const inner = coneSegments(l.position, l.aim, innerOf(angle, blendOf(angle, l.innerAngle)), reach, 24)
-          const line = (sg: (typeof outer.rim)[number], alpha: number, thickness: number) =>
-            marks.push({
-              shape: "line",
-              position: sg.position,
-              rotation: sg.rotation,
-              scale: [1, sg.length, 1],
-              color: [c.x, c.y, c.z, alpha],
-              thickness,
-            })
-          for (const sg of [...outer.edges, ...outer.rim]) line(sg, 0.6, 1.5)
-          for (const sg of inner.rim) line(sg, 0.3, 1)
+    // Built from where each lamp stands now: an attached lamp from its bone's
+    // pose, so while one rides a bone the layer is rebuilt every frame.
+    const build = () => {
+      const marks: OverlayPrimitive[] = []
+      for (const lamp of lights) {
+        const l = { ...lamp, ...lampInWorld(engine, lamp) }
+        const c = hexToLinearVec3(l.color)
+        const a = l.on === false ? 0.3 : 1
+        // THE DROP LINE, which is the one that makes three sliders usable. A lamp
+        // floating in an empty viewport has no depth at all — you cannot tell a
+        // near lamp low down from a far one up high. A dashed line to the floor
+        // underneath it says where it actually stands, the way every DCC does.
+        // Dashed rather than solid so it reads as a helper and not as geometry.
+        if (l.position[1] > 0.01)
+          marks.push({
+            shape: "dashedLine",
+            position: [l.position[0], 0, l.position[2]],
+            scale: [1, l.position[1], 1],
+            color: [c.x, c.y, c.z, a * 0.5],
+          })
+        // THE REACH, AS TWO RINGS. Only for the lamp being edited: thirty of these
+        // at once is a fog, and the number is only in question while you move it.
+        //
+        // Rings rather than the sphere it used to be. The overlay draws a sphere as
+        // three great circles, which at a radius of a hundred units is three vast
+        // intersecting hoops filling the viewport that you have to mentally unpick
+        // into a volume. `circle` faces the camera, so ONE of them reads as a disc
+        // of exactly the right size from any angle, with nothing to unpick.
+        //
+        // And the outer ring is the least useful number on the dial. Falloff here
+        // is (1 - t²)², so the light is at HALF strength at t = 0.54 — barely past
+        // halfway — and everything you can actually see happens inside that. The
+        // inner ring is where the lamp does its work; the outer is only where it
+        // finally reaches nothing.
+        if (l.id === lampOpen) {
+          marks.push({
+            shape: "circle",
+            position: l.position,
+            scale: [l.radius * HALF_POWER, l.radius * HALF_POWER, l.radius * HALF_POWER],
+            color: [c.x, c.y, c.z, 0.5],
+            thickness: 2,
+          })
+          marks.push({
+            shape: "circle",
+            position: l.position,
+            scale: [l.radius, l.radius, l.radius],
+            color: [c.x, c.y, c.z, 0.22],
+            thickness: 1,
+          })
+          // A spot's cone, out to where it is at half strength like the inner
+          // ring: four edges and the rim. The full-strength core is the same
+          // shape, fainter, so Blend reads as the gap between the two rims.
+          if (l.aim) {
+            const angle = l.angle ?? SPOT_ANGLE
+            const reach = l.radius * HALF_POWER
+            const outer = coneSegments(l.position, l.aim, angle, reach)
+            const inner = coneSegments(l.position, l.aim, innerOf(angle, blendOf(angle, l.innerAngle)), reach, 24)
+            const line = (sg: (typeof outer.rim)[number], alpha: number, thickness: number) =>
+              marks.push({
+                shape: "line",
+                position: sg.position,
+                rotation: sg.rotation,
+                scale: [1, sg.length, 1],
+                color: [c.x, c.y, c.z, alpha],
+                thickness,
+              })
+            for (const sg of [...outer.edges, ...outer.rim]) line(sg, 0.6, 1.5)
+            for (const sg of inner.rim) line(sg, 0.3, 1)
+          }
         }
       }
+      engine.setOverlay("lights", marks)
     }
-    engine.setOverlay("lights", marks)
+    build()
+    if (!lights.some((l) => l.attach)) return
+    let raf = 0
+    const tick = () => {
+      build()
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
   }, [lights, lampOpen, ready, engineRef, editingLamps])
 
   /**
@@ -6058,6 +6110,9 @@ function Lab() {
       } else if (target.mode === "replace") {
         const { id: newId, clock } = await replaceModelFromFiles(target.id, files, pmx)
         rebindOverlays(target.id, newId)
+        setLightsState((list) =>
+          list.map((l) => (l.attach?.model === target.id ? { ...l, attach: { ...l.attach, model: newId } } : l)),
+        )
         adoptReplacedModel(target.id, newId, clock)
         noteStyled(target.id)
         noteArrival(newId)
@@ -11104,6 +11159,14 @@ function Lab() {
                                     value={l.color}
                                     onChange={(hex) => patchLight(l.id, { color: hex })}
                                   />
+                                  {/* What it rides: a cast member's bone. It
+                                      decides what X, Y, Z and the aim
+                                      measure, so it comes first. */}
+                                  <AttachRows
+                                    attach={l.attach}
+                                    cast={attachCast}
+                                    onAttach={(a) => attachLampTo(l, a)}
+                                  />
                                   {/* Blender's two types. A spot is a
                                       lamp with an aim: turning one on
                                       points it at the character, which is
@@ -11117,7 +11180,7 @@ function Lab() {
                                       onValueChange={(v) => {
                                         if (v === "point") return patchLight(l.id, { aim: undefined, cookie: undefined })
                                         const to = castHips() ?? camera.target
-                                        patchLight(l.id, { aim: aimAt(l.position, to), angle: l.angle ?? SPOT_ANGLE })
+                                        patchLight(l.id, { aim: aimLampAt(l, to), angle: l.angle ?? SPOT_ANGLE })
                                       }}
                                     >
                                       <SelectTrigger size="sm" className={DOCK_SELECT}>
@@ -11201,10 +11264,7 @@ function Lab() {
                                           size="sm"
                                           variant="ghost"
                                           disabled={cast.length === 0}
-                                          onClick={() => {
-                                            const to = castHips()
-                                            if (to) patchLight(l.id, { aim: aimAt(l.position, to) })
-                                          }}
+                                          onClick={() => aimLampAtCast(l)}
                                           className="mt-2.5 h-6 w-full justify-start gap-1.5 px-1.5 text-2xs"
                                         >
                                           <Crosshair className="size-3" />
@@ -11245,8 +11305,8 @@ function Lab() {
                                       key={axis}
                                       label={axis}
                                       value={l.position[i]}
-                                      min={-100}
-                                      max={100}
+                                      min={l.attach ? -10 : -100}
+                                      max={l.attach ? 10 : 100}
                                       step={0.1}
                                       inputMin={-10000}
                                       inputMax={10000}

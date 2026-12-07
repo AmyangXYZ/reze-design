@@ -17,6 +17,7 @@ import { useEffect, useRef } from "react"
 import { Sun } from "lucide-react"
 import type { Engine } from "reze-engine"
 import { Button } from "@/components/ui/button"
+import { lampInWorld } from "@/lib/lamp-attach"
 import { cn } from "@/lib/utils"
 import type { SceneLight } from "@/lib/scene"
 
@@ -53,7 +54,9 @@ export function LampMarkers({
       for (const l of lights) {
         const el = nodes.current.get(l.id)
         if (!el) continue
-        const p = engine.worldToScreen({ x: l.position[0], y: l.position[1], z: l.position[2] })
+        // an attached lamp moves with its bone: placed from this frame's pose
+        const [x, y, z] = lampInWorld(engine, l).position
+        const p = engine.worldToScreen({ x, y, z })
         // Behind the camera, which is not the same as off-screen: a point behind
         // you projects to a mirrored position in front of you, and drawn it is a
         // marker sitting where its lamp certainly is not.

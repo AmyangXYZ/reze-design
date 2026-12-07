@@ -26,6 +26,7 @@ import {
 const ALL_LAYERS = 0xffffffff
 
 /** One lamp as setLights takes it, with its bulb (`near`, record word 14). */
+/** `attach` is reze-engine 0.74.2's SceneLight.attach. */
 type EngineLamp = NonNullable<Parameters<Engine["setLights"]>[0]>[number] & { near?: number }
 import { effectParams, type AppliedEffect, type DialKey, type EffectSurface } from "@/lib/effects"
 import { resolveSpec, type GradeSpec } from "@/lib/grade"
@@ -902,6 +903,7 @@ export function useSceneSync({
           ...(l.cookie && l.aim ? { cookie: l.cookie } : {}),
           ...(l.specular === false ? { specular: false } : {}),
           ...(l.tube ? { tube: { x: l.tube[0], y: l.tube[1], z: l.tube[2] } } : {}),
+          ...(l.attach ? { attach: { model: l.attach.model, bone: l.attach.bone } } : {}),
         }
         return lamp
       },

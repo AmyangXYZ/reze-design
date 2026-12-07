@@ -410,6 +410,10 @@ export type SceneLight = {
   tube?: [number, number, number]
   /** The lamp over the scene, as the game animated it. See SceneLightTrack. */
   track?: SceneLightTrack
+  /** The cast member's bone it rides, travelling and turning with it. While
+   *  set, `position`, `aim`, `tube` and the track's positions are in that
+   *  bone's space, under the model's placement (lib/lamp-attach). */
+  attach?: SceneAttach
 }
 
 /**
@@ -1292,8 +1296,8 @@ function lightsFromDoc(lights: SceneLight[] | null | undefined): SceneLight[] {
       // The optional parts pass the same door: a bulb or mask that is not a
       // number is dropped, and so is any key that would put a NaN on screen —
       // a track is sampled every frame, so one bad key is a bad frame forever.
-      const { near, layers, track, cookie, specular, tube, ...rest } = l
-      const out: SceneLight = rest
+      const { near, layers, track, cookie, specular, tube, attach, ...rest } = l
+      const out: SceneLight = { ...rest, ...attachFieldOf(attach) }
       if (specular === false) out.specular = false
       if (xyz(tube) && tube.some((v) => v !== 0)) out.tube = tube
       if (typeof near === "number" && Number.isFinite(near) && near > 0) out.near = near
