@@ -227,12 +227,13 @@ targets (`withSpecialGroups`) follow `isFigureModel`. Don't call the engine's
 
 # Auth and admin
 
-- Sessions ride a 5-minute signed cookie cache (`lib/auth.ts`). Account fields
-  read from the session, including `verified` and `banned`, can be up to 5 minutes
+- Sessions ride a one-day signed cookie cache (`lib/auth.ts`). Account fields
+  read from the session, including `verified` and `banned`, can be up to a day
   stale for that user. An admin change to someone else reaches them when their
   cookie expires. Changes to your own account re-read the session with
   `disableCookieCache` (`app/admin/user-actions.tsx`). A ban also blocks new
   sign-ins (the `session.create` hook). It does not end sessions that already
   exist.
-- `/api/admin/refresh` clears the `unstable_cache` for library items and scene
-  pages (after a direct database migration). It does not touch sessions.
+- `/api/admin/refresh` clears the `unstable_cache` for library items, scene
+  pages (after a direct database migration) and /bilibili's videos (the daily
+  job calls it). It does not touch sessions.

@@ -21,6 +21,8 @@ import { user } from "@/lib/db/auth-schema"
 export const LIBRARY_TAG = "library"
 /** Every item's own cached row at once. */
 export const ITEMS_TAG = "items"
+/** /bilibili's videos and counts, which the daily job rewrites. */
+export const BILI_TAG = "bilibili"
 /** One item's cached row: its scene page, its resolved payload. */
 export const itemTag = (id: string) => `item:${id}`
 
@@ -42,6 +44,11 @@ export function refreshLibrary(...ids: string[]) {
 export function refreshEveryItem() {
   revalidateTag(LIBRARY_TAG, NOW)
   revalidateTag(ITEMS_TAG, NOW)
+}
+
+/** Mark /bilibili's videos stale: after the daily job has written them. */
+export function refreshBilibili() {
+  revalidateTag(BILI_TAG, NOW)
 }
 
 /** The handle a user's page lives at. */

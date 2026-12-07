@@ -5,7 +5,8 @@
 // 26 hours before the newest kept video (so one day's run overlaps the last,
 // and a run after a blocked one covers the gap), each credited video written
 // as it is found; then fresh counts for every video. Reads .env.local:
-// DATABASE_URL, and BILIBILI_SESSDATA for the channel API.
+// DATABASE_URL, BILIBILI_SESSDATA for the channel API, and CACHE_REFRESH_TOKEN
+// to tell /bilibili its videos changed.
 //
 // Bilibili 412s datacenter addresses, Cloudflare WARP's included: bilibili.com
 // is excluded from the WARP tunnel (`warp-cli tunnel host list`).
@@ -31,5 +32,15 @@ try {
 } catch (e) {
   failed = true
   console.error(at(), "recount failed:", e)
+}
+// The page keeps the videos it read until told: tell it, as db:refresh does.
+const site = (process.env.SITE_URL ?? "https://reze.design").replace(/\/$/, "")
+try {
+  const res = await fetch(`${site}/api/admin/refresh`, { method: "POST", headers: { authorization: `Bearer ${process.env.CACHE_REFRESH_TOKEN}` } })
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`)
+  console.log(at(), "the page's cache refreshed")
+} catch (e) {
+  failed = true
+  console.error(at(), "refreshing the page's cache failed:", e)
 }
 process.exit(failed ? 1 : 0)

@@ -22,7 +22,8 @@ const spot: SceneLight = {
   track: { position: [[0, 5, 30, 0], [30, -5, 30, 0]], intensity: [[0, 100], [30, 50]] },
 }
 const own: SceneLight = { id: "b", name: "Own", position: [1, 2, 3], color: "#ffffff", intensity: 1, radius: 5 }
-const [s, o] = carryStageLamps([spot, own], new Set(["s"]), HOME, to)
+const ofS = (l: SceneLight) => l.stage === "s"
+const [s, o] = carryStageLamps([spot, own], ofS, HOME, to)
 
 assert.ok(near(s.position, placed(spot.position)), `placed with the stage: ${s.position}`)
 const d = Quat.rotateVec(q, new Vec3(0, 0, 1))
@@ -35,8 +36,8 @@ assert.equal(s.track!.intensity![1][1], 200)
 assert.equal(o, own, "a lamp placed by hand stays put")
 
 // moved on again, then home: back where it began
-const twice = carryStageLamps([s], new Set(["s"]), to, { position: [-3, 1, 2], rotation: [10, -30, 5], scale: 0.5 })
-const back = carryStageLamps(twice, new Set(["s"]), { position: [-3, 1, 2], rotation: [10, -30, 5], scale: 0.5 }, HOME)[0]
+const twice = carryStageLamps([s], ofS, to, { position: [-3, 1, 2], rotation: [10, -30, 5], scale: 0.5 })
+const back = carryStageLamps(twice, ofS, { position: [-3, 1, 2], rotation: [10, -30, 5], scale: 0.5 }, HOME)[0]
 assert.ok(near(back.position, spot.position) && near(back.aim!, spot.aim!), `home again: ${back.position} ${back.aim}`)
 assert.ok(Math.abs(back.intensity - 100) < 1e-6 && Math.abs(back.radius - 20) < 1e-9)
 

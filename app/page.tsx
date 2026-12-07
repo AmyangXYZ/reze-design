@@ -531,6 +531,8 @@ const GLB_ADDON_URL = `${REPO_URL}/tree/main/blender`
 
 /** How long edits settle before the working scene is written to localStorage. */
 const SAVE_SETTLE_MS = 1000
+/** The stage row's "Lamps follow", as this browser last left it. */
+const LAMPS_FOLLOW_KEY = "reze.lampsFollowStage"
 
 
 /**
@@ -3629,13 +3631,27 @@ function Lab() {
       setLightsState((list) => list.map((l) => (l.id === id ? { ...l, ...part } : l))),
     [],
   )
-  /** Place a stage, and the lamps it brought with it (lib/stage-lamps). */
+  /** Whether a stage moved carries the lamps placed by hand too (the stage
+   *  row's "Lamps follow"). On by default; this browser remembers it. */
+  const [lampsFollow, setLampsFollowState] = useState(true)
+  useEffect(() => {
+    if (window.localStorage.getItem(LAMPS_FOLLOW_KEY) === "0") setLampsFollowState(false)
+  }, [])
+  const setLampsFollow = useCallback((on: boolean) => {
+    setLampsFollowState(on)
+    window.localStorage.setItem(LAMPS_FOLLOW_KEY, on ? "1" : "0")
+  }, [])
+  /** Place a stage, and the lamps riding it (lib/stage-lamps): the ones it
+   *  brought, and with "Lamps follow" on, the ones placed by hand. */
   const setStageTransform = useCallback(
     (id: string, patch: Partial<SceneStageTransform>) => {
       const moved = placeStageOnly(id, patch)
-      if (moved) setLightsState((list) => carryStageLamps(list, moved.ids, moved.from, moved.to))
+      if (moved)
+        setLightsState((list) =>
+          carryStageLamps(list, (l) => (l.stage ? moved.ids.has(l.stage) : lampsFollow), moved.from, moved.to),
+        )
     },
-    [placeStageOnly],
+    [placeStageOnly, lampsFollow],
   )
   /** Where a spot aimed "at the character" points: the cast's hips (センター,
    *  posed, in the world), averaged over everyone visible. Null with no cast. */
@@ -5935,7 +5951,7 @@ function Lab() {
         // which the file states unplaced, go there with it.
         const placedAt = same?.transform
         const lamps = placedAt
-          ? carryStageLamps(rig?.lamps ?? [], new Set([id]), { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 }, placedAt)
+          ? carryStageLamps(rig?.lamps ?? [], () => true, { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 }, placedAt)
           : (rig?.lamps ?? [])
         const leavingIds = new Set(leaving.map((s) => s.id))
         setLightsState((list) => [...list.filter((l) => !l.stage || !leavingIds.has(l.stage)), ...lamps])
@@ -10182,6 +10198,12 @@ function Lab() {
                                 fmt={(v) => `${v.toFixed(0)}°`}
                               />
                             ))}
+                            {/* Moving the stage carries the lamps placed
+                                by hand too; the lamps it brought always go. */}
+                            <div className="mt-2.5 flex items-center justify-between">
+                              <span className="text-xs">{t.lab.ctl.lampsFollow}</span>
+                              <Switch size="sm" checked={lampsFollow} onCheckedChange={setLampsFollow} />
+                            </div>
                             {/* The stage and its parts together, as they
                                 stand and leave together. */}
                             <div className="mt-2.5 flex items-center justify-between">

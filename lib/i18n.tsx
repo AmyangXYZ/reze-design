@@ -967,6 +967,7 @@ const en = {
       layer: "Layer",
       orderSteps: { back: "Send to Back", backward: "Send Backward", forward: "Bring Forward", front: "Bring to Front" },
       shadow: "Shadow",
+      lampsFollow: "Lamps follow",
       /** How soft the sun's shadow edge is. A property of the light, filed with
        *  the light, even though the floor is what receives it. */
       softness: "Shadow softness",
@@ -2136,6 +2137,7 @@ const zh: Dictionary = {
       layer: "图层",
       orderSteps: { back: "置于底层", backward: "下移一层", forward: "上移一层", front: "置于顶层" },
       shadow: "阴影",
+      lampsFollow: "灯光跟随",
       softness: "阴影柔和度",
       castFill: "角色补光",
       bloom: "泛光",

@@ -1,9 +1,11 @@
 // A stage's lamps go where the stage goes.
 //
 // A lamp is stored where it stands in the scene (the Lights tab edits that and
-// the gizmo marks it), so when a stage is moved, turned or scaled, the lamps it
-// brought are carried by the same change: out of the old placement into the
-// stage's own space, and back out through the new one. A game rig's keyed
+// the gizmo marks it), so when a stage is moved, turned or scaled, the lamps
+// riding it are carried by the same change: out of the old placement into the
+// stage's own space, and back out through the new one. Which lamps ride is the
+// caller's: the ones the stage brought, and with "Lamps follow" on, the ones
+// placed by hand. A game rig's keyed
 // lamps take their keys along, and a scaled stage's lamps reach and light as
 // far, scaled with it.
 
@@ -15,9 +17,9 @@ const rad = (d: number) => (d * Math.PI) / 180
 const quat = (t: SceneStageTransform) => Quat.fromEuler(rad(t.rotation[0]), rad(t.rotation[1]), rad(t.rotation[2]))
 const round = (v: number) => Math.round(v * 1e4) / 1e4
 
-/** The lamps of `stages` carried from placement `from` to `to`; every other lamp as it is. */
-export function carryStageLamps(lamps: SceneLight[], stages: ReadonlySet<string>, from: SceneStageTransform, to: SceneStageTransform): SceneLight[] {
-  if (!lamps.some((l) => l.stage && stages.has(l.stage))) return lamps
+/** The lamps that `rides` carried from placement `from` to `to`; every other lamp as it is. */
+export function carryStageLamps(lamps: SceneLight[], rides: (l: SceneLight) => boolean, from: SceneStageTransform, to: SceneStageTransform): SceneLight[] {
+  if (!lamps.some(rides)) return lamps
   const qa = quat(from)
   const qb = quat(to)
   const sa = from.scale || 1
@@ -38,7 +40,7 @@ export function carryStageLamps(lamps: SceneLight[], stages: ReadonlySet<string>
     return [round(v.x + to.position[0]), round(v.y + to.position[1]), round(v.z + to.position[2])]
   }
   return lamps.map((l) => {
-    if (!l.stage || !stages.has(l.stage)) return l
+    if (!rides(l)) return l
     const out: SceneLight = {
       ...l,
       position: place(l.position),

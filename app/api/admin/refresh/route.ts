@@ -1,4 +1,4 @@
-// Drop every cached library item and scene page.
+// Drop every cached library item and scene page, and /bilibili's videos.
 //
 // The pages read their rows through unstable_cache, which only an app-side
 // write marks stale. A content migration run against the database directly (a
@@ -13,7 +13,7 @@ import { timingSafeEqual } from "node:crypto"
 import { NextResponse } from "next/server"
 import { requireAdmin } from "@/lib/admin"
 import { hasDatabase } from "@/lib/db"
-import { refreshEveryItem } from "@/lib/public-pages"
+import { refreshBilibili, refreshEveryItem } from "@/lib/public-pages"
 
 /** The bearer token matches this deployment's, compared in constant time. */
 function tokenOk(request: Request): boolean {
@@ -31,5 +31,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "not found" }, { status: 404 })
   }
   refreshEveryItem()
+  refreshBilibili()
   return NextResponse.json({ refreshed: true })
 }
