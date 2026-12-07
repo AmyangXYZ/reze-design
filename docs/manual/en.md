@@ -562,6 +562,12 @@ is a note.
   dial, and keep longer explanations in a `//` line below it.
 - **`#param`** values are read as `params.<name>`. The app builds the controls, so
   what the panel offers and what the shader reads never come apart.
+- **Three to five dials, no more.** Each one is a choice the person has to
+  understand. Pick the few that change the look (how much, a colour, a
+  speed); fold the rest into constants tuned to look right. One `enum` covers
+  a set of on/off parts better than a switch for each. Placement is the
+  exception: an effect drawn on parts of her (a censor bar, a wound) gives each
+  part its switch, height and side, as *Censor Bars* does, on top of those few.
 - **`#dissolve`** timings come from `const DISSOLVE_APART/GONE/BACK/WHOLE` or
   `#param` dials of those names.
 - **`#mirror`** places its plane from dials named `POS_X/Y/Z`, `ROT_X/Y/Z`,
