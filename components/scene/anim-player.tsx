@@ -471,6 +471,14 @@ export const AnimPlayer = memo(function AnimPlayer({
     if (biggestStep.current > SEEK_SETTLE_SECONDS) engineRef.current?.resetPhysics()
     biggestStep.current = 0
   }
+  // Leaving the window mid-drag ends it: nothing else will.
+  useEffect(() => {
+    const drop = () => {
+      if (draggingRef.current) endSeek()
+    }
+    window.addEventListener("blur", drop)
+    return () => window.removeEventListener("blur", drop)
+  })
   const seekFromPointer = (e: React.PointerEvent<HTMLDivElement>) => {
     const track = trackRef.current
     const m = master()
@@ -671,10 +679,17 @@ export const AnimPlayer = memo(function AnimPlayer({
             seekFromPointer(e)
           }}
           onPointerMove={(e) => {
-            if (draggingRef.current) seekFromPointer(e)
+            if (!draggingRef.current) return
+            // A mouse with no button down is not dragging, whatever the flag
+            // says: the release went somewhere this bar never heard about.
+            if (e.pointerType === "mouse" && e.buttons === 0) return endSeek()
+            seekFromPointer(e)
           }}
           onPointerUp={() => endSeek()}
           onPointerCancel={() => endSeek()}
+          // The capture can go without an up or a cancel (focus moving to another
+          // window or a dialog); a drag left on freezes the bar and seeks on hover.
+          onLostPointerCapture={() => endSeek()}
         >
           <div className={cn("relative w-full overflow-hidden rounded-full", bare ? "h-px bg-line-strong" : "h-1 bg-muted")}>
             <div

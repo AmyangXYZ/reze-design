@@ -385,10 +385,13 @@ export function TimelineLanes({
             seek(e)
           }}
           onPointerMove={(e) => {
-            if (e.buttons !== 0) seek(e)
+            // no button down: the release was lost, so the scrub is over
+            if (e.buttons === 0) scrubRef.current?.end()
+            else seek(e)
           }}
           onPointerUp={() => scrubRef.current?.end()}
           onPointerCancel={() => scrubRef.current?.end()}
+          onLostPointerCapture={() => scrubRef.current?.end()}
         >
           <div
             aria-hidden
