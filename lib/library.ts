@@ -187,18 +187,3 @@ export function quickPickItems<T extends LibraryItem>(
   }
   return list
 }
-
-/**
- * Community rows for a quick-pick: all of them, newest first.
- *
- * Cut to three at first, on the theory that nobody recognises these names so
- * only the recent work is worth showing. But three is not a list you browse —
- * it is a teaser for the full library, and it put a dialog between someone and
- * every published look past the newest few. The section scrolls, so the cut
- * bought nothing that the scrollbar does not.
- */
-export function communityQuickPickItems<T extends LibraryItem>(
-  items: T[],
-): { id: string; label: string }[] {
-  return items.map((i) => ({ id: i.name, label: i.name }))
-}

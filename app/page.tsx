@@ -220,7 +220,6 @@ import { attachLamp, lampAimAt, lampInWorld } from "@/lib/lamp-attach"
 import { type BundleFile, bundleFileOf, expandUploadFiles, holdBundle, openZip, releaseBundle } from "@/lib/uploads"
 import { gradeSpec, NEUTRAL_SPEC, sameGradeLook, NEW_GRADE_SPEC, recallIntensity, rememberIntensity } from "@/lib/grade"
 import {
-  communityQuickPickItems,
   nameKey,
   quickPickItems,
   type EffectItem,
@@ -3918,7 +3917,8 @@ function Lab() {
         label: gradeLabel(g.name),
         draft: g.owner === "local",
       })),
-      ...communityQuickPickItems(communityGrades),
+      // a published grade shows its own Chinese name, as the dock does
+      ...communityGrades.map((g) => ({ id: g.name, label: stockName("grade", g, uiLocale) })),
     ]
     const preset = settings.grade.preset
     const source = gradeSpec(preset, [...gradeDrafts, ...communityGrades])
@@ -3926,7 +3926,7 @@ function Lab() {
     const known = items.some((i) => i.id === preset)
     const withOwn = known ? items : [...items, { id: preset, label: preset, draft: true }]
     return withOwn.map((i) => (i.id === preset ? { ...i, hint: t.scene.edited } : i))
-  }, [gradeDrafts, appliedGradeDraftId, communityGrades, gradeLabel, settings.grade.preset, appliedGradeSpec, t])
+  }, [gradeDrafts, appliedGradeDraftId, communityGrades, gradeLabel, uiLocale, settings.grade.preset, appliedGradeSpec, t])
   // Plain functions, the shipped editor's own call: they feed dialogs that are
   // not memoized, so memoizing buys nothing.
   const openGradeEditor = (subject: GradeEditorSubject) => {
