@@ -6,6 +6,7 @@
 // engine's own lightInWorld and lightOnBone at the current pose, so attaching
 // and detaching leave the lamp exactly where it stands.
 
+import { positionKeys, withPositions } from "@/lib/lamp-keys"
 import type { Engine, SceneLight as Placed } from "reze-engine"
 import { aimAt } from "@/lib/spot"
 import type { SceneAttach, SceneLight } from "@/lib/scene"
@@ -47,13 +48,13 @@ function carry(l: SceneLight, go: (p: Placed) => Placed | null): Partial<SceneLi
     ...(out.aim ? { aim: unit(out.aim) } : {}),
     ...(out.tube ? { tube: v3(out.tube) } : {}),
   }
-  const keys = l.track?.position
-  if (keys) {
-    const moved = keys.map(([f, x, y, z]): [number, number, number, number] => {
-      const p = go(placed({ position: [x, y, z], attach: l.attach }))
-      return p ? [f, ...v3(p.position)] : [f, x, y, z]
+  const keyed = positionKeys(l)
+  if (keyed.length) {
+    const moved = keyed.map(({ frame, position }) => {
+      const p = go(placed({ position, attach: l.attach }))
+      return { frame, position: p ? v3(p.position) : position }
     })
-    patch.track = { ...l.track, position: moved }
+    patch.keys = withPositions(l.keys, moved)
   }
   return patch
 }

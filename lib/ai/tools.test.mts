@@ -490,8 +490,8 @@ await test("add_lamp: defaults, clamps, spot from an aim, keys in frames", async
   assert.equal(l.intensity, 1000)
   assert.equal(l.angle, 45, "a spot gets a default cone")
   assert.deepEqual(l.aim, [0, -1, 0], "aim is a point; the lamp stores the direction to it")
-  assert.deepEqual(l.track?.intensity, [[0, 0], [120, 60]], "keys sorted, seconds to frames")
-  assert.deepEqual(l.track?.color, [[30, "#ff0000"]], "a bad colour key is dropped")
+  assert.deepEqual(l.keys?.intensity, [{ frame: 0, value: 0 }, { frame: 120, value: 60 }], "keys sorted, seconds to frames")
+  assert.deepEqual(l.keys?.color, [{ frame: 30, value: { x: 1, y: 0, z: 0 } }], "a bad colour key is dropped")
 })
 
 await test("spot lamps the way Blender sets them: type, aim_at, pitch/yaw, Spot Size, Blend", async () => {
@@ -524,10 +524,10 @@ await test("add_lamp with no position goes where the camera looks", async () => 
 
 await test("update_lamp by name; keys: {} makes it static; a stage lamp becomes the scene's", async () => {
   const { h, state } = fake()
-  state.lamps = [{ id: "s1", name: "Bar Light", position: [0, 0, 0], color: "#ffffff", intensity: 1, radius: 5, stage: "st", track: { intensity: [[0, 1]] } }]
+  state.lamps = [{ id: "s1", name: "Bar Light", position: [0, 0, 0], color: "#ffffff", intensity: 1, radius: 5, stage: "st", keys: { intensity: [{ frame: 0, value: 1 }] } }]
   await runSceneTool("update_lamp", { lamp: "bar light", color: "#00ff00", keys: {} }, h)
   assert.equal(state.lamps[0].color, "#00ff00")
-  assert.equal(state.lamps[0].track, undefined)
+  assert.equal(state.lamps[0].keys, undefined)
   assert.equal(state.lamps[0].stage, undefined)
 })
 

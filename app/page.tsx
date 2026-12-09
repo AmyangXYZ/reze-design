@@ -16,6 +16,7 @@
 // One collapse toggle instead — collapsed IS the view state, so "what a share
 // link renders" stops being a mode anybody has to maintain.
 
+import { InsertKeysLine } from "@/components/scene/insert-keys-line"
 import { LIGHT_COOKIES, type LightCookie } from "@/lib/light-cookies"
 import { Fragment,
   startTransition,
@@ -149,7 +150,7 @@ import { ClipAutosave } from "@/components/scene/clip-autosave"
 import { ClipHistory } from "@/components/scene/clip-history"
 import { ClipInspectorColumn, type DialEditing, type ObjectEditing } from "@/components/scene/clip-inspector"
 import { XrayGroups } from "@/components/scene/xray-groups"
-import { boneGroupsOf, charRow, copyEffectTo, effectOn, moveEffectTo, OVERLAYS_ROW, propRow, SCENE_ROW, STAGE_ROW, toggleRow, type RowLabels, type RowSource, type TimelineRow } from "@/lib/timeline/rows"
+import { boneGroupsOf, charRow, copyEffectTo, effectOn, LAMPS_ROW, moveEffectTo, OVERLAYS_ROW, propRow, SCENE_ROW, STAGE_ROW, toggleRow, type RowLabels, type RowSource, type TimelineRow } from "@/lib/timeline/rows"
 import { holdsOf } from "@/lib/prop-throw"
 import { normalizeVisibility, planeAt, timelineOf, type VisibilityWindow } from "@/lib/timeline"
 import { FPS } from "@/lib/clip"
@@ -166,6 +167,7 @@ import { SceneOverlays } from "@/components/scene/scene-overlays"
 import { OVERLAY_ACCEPT, OVERLAY_FILE, overlayAnchor, overlayAt, overlayDecls, overlayFields, overlayFieldsAt, withFieldKeys, type LiveOverlay, type OverlayField } from "@/lib/overlays"
 import { BRIGHTNESS_RANGE, DIM_RANGE, mediaGain, mediaLightOf } from "@/lib/media-light"
 import { planeDecls, planeFields, recordAll, withKeys, type PlaneField } from "@/lib/planes"
+import { isAnimated, lampAt, lampDecls, lampFields, lampPatchAt, recordLamp, withLampKeys, type LampField } from "@/lib/lamp-keys"
 import { SceneBackdrop } from "@/components/scene/scene-backdrop"
 import { ShowUiButton, useHideUi } from "@/components/scene/hide-ui"
 import { useBrowseSurface } from "@/hooks/use-browse-surface"
@@ -3627,9 +3629,15 @@ function Lab() {
    *  you are editing is the one whose reach is worth drawing. */
   const [lampOpen, setLampOpen] = useState<string | null>(null)
   /** Patch one lamp, by id. */
+  // The playhead, for a keyed lamp field moved in the panel to key at; filled
+  // once playheadFrame exists, further down.
+  const lampFrameOf = useRef<() => number>(() => 0)
+  /** A lamp changed from the panel: a keyed field keys at the playhead. */
   const patchLight = useCallback(
     (id: string, part: Partial<SceneLight>) =>
-      setLightsState((list) => list.map((l) => (l.id === id ? { ...l, ...part } : l))),
+      setLightsState((list) =>
+        list.map((l) => (l.id === id ? { ...l, ...lampPatchAt(l, part, Math.round(lampFrameOf.current())) } : l)),
+      ),
     [],
   )
   /** Whether a stage moved carries the lamps placed by hand too (the stage
@@ -3768,6 +3776,23 @@ function Lab() {
     const id = masterRef.current
     return id ? (engineRef.current?.getModel(id)?.getAnimationProgress().current ?? 0) * FPS : 0
   }, [engineRef])
+  useEffect(() => {
+    lampFrameOf.current = playheadFrame
+  }, [playheadFrame])
+  // The picked lamp's panel shows it at the playhead while it is keyed.
+  const [lampFrame, setLampFrame] = useState(0)
+  const lampKeyed = lights.some((l) => l.id === lampOpen && !!l.keys)
+  useEffect(() => {
+    if (!lampKeyed) return
+    let raf = 0
+    const tick = () => {
+      const f = Math.round(playheadFrame())
+      setLampFrame((p) => (p === f ? p : f))
+      raf = requestAnimationFrame(tick)
+    }
+    tick()
+    return () => cancelAnimationFrame(raf)
+  }, [lampKeyed, playheadFrame])
 
   /** One dial's keys replaced, or taken off keys with undefined. */
   const setEffectKeys = useCallback((uid: string, name: string, keys: DialKey[] | undefined) => {
@@ -4194,8 +4219,11 @@ function Lab() {
     // pose, so while one rides a bone the layer is rebuilt every frame.
     const build = () => {
       const marks: OverlayPrimitive[] = []
+      const frame = Math.round(playheadFrame())
       for (const lamp of lights) {
-        const l = { ...lamp, ...lampInWorld(engine, lamp) }
+        // a keyed lamp where it is at the playhead, an attached one off its bone
+        const now = lampAt(lamp, frame)
+        const l = { ...now, ...lampInWorld(engine, now) }
         const c = hexToLinearVec3(l.color)
         const a = l.on === false ? 0.3 : 1
         // THE DROP LINE, which is the one that makes three sliders usable. A lamp
@@ -4264,7 +4292,7 @@ function Lab() {
       engine.setOverlay("lights", marks)
     }
     build()
-    if (!lights.some((l) => l.attach)) return
+    if (!lights.some((l) => l.attach || isAnimated(l))) return
     let raf = 0
     const tick = () => {
       build()
@@ -4272,7 +4300,7 @@ function Lab() {
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [lights, lampOpen, ready, engineRef, editingLamps])
+  }, [lights, lampOpen, ready, engineRef, editingLamps, playheadFrame])
 
   /**
    * An arrow for the direction being dialled, while its slider moves and a
@@ -4665,7 +4693,8 @@ function Lab() {
   })
   // The inspected cast member is the fallback, so opening the fold from the
   // chevron alone still edits something sensible.
-  const editingKind: ClipEditKind = editTarget?.kind ?? "motion"
+  // Opened with nothing chosen, the timeline is on the scene: its camera.
+  const editingKind: ClipEditKind = editTarget?.kind ?? "camera"
   // The Objects tab edits a prop and only a prop: with none named it takes the
   // first prop, never a cast member's clip.
   const editingModelId = !timelineUnfolded
@@ -6506,6 +6535,65 @@ function Lab() {
     }
   }, [bgEffects, groupsByModel, cast, ready, engineRef])
 
+  // ── Lamps on the timeline ──
+  // A lane each for when it is lit, and its fields keyed on the effect dials'
+  // curves, as an object's are. The picked lamp is the panel's.
+  const lampLabels: Record<LampField, string> = {
+    px: t.lab.ctl.pos("X"),
+    py: t.lab.ctl.pos("Y"),
+    pz: t.lab.ctl.pos("Z"),
+    intensity: t.lab.ctl.intensity,
+    radius: t.lab.ctl.radius,
+    color: t.lab.ctl.color,
+    cone: t.lab.ctl.cone,
+    pitch: t.lab.lamp.pitch,
+    yaw: t.lab.lamp.yaw,
+  }
+  const [curveLamp, setCurveLamp] = useState<{ tab: string; keys: number[] } | null>(null)
+  const timelineLamp = lights.find((l) => l.id === lampOpen) ?? lights[0] ?? null
+  const setLampKeys = (id: string, name: string, ks: DialKey[] | undefined) =>
+    setLightsState((list) => list.map((l) => (l.id === id ? { ...l, keys: withLampKeys(l.keys, name, ks) } : l)))
+  const lampCurveDecls = timelineLamp ? lampDecls(timelineLamp, lampLabels) : []
+  const lampCurveTab = curveLamp && lampCurveDecls.some((d) => d.name === curveLamp.tab) ? curveLamp.tab : "intensity"
+  const lampCurves: DialCurvesData | null =
+    curveLamp && timelineLamp && editingKind === "lamp"
+      ? {
+          name: timelineLamp.name,
+          decls: lampCurveDecls,
+          tab: lampCurveTab,
+          onTab: (tab) => setCurveLamp((c) => (c ? { ...c, tab, keys: [] } : c)),
+          keys: timelineLamp.keys ?? {},
+          plain: lampFields(timelineLamp),
+          onKeys: (name, ks) => setLampKeys(timelineLamp.id, name, ks),
+          selected: curveLamp.keys,
+          onSelect: (keys) => setCurveLamp((c) => (c ? { ...c, keys } : c)),
+          onClose: () => setCurveLamp(null),
+          zh: locale === "zh",
+        }
+      : null
+  /** Pick a lamp everywhere: the panel, the outliner's row, the curves. */
+  const pickLamp = (id: string) => {
+    setCurveLamp((c) => (c ? { ...c, keys: [] } : c))
+    setLampOpen(id)
+    setOutlinePicked(`${LAMPS_ROW}/${id}`)
+  }
+  /** Every field of a lamp keyed at the playhead, as it shows there. */
+  const keyAllLamp = (id: string) => {
+    const frame = Math.round(playheadFrame())
+    setLightsState((list) => list.map((l) => (l.id === id ? { ...l, keys: recordLamp(l, frame) } : l)))
+  }
+  const lampLaneRows: LaneRow[] = lights.map((l) => ({ id: l.id, uid: l.id, name: l.name, ...(l.lit?.length ? { window: l.lit } : {}) }))
+  /** The lanes, written back: a lamp whose last clip went is lit throughout. */
+  const onLampRows = (next: LaneRow[]) => {
+    const byId = new Map(next.map((r) => [r.uid ?? r.id, r.window ?? []]))
+    setLightsState((list) =>
+      list.map((l) => {
+        const want = normalizeVisibility(byId.get(l.id) ?? [])
+        return JSON.stringify(want) === JSON.stringify(l.lit ?? []) ? l : { ...l, lit: want.length ? want : undefined }
+      }),
+    )
+  }
+
   /** The Effects tab's rows: each effect, by its strips, under its shown name. */
   const effectRows = useMemo(
     () => bgEffects.map((e): LaneRow => ({ id: e.id, uid: e.uid, name: effectLabel(e), ...(e.window ? { window: e.window } : {}) })),
@@ -6521,7 +6609,15 @@ function Lab() {
   const [outlinePicked, setOutlinePicked] = useState<string | null>(null)
   const section =
     outlineSection ??
-    (editingKind === "object" && editingModelId ? propRow(editingModelId) : editingModelId ? charRow(editingModelId) : SCENE_ROW)
+    (!editTarget || editingKind === "camera" || editingKind === "lamp"
+      ? SCENE_ROW
+      : editingKind === "layer"
+        ? OVERLAYS_ROW
+        : editingKind === "object" && editingModelId
+          ? propRow(editingModelId)
+          : editingModelId
+            ? charRow(editingModelId)
+            : SCENE_ROW)
   const stageModels = models.filter((m) => stageIds.has(m.id) && !props.some((p) => p.id === m.id))
   // Keyed bones and morphs are the outliner's to fill: it reads the clip.
   const outlineSource: RowSource = {
@@ -6534,6 +6630,7 @@ function Lab() {
       camera: true,
       // Listed top first: the overlays as stacked, then the planes.
       overlays: [...layerItems].reverse().map((o) => ({ id: o.uid, name: o.name, keyCount: Object.values(o.keys ?? {}).reduce((n, ks) => n + ks.length, 0) })),
+      lamps: lights.map((l) => ({ id: l.id, name: l.name, keyCount: Object.values(l.keys ?? {}).reduce((n, ks) => n + ks.length, 0) })),
   }
   const outlineLabels: RowLabels = {
       scene: t.lab.timeline.outline.scene,
@@ -6546,6 +6643,7 @@ function Lab() {
       effects: t.lab.timeline.outline.effects,
       materials: t.lab.timeline.outline.materials,
       overlays: t.lab.timeline.outline.overlays,
+      lamps: t.lab.timeline.outline.lamps,
       group: (n) => (n === "Other" ? t.lab.timeline.outline.other : (t.lab.timeline.boneGroups[n] ?? n)),
   }
   /** A bone picked elsewhere (the viewport, the curves): her section, her
@@ -6573,7 +6671,7 @@ function Lab() {
     // heavy part, so it follows as a transition rather than holding the click.
     const owner = row.owner
     if (row.kind === "character" && owner) {
-      const kind: ClipEditKind = editingKind === "object" || editingKind === "camera" ? "motion" : editingKind
+      const kind: ClipEditKind = editingKind === "motion" || editingKind === "morph" || editingKind === "visibility" || editingKind === "effect" ? editingKind : "motion"
       startTransition(() => setEditTarget({ modelId: owner, kind }))
     } else if (row.kind === "prop" && owner) startTransition(() => setEditTarget({ modelId: owner, kind: "object" }))
     else if (row.kind === "overlays") startTransition(() => setEditTarget({ modelId: editingModelId ?? cast[0]?.id ?? "", kind: "layer" }))
@@ -6585,6 +6683,7 @@ function Lab() {
     // An effect's curves belong to that effect: anything else picked closes them.
     if (row.kind !== "effect" && row.kind !== "effects") setCurveFx(null)
     if (row.kind !== "overlay") setCurveOverlay(null)
+    if (row.kind !== "lamp") setCurveLamp(null)
     const owner = row.owner ?? editingModelId ?? cast[0]?.id ?? ""
     switch (row.kind) {
       case "camera":
@@ -6621,6 +6720,16 @@ function Lab() {
       case "parent":
         go({ modelId: owner, kind: "object" })
         break
+      case "lamps":
+      case "lamp":
+        go({ modelId: editingModelId ?? cast[0]?.id ?? "", kind: "lamp" })
+        // A lamp's own row opens its curves and the keys' column; the heading
+        // shows every lamp's lit bars.
+        if (row.ref) {
+          pickLamp(row.ref)
+          setCurveLamp((c) => c ?? { tab: "", keys: [] })
+        } else setCurveLamp(null)
+        break
       case "overlay":
         go({ modelId: editingModelId ?? cast[0]?.id ?? "", kind: "layer" })
         if (row.ref) {
@@ -6632,7 +6741,20 @@ function Lab() {
   }
   /** The Properties column's subjects: an effect dial's curve, or a prop. */
   const overlayCurveDecl = overlayCurveDecls.find((d) => d.name === overlayCurveTab) ?? null
-  const inspectorDial: DialEditing | null = overlayCurves && overlayCurveDecl && curveOverlayItem
+  const lampCurveDecl = lampCurveDecls.find((d) => d.name === lampCurveTab) ?? null
+  const inspectorDial: DialEditing | null = lampCurves && lampCurveDecl && timelineLamp
+    ? {
+        label: `${lampCurves.name} · ${lampCurveDecl.label ?? lampCurveDecl.name}`,
+        decl: lampCurveDecl,
+        keys: timelineLamp.keys?.[lampCurveTab] ?? [],
+        plain: lampFields(timelineLamp)[lampCurveTab as LampField],
+        frameNow: playheadFrame,
+        selected: curveLamp?.keys ?? [],
+        onKeys: (ks) => setLampKeys(timelineLamp.id, lampCurveTab, ks),
+        onSelect: (keys) => setCurveLamp((c) => (c ? { ...c, keys } : c)),
+        onInsertAll: () => keyAllLamp(timelineLamp.id),
+      }
+    : overlayCurves && overlayCurveDecl && curveOverlayItem
     ? {
         label: `${overlayCurves.name} · ${overlayCurveDecl.label ?? overlayCurveDecl.name}`,
         decl: overlayCurveDecl,
@@ -8625,6 +8747,7 @@ function Lab() {
         <LampMarkers
           lights={lights}
           openId={lampOpen}
+          frameNow={playheadFrame}
           onPick={(id) => setLampOpen((cur) => (cur === id ? null : id))}
           engineRef={engineRef}
           style={frameStyle}
@@ -11127,7 +11250,9 @@ function Lab() {
                           {(() => {
                             // Always standing, so the list keeps its place:
                             // with no lamp picked, a new lamp's values, disabled.
-                            const picked = lights.find((x) => x.id === lampOpen)
+                            const found = lights.find((x) => x.id === lampOpen)
+                            // Keyed, it shows what it is at the playhead.
+                            const picked = found?.keys ? lampAt({ ...found, lit: undefined }, lampFrame) : found
                             const l: SceneLight = picked ?? {
                               id: "",
                               name: "",
@@ -11142,6 +11267,7 @@ function Lab() {
                                 disabled={!picked}
                                 className={cn("mt-2.5 min-w-0 border-t border-line pt-2.5", !picked && "pointer-events-none opacity-40")}
                               >
+                                <InsertKeysLine label={t.lab.timeline.keyAll} onInsert={() => picked && keyAllLamp(picked.id)} />
                                 <div className="flex items-center justify-between">
                                   <span className="text-xs">{t.lab.lamp.on}</span>
                                   <Switch
@@ -12511,7 +12637,7 @@ function Lab() {
                   // clip out of the engine at all — see editingModelId.
                   ({ chrome, playing, togglePlay }) => (
                     <Dopesheet
-                      dialCurves={editingKind === "layer" ? overlayCurves : dialCurves}
+                      dialCurves={editingKind === "layer" ? overlayCurves : editingKind === "lamp" ? lampCurves : dialCurves}
                       playheadDrawRef={dopePlayheadRef}
                       audioPeaks={musicPeaks}
                       audioDuration={animDuration}
@@ -12519,7 +12645,19 @@ function Lab() {
                       kind={editingKind}
                       parentHolds={parentHolds}
                       visibilityLanes={
-                        editingKind === "layer"
+                        editingKind === "lamp"
+                          ? {
+                              effects: lampLaneRows,
+                              onEffects: onLampRows,
+                              selectedEffect: timelineLamp?.id ?? null,
+                              onSelectEffect: (id: string | null) => id && pickLamp(id),
+                              onEditCurves: (id: string) => {
+                                pickLamp(id)
+                                setCurveLamp({ tab: "", keys: [] })
+                              },
+                              onKeyAll: keyAllLamp,
+                            }
+                          : editingKind === "layer"
                           ? {
                               effects: overlayLaneRows,
                               onEffects: onOverlayRows,

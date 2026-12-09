@@ -37,6 +37,7 @@ import { mediaLightOf, type MediaLight } from "@/lib/media-light"
 import { storageKey } from "@/lib/storage"
 import { upgradeAssetsDoc, type V1SceneDoc } from "@/lib/scene-upgrade"
 import { isLightCookie, type LightCookie } from "@/lib/light-cookies"
+import { keysFromTrack, lampKeysFromDoc } from "@/lib/lamp-keys"
 
 /** 2: every model entry and every style group carries its id, and a group its
  *  pass fields. lib/scene-upgrade.ts reads a 1. */
@@ -408,26 +409,17 @@ export type SceneLight = {
   /** A tube (a glowing strip): the lamp is the segment position ± this
    *  half-axis, scene units. Set by the Blender exporter; no control. */
   tube?: [number, number, number]
-  /** The lamp over the scene, as the game animated it. See SceneLightTrack. */
-  track?: SceneLightTrack
+  /** Its fields keyed over the scene, by field (lib/lamp-keys): X, Y, Z,
+   *  intensity, radius, colour, and a spot's cone, pitch and yaw. In clip
+   *  frames at 30fps. A keyed field follows its keys; absent, none is. */
+  keys?: Record<string, DialKey[]>
+  /** When it is lit, as the timeline's lane: off outside these windows, its
+   *  ramps fading its intensity. Absent is lit throughout (as `on` says). */
+  lit?: VisibilityWindow[]
   /** The cast member's bone it rides, travelling and turning with it. While
    *  set, `position`, `aim`, `tube` and the track's positions are in that
    *  bone's space, under the model's placement (lib/lamp-attach). */
   attach?: SceneAttach
-}
-
-/**
- * A lamp's keyed channels, in CLIP frames at 30fps — the clock the cast's
- * motion and the camera VMD play on. Each channel present replaces its plain
- * field; values are linear between keys and hold before the first and after the
- * last. Sparse: a channel the take never moves is simply absent, and a lamp
- * with no track at all is the static lamp it always was.
- */
-export type SceneLightTrack = {
-  position?: [frame: number, x: number, y: number, z: number][]
-  radius?: [frame: number, radius: number][]
-  intensity?: [frame: number, intensity: number][]
-  color?: [frame: number, color: string][]
 }
 
 export type SceneState = {
@@ -1296,40 +1288,21 @@ function lightsFromDoc(lights: SceneLight[] | null | undefined): SceneLight[] {
       // The optional parts pass the same door: a bulb or mask that is not a
       // number is dropped, and so is any key that would put a NaN on screen —
       // a track is sampled every frame, so one bad key is a bad frame forever.
-      const { near, layers, track, cookie, specular, tube, attach, ...rest } = l
+      const { near, layers, track, keys, lit, cookie, specular, tube, attach, ...rest } = l as SceneLight & { track?: unknown }
       const out: SceneLight = { ...rest, ...attachFieldOf(attach) }
       if (specular === false) out.specular = false
       if (xyz(tube) && tube.some((v) => v !== 0)) out.tube = tube
       if (typeof near === "number" && Number.isFinite(near) && near > 0) out.near = near
       if (isLightCookie(cookie)) out.cookie = cookie
       if (typeof layers === "number" && Number.isInteger(layers)) out.layers = layers >>> 0
-      const t = trackFromDoc(track)
-      if (t) out.track = t
+      // A lamp written with a linear track (and the stage converter's, which
+      // still writes one) reads as keys; the next save writes those.
+      const k = lampKeysFromDoc(keys) ?? keysFromTrack(track)
+      if (k) out.keys = k
+      const windows = visibilityFieldOf(lit).visibility
+      if (windows) out.lit = windows
       return out
     })
-}
-
-/** A lamp's track with every malformed key dropped and each channel in frame
- *  order, or undefined when nothing usable is left. */
-function trackFromDoc(track: unknown): SceneLightTrack | undefined {
-  if (!track || typeof track !== "object") return undefined
-  const t = track as Record<string, unknown>
-  const fin = (v: unknown) => typeof v === "number" && Number.isFinite(v)
-  const keys = <K extends unknown[]>(v: unknown, ok: (k: unknown[]) => boolean): K[] | undefined => {
-    if (!Array.isArray(v)) return undefined
-    const good = v.filter((k): k is K => Array.isArray(k) && fin(k[0]) && ok(k)).sort((a, b) => (a[0] as number) - (b[0] as number))
-    return good.length ? good : undefined
-  }
-  const out: SceneLightTrack = {}
-  const position = keys<[number, number, number, number]>(t.position, (k) => k.length === 4 && k.every(fin))
-  const radius = keys<[number, number]>(t.radius, (k) => k.length === 2 && fin(k[1]) && (k[1] as number) > 0)
-  const intensity = keys<[number, number]>(t.intensity, (k) => k.length === 2 && fin(k[1]) && (k[1] as number) >= 0)
-  const color = keys<[number, string]>(t.color, (k) => k.length === 2 && typeof k[1] === "string" && /^#[0-9a-f]{6}$/i.test(k[1]))
-  if (position) out.position = position
-  if (radius) out.radius = radius
-  if (intensity) out.intensity = intensity
-  if (color) out.color = color
-  return Object.keys(out).length ? out : undefined
 }
 
 /**

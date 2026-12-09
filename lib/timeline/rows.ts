@@ -31,6 +31,8 @@ export type RowKind =
   | "parent"
   | "overlays"
   | "overlay"
+  | "lamps"
+  | "lamp"
 
 export type TimelineRow = {
   id: string
@@ -68,6 +70,8 @@ export type RowSource = {
   camera: boolean
   /** The pictures over the frame, lowest first. */
   overlays?: { id: string; name: string; keyCount?: number }[]
+  /** The scene's lamps, as the Lamps panel lists them. */
+  lamps?: { id: string; name: string; keyCount?: number }[]
 }
 
 /** Whether an effect is on a character: it reads the cast and is aimed at
@@ -96,6 +100,7 @@ export const STAGE_ROW = "stage"
 export const charRow = (id: string) => `char/${id}`
 export const propRow = (id: string) => `prop/${id}`
 export const OVERLAYS_ROW = "overlays"
+export const LAMPS_ROW = "scene/lamps"
 
 /**
  * The rows on screen, in order.
@@ -117,6 +122,14 @@ export function buildRows(src: RowSource, section: string | null, open: Readonly
   rows.push({ id: SCENE_ROW, kind: "scene", depth: 0, label: labels.scene, owner: null, open: sceneOpen })
   if (sceneOpen) {
     if (src.camera) rows.push({ id: "scene/camera", kind: "camera", depth: 1, label: labels.camera, owner: null })
+    // The lamps: a row each, keyed and switched on the timeline.
+    if (src.lamps?.length) {
+      const lOpen = isOpen(LAMPS_ROW)
+      rows.push({ id: LAMPS_ROW, kind: "lamps", depth: 1, label: labels.lamps, owner: null, open: lOpen })
+      if (lOpen)
+        for (const l of src.lamps)
+          rows.push({ id: `${LAMPS_ROW}/${l.id}`, kind: "lamp", depth: 2, label: l.name, owner: null, ref: l.id, ...(l.keyCount ? { count: l.keyCount } : {}) })
+    }
     pushEffects(rows, "scene/fx", null, sceneFx, isOpen, labels)
   }
 
@@ -234,6 +247,7 @@ export type RowLabels = {
   effects: string
   materials: string
   overlays: string
+  lamps: string
   group: (name: string) => string
 }
 

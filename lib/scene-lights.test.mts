@@ -254,25 +254,30 @@ const read = (doc: SceneDoc) => parseSceneDoc(doc, stockEffect, libraryGraph).st
     near: 30.04,
     layers: 0x40000001,
     stage: "113701",
-    track: { position: [[1, 4, 14, 8], [30, 0, 12, 10]], radius: [[1, 6.1], [30, 9]] },
+    keys: { px: [{ frame: 1, value: 4 }, { frame: 30, value: 0 }], radius: [{ frame: 1, value: 6.1 }, { frame: 30, value: 9 }] },
+    lit: [{ start: 0, end: 60, blendIn: 10 }],
   }
   const back = read(docWith([rig]))
-  assert.deepEqual(back, [rig], "bulb, layers and track come back exactly")
+  assert.deepEqual(back, [rig], "bulb, layers, keys and lit windows come back exactly")
   const messy = read(
     docWith([
       {
         ...rig,
         near: Number.NaN,
-        track: {
-          position: [[30, 0, 12, 10], [1, 4, 14, 8], [2, Number.NaN, 0, 0]],
-          color: [[1, "red"]],
+        keys: {
+          px: [{ frame: 30, value: 0 }, { frame: 1, value: 4 }, { frame: 2, value: Number.NaN }],
+          color: [{ frame: 1, value: "red" }],
           intensity: [],
         },
       } as SceneLight,
     ]),
   )
   assert.equal(messy[0].near, undefined, "a bulb that is not a number is dropped")
-  assert.deepEqual(messy[0].track, { position: [[1, 4, 14, 8], [30, 0, 12, 10]] }, "bad keys go, good ones sort")
+  assert.deepEqual(messy[0].keys, { px: [{ frame: 1, value: 4 }, { frame: 30, value: 0 }] }, "bad keys go, good ones sort")
+  // A lamp written with the old linear track reads as keys.
+  const old = read(docWith([{ ...rig, keys: undefined, track: { position: [[1, 4, 14, 8]], color: [[0, "#ff0000"]] } } as SceneLight]))
+  assert.deepEqual(old[0].keys?.pz, [{ frame: 1, value: 8 }], "a track's position splits into its three fields")
+  assert.deepEqual(old[0].keys?.color, [{ frame: 0, value: { x: 1, y: 0, z: 0 } }], "a track's colour becomes a colour key")
 }
 
 // ── A keyed lamp at a frame ──
@@ -284,7 +289,13 @@ const read = (doc: SceneDoc) => parseSceneDoc(doc, stockEffect, libraryGraph).st
     color: "#000000",
     intensity: 1,
     radius: 1,
-    track: { position: [[10, 0, 0, 0], [20, 10, 20, 30]], intensity: [[10, 2]], color: [[0, "#000000"], [10, "#ff0000"]] },
+    keys: {
+      px: [{ frame: 10, value: 0 }, { frame: 20, value: 10 }],
+      py: [{ frame: 10, value: 0 }, { frame: 20, value: 20 }],
+      pz: [{ frame: 10, value: 0 }, { frame: 20, value: 30 }],
+      intensity: [{ frame: 10, value: 2 }],
+      color: [{ frame: 0, value: { x: 0, y: 0, z: 0 } }, { frame: 10, value: { x: 1, y: 0, z: 0 } }],
+    },
   }
   assert.deepEqual(lampAt(l, 15).position, [5, 10, 15], "linear between keys")
   assert.deepEqual(lampAt(l, 0).position, [0, 0, 0], "held before the first")
@@ -292,7 +303,10 @@ const read = (doc: SceneDoc) => parseSceneDoc(doc, stockEffect, libraryGraph).st
   assert.equal(lampAt(l, 3).intensity, 2, "a single key holds everywhere")
   assert.equal(lampAt(l, 5).color, "#800000", "colour keys blend as bytes")
   assert.equal(lampAt(l, 5).radius, 1, "an unkeyed channel keeps its field")
-  const still = { ...l, track: undefined }
+  const lit = { ...l, lit: [{ start: 10, end: 40, blendIn: 10 }] }
+  assert.equal(lampAt(lit, 5).on, false, "off before its window")
+  assert.equal(lampAt(lit, 15).intensity, 1, "half way up its ramp, half as bright")
+  const still = { ...l, keys: undefined }
   assert.equal(lampAt(still, 5), still, "an unkeyed lamp is itself")
 
   // The rig: one write when set, one per MOVED frame when keyed, none when not.

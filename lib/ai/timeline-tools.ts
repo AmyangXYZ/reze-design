@@ -11,7 +11,8 @@ import type { EffectParamValue } from "reze-engine"
 import { parseDirectives } from "reze-engine"
 import { copiesPerCharacter, followsCharacter, type AppliedEffect } from "@/lib/effects"
 import type { EffectWindow } from "@/lib/effect-schedule"
-import type { SceneLight, SceneLightTrack } from "@/lib/scene"
+import type { SceneLight } from "@/lib/scene"
+import { keysFromTrack } from "@/lib/lamp-keys"
 import type { VisibilityWindow } from "@/lib/timeline"
 import { FPS } from "@/lib/clip"
 import { primeAudioAnalysis } from "@/lib/audio-analysis"
@@ -201,11 +202,24 @@ function figurePart(h: SceneToolHandles, subject: unknown, part: "head" | "chest
   return fig ? fig[part] : h.cameraTarget
 }
 
-/** Keyframes in the agent's seconds: [[seconds, value], …] per channel. */
-function trackIn(arg: unknown): SceneLightTrack | undefined {
+/** The agent's keyframes, per channel, in frames. */
+type LampTrack = {
+  position?: [number, number, number, number][]
+  radius?: [number, number][]
+  intensity?: [number, number][]
+  color?: [number, string][]
+}
+
+/** Keyframes in the agent's seconds: [[seconds, value], …] per channel, as
+ *  the lamp's keys (linear between them). */
+function keysIn(arg: unknown): SceneLight["keys"] {
+  return keysFromTrack(trackIn(arg))
+}
+
+function trackIn(arg: unknown): LampTrack | undefined {
   if (!arg || typeof arg !== "object") return undefined
   const a = arg as Record<string, unknown>
-  const track: SceneLightTrack = {}
+  const track: LampTrack = {}
   const keys = <T>(v: unknown, ok: (k: unknown[]) => T | null): T[] | undefined => {
     if (!Array.isArray(v)) return undefined
     const out = (v as unknown[]).map((k) => (Array.isArray(k) ? ok(k) : null)).filter((x): x is T => x !== null)
@@ -219,7 +233,7 @@ function trackIn(arg: unknown): SceneLightTrack | undefined {
       ? ([toFrame(k[0]), ...(k[1] as number[]).map((x) => clamp(x, -100, 100))] as [number, number, number, number])
       : null,
   )
-  for (const key of Object.keys(track) as (keyof SceneLightTrack)[]) {
+  for (const key of Object.keys(track) as (keyof LampTrack)[]) {
     if (!track[key]) delete track[key]
     else (track[key] as [number, ...unknown[]][]).sort((x, y) => x[0] - y[0])
   }
@@ -244,7 +258,7 @@ function lampOut(l: SceneLight) {
       : {}),
     on: l.on !== false,
     ...(l.stage ? { fromStage: true } : {}),
-    ...(l.track ? { keyed: Object.keys(l.track) } : {}),
+    ...(l.keys ? { keyed: Object.keys(l.keys) } : {}),
   }
 }
 
@@ -448,8 +462,8 @@ export const TIMELINE_TOOLS: SceneTool[] = [
       }
       Object.assign(lamp, spotIn(args, h, lamp))
       if (args.on === false) lamp.on = false
-      const track = trackIn(args.keys)
-      if (track) lamp.track = track
+      const keys = keysIn(args.keys)
+      if (keys) lamp.keys = keys
       h.setLamps((list) => [...list, lamp])
       return { data: lampOut(lamp) }
     },
@@ -475,9 +489,9 @@ export const TIMELINE_TOOLS: SceneTool[] = [
       Object.assign(next, spotIn(args, h, next))
       if (typeof args.on === "boolean") next.on = args.on
       if (args.keys !== undefined) {
-        const track = trackIn(args.keys)
-        if (track) next.track = track
-        else delete next.track
+        const keys = keysIn(args.keys)
+        if (keys) next.keys = keys
+        else delete next.keys
       }
       // A hand on a stage's lamp makes it the scene's own.
       delete next.stage

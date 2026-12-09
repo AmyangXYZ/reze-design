@@ -18,6 +18,7 @@ import { Sun } from "lucide-react"
 import type { Engine } from "reze-engine"
 import { Button } from "@/components/ui/button"
 import { lampInWorld } from "@/lib/lamp-attach"
+import { lampAt } from "@/lib/lamp-keys"
 import { cn } from "@/lib/utils"
 import type { SceneLight } from "@/lib/scene"
 
@@ -26,6 +27,7 @@ export function LampMarkers({
   openId,
   onPick,
   engineRef,
+  frameNow,
   style,
 }: {
   lights: SceneLight[]
@@ -33,6 +35,8 @@ export function LampMarkers({
   openId: string | null
   onPick: (id: string) => void
   engineRef: React.RefObject<Engine | null>
+  /** The playhead, in clip frames: a keyed lamp is marked where it is there. */
+  frameNow: () => number
   /** The canvas's own frame, so the markers sit exactly over it. */
   style?: React.CSSProperties
 }) {
@@ -51,11 +55,13 @@ export function LampMarkers({
       raf = requestAnimationFrame(tick)
       const engine = engineRef.current
       if (!engine) return
+      const frame = Math.round(frameNow())
       for (const l of lights) {
         const el = nodes.current.get(l.id)
         if (!el) continue
-        // an attached lamp moves with its bone: placed from this frame's pose
-        const [x, y, z] = lampInWorld(engine, l).position
+        // a keyed lamp where it is at the playhead; an attached one moves with
+        // its bone, placed from this frame's pose
+        const [x, y, z] = lampInWorld(engine, lampAt(l, frame)).position
         const p = engine.worldToScreen({ x, y, z })
         // Behind the camera, which is not the same as off-screen: a point behind
         // you projects to a mirrored position in front of you, and drawn it is a
@@ -70,7 +76,7 @@ export function LampMarkers({
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [lights, engineRef])
+  }, [lights, engineRef, frameNow])
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10" style={style}>

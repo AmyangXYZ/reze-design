@@ -50,7 +50,7 @@ export { FPS, framesToSeconds, secondsToFrames } from "@/lib/clip"
  *  the character; the camera belongs to the scene but is edited on the same
  *  clock, so it rides the same target. */
 /** `layer`: the overlays over the frame — their windows and keyed placement. */
-export type ClipEditKind = "motion" | "morph" | "visibility" | "camera" | "effect" | "object" | "layer"
+export type ClipEditKind = "motion" | "morph" | "visibility" | "camera" | "effect" | "object" | "layer" | "lamp"
 
 /**
  * The engine, as much of it as an editor surface is allowed to touch.

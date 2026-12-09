@@ -7,6 +7,7 @@ import assert from "node:assert/strict"
 import { Quat, Vec3 } from "reze-engine"
 import type { SceneLight, SceneStageTransform } from "@/lib/scene"
 import { carryStageLamps } from "@/lib/stage-lamps"
+import { positionKeys } from "@/lib/lamp-keys"
 
 const HOME: SceneStageTransform = { position: [0, 0, 0], rotation: [0, 0, 0], scale: 1 }
 const to: SceneStageTransform = { position: [10, 0, -4], rotation: [0, 90, 0], scale: 2 }
@@ -19,7 +20,7 @@ const near = (a: number[], b: number[], eps = 0.01) => a.every((v, i) => Math.ab
 
 const spot: SceneLight = {
   id: "a", name: "Spot", stage: "s", position: [5, 30, 0], aim: [0, 0, 1], color: "#ffffff", intensity: 100, radius: 20, near: 1, angle: 40,
-  track: { position: [[0, 5, 30, 0], [30, -5, 30, 0]], intensity: [[0, 100], [30, 50]] },
+  keys: { px: [{ frame: 0, value: 5 }, { frame: 30, value: -5 }], py: [{ frame: 0, value: 30 }, { frame: 30, value: 30 }], pz: [{ frame: 0, value: 0 }, { frame: 30, value: 0 }], intensity: [{ frame: 0, value: 100 }, { frame: 30, value: 50 }] },
 }
 const own: SceneLight = { id: "b", name: "Own", position: [1, 2, 3], color: "#ffffff", intensity: 1, radius: 5 }
 const ofS = (l: SceneLight) => l.stage === "s"
@@ -31,8 +32,8 @@ assert.ok(near(s.aim!, [d.x, d.y, d.z]), `turned with it: ${s.aim}`)
 assert.equal(s.radius, 40)
 assert.equal(s.near, 2)
 assert.equal(s.intensity, 400, "twice as far, four times the power: the same light where it lands")
-assert.ok(near(s.track!.position![1].slice(1), placed([-5, 30, 0])), "its keys go with it")
-assert.equal(s.track!.intensity![1][1], 200)
+assert.ok(near(positionKeys(s)[1].position, placed([-5, 30, 0])), "its keys go with it")
+assert.equal(s.keys!.intensity![1].value, 200)
 assert.equal(o, own, "a lamp placed by hand stays put")
 
 // moved on again, then home: back where it began

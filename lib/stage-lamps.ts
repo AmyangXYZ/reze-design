@@ -9,6 +9,7 @@
 // lamps take their keys along, and a scaled stage's lamps reach and light as
 // far, scaled with it.
 
+import { positionKeys, scaleKeys, withPositions } from "@/lib/lamp-keys"
 import { Quat, Vec3 } from "reze-engine"
 import type { SceneLight, SceneStageTransform } from "@/lib/scene"
 
@@ -51,14 +52,11 @@ export function carryStageLamps(lamps: SceneLight[], rides: (l: SceneLight) => b
     if (l.aim) out.aim = turn(l.aim)
     if (l.near !== undefined) out.near = l.near * k
     if (l.tube) out.tube = turn(l.tube, k)
-    const t = l.track
-    if (t) {
-      out.track = {
-        ...t,
-        ...(t.position ? { position: t.position.map(([f, x, y, z]) => [f, ...place([x, y, z])] as [number, number, number, number]) } : {}),
-        ...(t.radius ? { radius: t.radius.map(([f, r]) => [f, r * k] as [number, number]) } : {}),
-        ...(t.intensity ? { intensity: t.intensity.map(([f, i]) => [f, i * k * k] as [number, number]) } : {}),
-      }
+    if (l.keys) {
+      let keys = withPositions(l.keys, positionKeys(l).map((p) => ({ frame: p.frame, position: place(p.position) })))
+      keys = scaleKeys(keys, "radius", k)
+      keys = scaleKeys(keys, "intensity", k * k)
+      out.keys = keys
     }
     return out
   })
