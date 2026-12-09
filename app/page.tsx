@@ -4188,119 +4188,6 @@ function Lab() {
   })
 
 
-  /** Whether the lamps are what you are working on — what both the markers and
-   *  the overlay layer appear with. One expression, so the two cannot disagree
-   *  about when a lamp is being edited. */
-  const editingLamps = ready && !framing.exporting && openRow === "light" && lightTab === "lamps"
-
-  /**
-   * A marker per lamp, so a light is something you can see and not only a row.
-   *
-   * IN THE EDITOR ONLY. The sync hook is what a viewer runs too, and a published
-   * scene must show the light rather than the fixture — so this lives here, with
-   * the docks and the gizmos, rather than beside setLights.
-   *
-   * The one whose panel is OPEN also draws its radius, which is the number
-   * hardest to hold in your head: the falloff reaches exactly zero there, so the
-   * sphere is where the lamp stops, not where it starts to fade.
-   */
-  useEffect(() => {
-    const engine = engineRef.current
-    if (!ready || !engine) return
-    // GONE WHEN THE TAB IS, and cleared rather than left standing. The DOM
-    // markers unmount with the tab because they are JSX; this layer lives in the
-    // engine, so leaving the tab left its drop lines drawn over every other
-    // task — a set of vertical dashes with nothing on screen to explain them.
-    if (!editingLamps) {
-      engine.setOverlay("lights", [])
-      return
-    }
-    // Built from where each lamp stands now: an attached lamp from its bone's
-    // pose, so while one rides a bone the layer is rebuilt every frame.
-    const build = () => {
-      const marks: OverlayPrimitive[] = []
-      const frame = Math.round(playheadFrame())
-      for (const lamp of lights) {
-        // a keyed lamp where it is at the playhead, an attached one off its bone
-        const now = lampAt(lamp, frame)
-        const l = { ...now, ...lampInWorld(engine, now) }
-        const c = hexToLinearVec3(l.color)
-        const a = l.on === false ? 0.3 : 1
-        // THE DROP LINE, which is the one that makes three sliders usable. A lamp
-        // floating in an empty viewport has no depth at all — you cannot tell a
-        // near lamp low down from a far one up high. A dashed line to the floor
-        // underneath it says where it actually stands, the way every DCC does.
-        // Dashed rather than solid so it reads as a helper and not as geometry.
-        if (l.position[1] > 0.01)
-          marks.push({
-            shape: "dashedLine",
-            position: [l.position[0], 0, l.position[2]],
-            scale: [1, l.position[1], 1],
-            color: [c.x, c.y, c.z, a * 0.5],
-          })
-        // THE REACH, AS TWO RINGS. Only for the lamp being edited: thirty of these
-        // at once is a fog, and the number is only in question while you move it.
-        //
-        // Rings rather than the sphere it used to be. The overlay draws a sphere as
-        // three great circles, which at a radius of a hundred units is three vast
-        // intersecting hoops filling the viewport that you have to mentally unpick
-        // into a volume. `circle` faces the camera, so ONE of them reads as a disc
-        // of exactly the right size from any angle, with nothing to unpick.
-        //
-        // And the outer ring is the least useful number on the dial. Falloff here
-        // is (1 - t²)², so the light is at HALF strength at t = 0.54 — barely past
-        // halfway — and everything you can actually see happens inside that. The
-        // inner ring is where the lamp does its work; the outer is only where it
-        // finally reaches nothing.
-        if (l.id === lampOpen) {
-          marks.push({
-            shape: "circle",
-            position: l.position,
-            scale: [l.radius * HALF_POWER, l.radius * HALF_POWER, l.radius * HALF_POWER],
-            color: [c.x, c.y, c.z, 0.5],
-            thickness: 2,
-          })
-          marks.push({
-            shape: "circle",
-            position: l.position,
-            scale: [l.radius, l.radius, l.radius],
-            color: [c.x, c.y, c.z, 0.22],
-            thickness: 1,
-          })
-          // A spot's cone, out to where it is at half strength like the inner
-          // ring: four edges and the rim. The full-strength core is the same
-          // shape, fainter, so Blend reads as the gap between the two rims.
-          if (l.aim) {
-            const angle = l.angle ?? SPOT_ANGLE
-            const reach = l.radius * HALF_POWER
-            const outer = coneSegments(l.position, l.aim, angle, reach)
-            const inner = coneSegments(l.position, l.aim, innerOf(angle, blendOf(angle, l.innerAngle)), reach, 24)
-            const line = (sg: (typeof outer.rim)[number], alpha: number, thickness: number) =>
-              marks.push({
-                shape: "line",
-                position: sg.position,
-                rotation: sg.rotation,
-                scale: [1, sg.length, 1],
-                color: [c.x, c.y, c.z, alpha],
-                thickness,
-              })
-            for (const sg of [...outer.edges, ...outer.rim]) line(sg, 0.6, 1.5)
-            for (const sg of inner.rim) line(sg, 0.3, 1)
-          }
-        }
-      }
-      engine.setOverlay("lights", marks)
-    }
-    build()
-    if (!lights.some((l) => l.attach || isAnimated(l))) return
-    let raf = 0
-    const tick = () => {
-      build()
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [lights, lampOpen, ready, engineRef, editingLamps, playheadFrame])
 
   /**
    * An arrow for the direction being dialled, while its slider moves and a
@@ -4703,6 +4590,125 @@ function Lab() {
       ? (props.find((p) => p.id === editTarget?.modelId)?.id ?? props[0]?.id ?? null)
       : (cast.find((m) => m.id === editTarget?.modelId)?.id ?? inspectedId ?? cast[0]?.id ?? null)
   const editingProp = editingKind === "object" ? (props.find((p) => p.id === editingModelId) ?? null) : null
+
+  /** Whether the lamps are what you are working on — what both the markers and
+   *  the overlay layer appear with. One expression, so the two cannot disagree
+   *  about when a lamp is being edited. */
+  const editingLamps = ready && !framing.exporting && openRow === "light" && lightTab === "lamps"
+  // The timeline on a lamp, with the panel shut: that lamp alone is marked.
+  const timelineLampId =
+    ready && !framing.exporting && timelineUnfolded && editingKind === "lamp" ? (lampOpen ?? lights[0]?.id ?? null) : null
+  const markedLamps = editingLamps ? lights : lights.filter((l) => l.id === timelineLampId)
+
+  /**
+   * A marker per lamp, so a light is something you can see and not only a row.
+   *
+   * IN THE EDITOR ONLY. The sync hook is what a viewer runs too, and a published
+   * scene must show the light rather than the fixture — so this lives here, with
+   * the docks and the gizmos, rather than beside setLights.
+   *
+   * The one whose panel is OPEN also draws its radius, which is the number
+   * hardest to hold in your head: the falloff reaches exactly zero there, so the
+   * sphere is where the lamp stops, not where it starts to fade.
+   */
+  useEffect(() => {
+    const engine = engineRef.current
+    if (!ready || !engine) return
+    // GONE WHEN THE TAB IS, and cleared rather than left standing. The DOM
+    // markers unmount with the tab because they are JSX; this layer lives in the
+    // engine, so leaving the tab left its drop lines drawn over every other
+    // task — a set of vertical dashes with nothing on screen to explain them.
+    if (markedLamps.length === 0) {
+      engine.setOverlay("lights", [])
+      return
+    }
+    // Built from where each lamp stands now: an attached lamp from its bone's
+    // pose, so while one rides a bone the layer is rebuilt every frame.
+    const build = () => {
+      const marks: OverlayPrimitive[] = []
+      const frame = Math.round(playheadFrame())
+      for (const lamp of markedLamps) {
+        // a keyed lamp where it is at the playhead, an attached one off its bone
+        const now = lampAt(lamp, frame)
+        const l = { ...now, ...lampInWorld(engine, now) }
+        const c = hexToLinearVec3(l.color)
+        const a = l.on === false ? 0.3 : 1
+        // THE DROP LINE, which is the one that makes three sliders usable. A lamp
+        // floating in an empty viewport has no depth at all — you cannot tell a
+        // near lamp low down from a far one up high. A dashed line to the floor
+        // underneath it says where it actually stands, the way every DCC does.
+        // Dashed rather than solid so it reads as a helper and not as geometry.
+        if (l.position[1] > 0.01)
+          marks.push({
+            shape: "dashedLine",
+            position: [l.position[0], 0, l.position[2]],
+            scale: [1, l.position[1], 1],
+            color: [c.x, c.y, c.z, a * 0.5],
+          })
+        // THE REACH, AS TWO RINGS. Only for the lamp being edited: thirty of these
+        // at once is a fog, and the number is only in question while you move it.
+        //
+        // Rings rather than the sphere it used to be. The overlay draws a sphere as
+        // three great circles, which at a radius of a hundred units is three vast
+        // intersecting hoops filling the viewport that you have to mentally unpick
+        // into a volume. `circle` faces the camera, so ONE of them reads as a disc
+        // of exactly the right size from any angle, with nothing to unpick.
+        //
+        // And the outer ring is the least useful number on the dial. Falloff here
+        // is (1 - t²)², so the light is at HALF strength at t = 0.54 — barely past
+        // halfway — and everything you can actually see happens inside that. The
+        // inner ring is where the lamp does its work; the outer is only where it
+        // finally reaches nothing.
+        if (l.id === lampOpen) {
+          marks.push({
+            shape: "circle",
+            position: l.position,
+            scale: [l.radius * HALF_POWER, l.radius * HALF_POWER, l.radius * HALF_POWER],
+            color: [c.x, c.y, c.z, 0.5],
+            thickness: 2,
+          })
+          marks.push({
+            shape: "circle",
+            position: l.position,
+            scale: [l.radius, l.radius, l.radius],
+            color: [c.x, c.y, c.z, 0.22],
+            thickness: 1,
+          })
+          // A spot's cone, out to where it is at half strength like the inner
+          // ring: four edges and the rim. The full-strength core is the same
+          // shape, fainter, so Blend reads as the gap between the two rims.
+          if (l.aim) {
+            const angle = l.angle ?? SPOT_ANGLE
+            const reach = l.radius * HALF_POWER
+            const outer = coneSegments(l.position, l.aim, angle, reach)
+            const inner = coneSegments(l.position, l.aim, innerOf(angle, blendOf(angle, l.innerAngle)), reach, 24)
+            const line = (sg: (typeof outer.rim)[number], alpha: number, thickness: number) =>
+              marks.push({
+                shape: "line",
+                position: sg.position,
+                rotation: sg.rotation,
+                scale: [1, sg.length, 1],
+                color: [c.x, c.y, c.z, alpha],
+                thickness,
+              })
+            for (const sg of [...outer.edges, ...outer.rim]) line(sg, 0.6, 1.5)
+            for (const sg of inner.rim) line(sg, 0.3, 1)
+          }
+        }
+      }
+      engine.setOverlay("lights", marks)
+    }
+    build()
+    if (!markedLamps.some((l) => l.attach || isAnimated(l))) return
+    let raf = 0
+    const tick = () => {
+      build()
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- markedLamps is remade every render; lights, editingLamps and timelineLampId decide it
+  }, [lights, lampOpen, ready, engineRef, editingLamps, timelineLampId, playheadFrame])
   /**
    * The scene's timeline — every model's lane, every effect's strips, every
    * prop's parent track — read off the live state the one way lib/timeline
@@ -8743,9 +8749,9 @@ function Lab() {
           a task, not scene content — so they appear with the tab that edits them
           and never while an export is running, where a marker would land in the
           file. */}
-      {editingLamps && lights.length > 0 && (
+      {markedLamps.length > 0 && (
         <LampMarkers
-          lights={lights}
+          lights={markedLamps}
           openId={lampOpen}
           frameNow={playheadFrame}
           onPick={(id) => setLampOpen((cur) => (cur === id ? null : id))}
