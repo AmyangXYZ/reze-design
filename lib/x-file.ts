@@ -381,7 +381,9 @@ export function xToPmx(buffer: ArrayBuffer, name: string): XConversion {
       memo: "",
       indexCount: run.length,
     })
-    indices.push(...run)
+    // A loop: a spread passes every index as an argument, and a whole set in one
+    // material outruns the engine's argument limit ("Maximum call stack size exceeded").
+    for (const i of run) indices.push(i)
   })
 
   const stem = name.replace(/^.*\//, "").replace(/\.x$/i, "")

@@ -1,7 +1,7 @@
 import "server-only"
 import { unstable_cache } from "next/cache"
 import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm"
-import { db, schema } from "@/lib/db"
+import { db, hasDatabase, schema } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
 import { STOCK_EMAIL } from "@/lib/admin"
 import { LIBRARY_TAG } from "@/lib/public-pages"
@@ -47,11 +47,13 @@ export const NOT_STOCK = or(isNull(user.email), sql`lower(${user.email}) <> ${ST
 /** Every public preset that is not the stock (the stock has /api/library/stock),
  *  as /api/library serves it. Cached until a write marks the library stale. */
 export const publicPresets = unstable_cache(
-  async () =>
-    (await presetRows(and(eq(schema.libraryItems.visibility, "public"), NOT_STOCK))).map((r) => ({
+  async () => {
+    if (!hasDatabase) return []
+    return (await presetRows(and(eq(schema.libraryItems.visibility, "public"), NOT_STOCK))).map((r) => ({
       ...r,
       owner: "user" as const,
-    })),
+    }))
+  },
   ["public-presets"],
   { tags: [LIBRARY_TAG] },
 )
