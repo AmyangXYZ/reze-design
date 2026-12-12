@@ -1,10 +1,12 @@
-// The daily Bilibili job, run from the owner's Mac: Bilibili blocks Vercel's
-// addresses, and a home connection gets through. `npm run bili:daily`.
+// The Bilibili job, run by hand from the owner's machine whenever they think
+// of it: Bilibili blocks Vercel's addresses, and a home connection gets
+// through. `npm run bili:daily`, and nothing to pass it.
 //
-// New uploads from every known maker over the past week, every MMD upload from
-// 26 hours before the newest kept video (so one day's run overlaps the last,
-// and a run after a blocked one covers the gap), each credited video written
-// as it is found; then fresh counts for every video. Reads .env.local:
+// New uploads from every known maker, back to their newest kept video (a month
+// at least, three at most), every MMD upload from 26 hours before the newest kept video (a
+// week at most; analysis/bili/scan.ts searches further back), each credited
+// video written as it is found; then fresh counts for every video, which is
+// where a new one gets its first. Reads .env.local:
 // DATABASE_URL, BILIBILI_SESSDATA for the channel API, and CACHE_REFRESH_TOKEN
 // to tell /bilibili its videos changed.
 //
@@ -13,14 +15,24 @@
 
 import { allVideos, findNew, recount } from "@/lib/db/bili"
 
-const at = () => new Date().toISOString().slice(0, 19).replace("T", " ")
+// The clock on the wall where it runs, not UTC: sv-SE writes 2026-12-12 18:29:35.
+const at = () => new Date().toLocaleString("sv-SE")
 // Finding and counting each run whatever the other did: a failed find still
 // leaves the day's counts, and what a find keeps is written as it goes.
 let failed = false
 console.log(at(), "finding new videos")
 try {
   const report = await findNew(26, 60 * 60_000)
-  console.log(at(), `added ${report.added}${report.blocked ? ", stopped early (Bilibili blocked or out of time)" : ""}${report.loggedIn ? "" : ", signed out: set BILIBILI_SESSDATA"}`)
+  console.log(
+    at(),
+    `added ${report.added}${report.blocked ? ", stopped early (Bilibili blocked or out of time)" : ""}${report.failed ? `, ${report.failed} makers' feeds failed` : ""}${report.loggedIn ? "" : ", signed out: set BILIBILI_SESSDATA"}`,
+  )
+  // Every known maker walked is the run's promise; one that broke it says so
+  // and fails, and the next run takes them up again (it reaches back a month).
+  if (report.unreached.length) {
+    failed = true
+    console.error(at(), `${report.unreached.length} makers not reached, run again: ${report.unreached.join(", ")}`)
+  }
 } catch (e) {
   failed = true
   console.error(at(), "finding failed:", e)

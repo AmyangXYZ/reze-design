@@ -10,7 +10,9 @@
 // against the credit, from two directions:
 //
 // - Makers' feeds. Once someone has credited Reze Design, their feed (the
-//   space's dynamics, where every upload is posted) is walked for new uploads. This is where nearly every video comes from: a
+//   space's dynamics, where every upload is posted) is walked for new uploads,
+//   the makers who posted last first, so a pass cut short has covered the
+//   ones still posting. This is where nearly every video comes from: a
 //   keyword search misses a credit at the end of a long description, and most
 //   credits are there (Aileen_71's 44 videos, none found by searching "reze
 //   design").
@@ -42,8 +44,13 @@ const CREDIT = /reze[\s._-]*des(?:ign|gin)|reze\.one|(?:渲染|MME|软件|工具
 /** Reze Design's first release; nothing before it can credit it. */
 export const LAUNCH = Date.UTC(2026, 6, 1)
 
-const PAUSE_MS = 1000
+/** Between requests. A scan of two weeks of uploads (some 800 requests in ten
+ *  minutes) went through at this pace unblocked, 2026-12-12; a second apart,
+ *  a day of it took three times as long. */
+const PAUSE_MS = 300
 const BATCH = 20
+/** Results a search page: the most it gives (100 answers -400). */
+const SEARCH_PAGE = 50
 /** Where search cuts a description. */
 const CUT = 250
 /** Waits after a 412, in turn, before the pass gives up. */
@@ -160,6 +167,10 @@ async function fullDescription(s: Session, bvid: string): Promise<string> {
 /** Called once per credited video, as soon as it is seen. */
 export type OnFound = (v: BiliFound) => Promise<void>
 
+/** True for a video already dealt with, which is not read again: most full
+ *  description reads would otherwise be of videos kept days ago. */
+type Skip = (bvid: string) => boolean
+
 type FeedItem = {
   type: string
   modules: {
@@ -171,9 +182,9 @@ type FeedItem = {
 
 /** A maker's credited uploads published at or after `since`, newest first,
  *  read from their feed. A pinned post can be old, so it never ends the walk. */
-async function walkMaker(s: Session, mid: number, since: number, keep: OnFound) {
+async function walkMaker(s: Session, mid: number, since: number, skip: Skip, keep: OnFound) {
   let offset = ""
-  for (let page = 0; page < 40; page++) {
+  for (let page = 0; page < 80; page++) {
     const data = await s.get<{ items: FeedItem[]; has_more: boolean; offset: string }>(
       // `features` is required since 2026-10-20: without it the feed answers -352.
       `https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/space?host_mid=${mid}&offset=${offset}&features=${FEED_FEATURES}`,
@@ -188,11 +199,11 @@ async function walkMaker(s: Session, mid: number, since: number, keep: OnFound) 
         continue
       }
       const v = item.type === "DYNAMIC_TYPE_AV" ? d.major?.archive : undefined
-      if (!v) continue
+      if (!v || skip(v.bvid)) continue
       const upload = { bvid: v.bvid, aid: Number(v.aid), mid: Number(a.mid), author: a.name, title: v.title, description: v.desc }
-      // The feed carries whole descriptions, credits at the end included
-      // (checked 2026-10-17). One as long as search's cut is read in full in
-      // case the feed cuts there too; the full read is what 412s first.
+      // The feed cuts a description where search does (255 characters,
+      // checked 2026-12-12: 時雨shower's credits all sit past it), so one that
+      // long is read in full; the full read is what 412s first.
       const f = credited(upload, at) ?? (v.desc.length >= CUT ? credited({ ...upload, description: await fullDescription(s, v.bvid) }, at) : null)
       if (f) await keep(f)
     }
@@ -207,11 +218,11 @@ const CREDIT_LINE = /渲染|MME|render|特效|效果|软件|工具|software/i
 
 type SearchHit = { bvid: string; aid: number; mid: number; author: string; title: string; description?: string; tag?: string; pubdate: number }
 
-/** Every upload matching "MMD" published in [from, to], in seconds. */
-async function scanWindow(s: Session, from: number, to: number, keep: OnFound): Promise<void> {
+/** Every upload matching `keyword` published in [from, to], in seconds. */
+async function scanWindow(s: Session, from: number, to: number, skip: Skip, keep: OnFound, keyword = "MMD"): Promise<void> {
   const page = (pn: number) =>
     s.get<{ numResults: number; numPages: number; result?: SearchHit[] }>(
-      `https://api.bilibili.com/x/web-interface/search/type?search_type=video&keyword=MMD&order=pubdate&page=${pn}&pubtime_begin_s=${from}&pubtime_end_s=${to}`,
+      `https://api.bilibili.com/x/web-interface/search/type?search_type=video&keyword=${encodeURIComponent(keyword)}&order=pubdate&page=${pn}&page_size=${SEARCH_PAGE}&pubtime_begin_s=${from}&pubtime_end_s=${to}`,
       "https://search.bilibili.com/",
     )
   const first = await page(1)
@@ -219,13 +230,14 @@ async function scanWindow(s: Session, from: number, to: number, keep: OnFound): 
   // Search stops at 1000 results; a full window is halved until it fits.
   if (first.numResults >= 1000 && to - from > 1800) {
     const mid = Math.floor((from + to) / 2)
-    await scanWindow(s, mid + 1, to, keep)
-    await scanWindow(s, from, mid, keep)
+    await scanWindow(s, mid + 1, to, skip, keep, keyword)
+    await scanWindow(s, from, mid, skip, keep, keyword)
     return
   }
   for (let pn = 1, data = first; ; pn++) {
     const hits = data.result ?? []
     for (const h of hits) {
+      if (skip(h.bvid)) continue
       const short = h.description ?? ""
       // Search cuts descriptions at 255 characters. One cut before any render
       // or effects line could show is read in full (about 7% of uploads,
@@ -233,67 +245,101 @@ async function scanWindow(s: Session, from: number, to: number, keep: OnFound): 
       const f = credited(h, h.pubdate) ?? (short.length >= CUT && !CREDIT_LINE.test(short) ? credited({ ...h, description: await fullDescription(s, h.bvid) }, h.pubdate) : null)
       if (f) await keep(f)
     }
-    if (hits.length < 20 || pn >= data.numPages) return
+    if (hits.length < SEARCH_PAGE || pn >= data.numPages) return
     data = await page(pn + 1)
     await pause(PAUSE_MS)
   }
 }
 
-export type FindResult = { found: number; blocked: boolean; loggedIn: boolean }
+/** `failed` counts the makers whose feed answered an error; the pass went on
+ *  without them. `unreached` names the known makers a pass cut short never
+ *  finished walking: their latest uploads are still to find. */
+export type FindResult = { found: number; blocked: boolean; loggedIn: boolean; failed: number; unreached: string[] }
 
-/** Every credited MMD upload published in [from, to] (epoch ms), handed to
- *  `onFound` as it is seen. For a backfill that runs window by window. */
-export async function scanUploads(from: number, to: number, deadline: number, onFound: OnFound): Promise<FindResult> {
+/** Every credited upload matching `keyword` published in [from, to] (epoch
+ *  ms), handed to `onFound` as it is seen; videos in `kept` are passed over
+ *  unread. For a backfill that runs window by window. */
+export async function scanUploads(from: number, to: number, deadline: number, onFound: OnFound, kept: ReadonlySet<string> = new Set(), keyword = "MMD"): Promise<FindResult> {
   const s = await session(deadline)
   let found = 0
   try {
-    await scanWindow(s, Math.floor(from / 1000), Math.floor(to / 1000), async (v) => {
-      found++
-      await onFound(v)
-    })
+    await scanWindow(
+      s,
+      Math.floor(from / 1000),
+      Math.floor(to / 1000),
+      (bvid) => kept.has(bvid),
+      async (v) => {
+        found++
+        await onFound(v)
+      },
+      keyword,
+    )
   } catch (e) {
     if (!(e instanceof Blocked)) throw e
-    return { found, blocked: true, loggedIn: s.loggedIn }
+    return { found, blocked: true, loggedIn: s.loggedIn, failed: 0, unreached: [] }
   }
-  return { found, blocked: false, loggedIn: s.loggedIn }
+  return { found, blocked: false, loggedIn: s.loggedIn, failed: 0, unreached: [] }
 }
 
 /**
- * Walk the makers' channels back to `since`, then every MMD upload since
- * `scanSince` (both epoch ms), stopping at `deadline`. Makers come first
- * because nearly every video comes from them; the scan only adds people. A
- * maker the scan finds is walked back to the launch. Every credited video goes
- * to `onFound` the moment it is seen, so a pass cut short has already kept
- * what it found. Returns how many it saw and whether it stopped early
- * (blocked or out of time).
+ * Walk each maker's channel back to `since(mid)`, in the order given, then
+ * every MMD upload since `scanSince` (both epoch ms), stopping at `deadline`. Makers
+ * come first because nearly every video comes from them; the scan only adds
+ * people. A maker the scan finds is walked back to the launch. Videos in
+ * `kept` are passed over unread. Every other credited video goes to `onFound`
+ * the moment it is seen, so a pass cut short has already kept what it found.
+ * A maker whose feed answers an error (an account closed or hidden) is logged
+ * and left; only Bilibili blocking, or the deadline, ends the pass. Returns
+ * how many it saw and whether it stopped early.
  */
-export async function findVideos(makers: Map<number, string>, since: number, scanSince: number, deadline: number, onFound: OnFound): Promise<FindResult> {
+export async function findVideos(
+  makers: Map<number, string>,
+  since: (mid: number) => number,
+  scanSince: number,
+  deadline: number,
+  onFound: OnFound,
+  kept: ReadonlySet<string> = new Set(),
+): Promise<FindResult> {
   const s = await session(deadline)
-  const seen = new Set<string>()
+  const seen = new Set(kept)
+  const skip: Skip = (bvid) => seen.has(bvid)
   const todo = new Map(makers)
+  let found = 0
+  let failed = 0
   const keep: OnFound = async (v) => {
     if (seen.has(v.bvid)) return
     seen.add(v.bvid)
+    found++
     if (!todo.has(v.mid)) todo.set(v.mid, v.author)
     await onFound(v)
   }
   const walked = new Set<number>()
   const walk = async () => {
-    for (const mid of todo.keys()) {
+    for (const [mid, author] of todo) {
       if (walked.has(mid)) continue
       walked.add(mid)
-      await walkMaker(s, mid, makers.has(mid) ? since : LAUNCH, keep)
+      try {
+        await walkMaker(s, mid, makers.has(mid) ? since(mid) : LAUNCH, skip, keep)
+      } catch (e) {
+        if (e instanceof Blocked) {
+          walked.delete(mid)
+          throw e
+        }
+        failed++
+        console.error(`the feed of ${author} (${mid}) failed:`, e)
+      }
     }
   }
   try {
     await walk()
-    await scanWindow(s, Math.floor(scanSince / 1000), Math.floor(Date.now() / 1000), keep)
+    await scanWindow(s, Math.floor(scanSince / 1000), Math.floor(Date.now() / 1000), skip, keep)
     await walk()
   } catch (e) {
     if (!(e instanceof Blocked)) throw e
-    return { found: seen.size, blocked: true, loggedIn: s.loggedIn }
+    const unreached = [...makers].filter(([mid]) => !walked.has(mid)).map(([, author]) => author)
+    return { found, blocked: true, loggedIn: s.loggedIn, failed, unreached }
   }
-  return { found: seen.size, blocked: false, loggedIn: s.loggedIn }
+  return { found, blocked: false, loggedIn: s.loggedIn, failed, unreached: [] }
 }
 
 type ResourceInfo = {

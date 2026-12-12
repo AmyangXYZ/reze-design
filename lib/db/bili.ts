@@ -4,14 +4,14 @@ import "server-only"
 // (scripts/bili-daily.ts) finds new ones and recounts them all; /bilibili
 // reads them.
 
-import { desc, gte, sql } from "drizzle-orm"
+import { desc, gte, max, sql } from "drizzle-orm"
 import { countVideos, findVideos, LAUNCH, type BiliCounts, type BiliFound } from "@/lib/bilibili"
 import { db, schema } from "@/lib/db"
 
 const t = schema.biliVideos
 const DAY = 86_400_000
 
-export type FindReport = { added: number; blocked: boolean; loggedIn: boolean }
+export type FindReport = { added: number; blocked: boolean; loggedIn: boolean; failed: number; unreached: string[] }
 
 export const allVideos = () => db.select().from(t).orderBy(desc(t.likes))
 
@@ -82,39 +82,65 @@ export async function recount(aids: number[]) {
     where ${t.aid} = v.aid`)
 }
 
-/** Keep a video not seen before, and count it, the moment it is found.
- *  True when it was new. */
+/** Keep a video not seen before, the moment it is found. True when it was
+ *  new. Its counts come with the recount that follows a find: counting each
+ *  one here opened a session per video, in a burst that invites a block. */
 export async function keepVideo(v: BiliFound): Promise<boolean> {
   const [row] = await db.insert(t).values(v).onConflictDoNothing({ target: t.bvid }).returning({ aid: t.aid })
-  if (row) await recount([row.aid])
   return !!row
 }
 
+/** A maker's feed is walked back at least this far, and at most that far. */
+const WALK_DAYS = 30
+const WALK_MAX_DAYS = 90
+
 /**
- * New uploads from every known maker over the past week, and every MMD upload
- * from `scanHours` before the newest kept video, for at most `budgetMs`. A run
- * that was blocked keeps nothing new, so the next one reaches back over the
- * days it missed, up to a week.
+ * New uploads from every known maker, and every MMD upload from `scanHours`
+ * before the newest kept video (a week at most), for at most `budgetMs`.
+ *
+ * The job runs when its owner remembers it, and a run can be cut short
+ * (blocked, a dropped connection), so the walk does not count on the last one.
+ * Each maker's feed is walked back to their newest kept video, never less than
+ * a month and never more than three, passing over the kept videos unread, the makers who posted last
+ * first. A week's reach in a fixed order lost every upload of the makers a run
+ * never got to (138 over three weeks, 2026-12-12).
  */
 export async function findNew(scanHours: number, budgetMs: number): Promise<FindReport> {
-  const known = await db.selectDistinctOn([t.mid], { mid: t.mid, author: t.author }).from(t)
-  const [newest] = await db.select({ at: sql<Date | null>`max(${t.published})` }).from(t)
+  const rows = await db.select({ bvid: t.bvid, mid: t.mid, author: t.author, published: t.published }).from(t).orderBy(desc(t.published))
+  const makers = new Map<number, string>()
+  const latest = new Map<number, number>()
+  for (const r of rows) {
+    if (makers.has(r.mid)) continue
+    makers.set(r.mid, r.author)
+    latest.set(r.mid, r.published.getTime())
+  }
   const now = Date.now()
   const overlap = scanHours * 3_600_000
-  const scanSince = Math.max(now - 7 * DAY, Math.min(now, newest?.at ? new Date(newest.at).getTime() : 0) - overlap)
+  // The rows' own dates, newest first: a raw max() comes back unmapped, read
+  // in the machine's time zone and hours out anywhere but on a UTC server.
+  const scanSince = Math.max(now - 7 * DAY, Math.min(now, rows[0]?.published.getTime() ?? 0) - overlap)
   let added = 0
-  const r = await findVideos(new Map(known.map((k) => [k.mid, k.author])), now - 7 * DAY, scanSince, now + budgetMs, async (v) => {
-    if (await keepVideo(v)) added++
-  })
-  return { added, blocked: r.blocked, loggedIn: r.loggedIn }
+  const r = await findVideos(
+    makers,
+    (mid) =>
+      Math.max(LAUNCH, now - WALK_MAX_DAYS * DAY, Math.min(now - WALK_DAYS * DAY, latest.get(mid) ?? 0)),
+    scanSince,
+    now + budgetMs,
+    async (v) => {
+      if (await keepVideo(v)) added++
+    },
+    new Set(rows.map((r) => r.bvid)),
+  )
+  return { added, blocked: r.blocked, loggedIn: r.loggedIn, failed: r.failed, unreached: r.unreached }
 }
 
 /** When the counts were last read from Bilibili: the newest count in the
  *  table, as ISO. Null before anything is counted. */
 export async function countedAt(): Promise<string | null> {
   try {
-    const [row] = await db.select({ at: sql<Date | null>`max(${t.countedAt})` }).from(t)
-    return row?.at ? new Date(row.at).toISOString() : null
+    // max() and not raw SQL: it reads the column as UTC, as it was written.
+    const [row] = await db.select({ at: max(t.countedAt) }).from(t)
+    return row?.at ? row.at.toISOString() : null
   } catch {
     return null
   }
