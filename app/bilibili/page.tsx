@@ -6,7 +6,9 @@ import type { Metadata } from "next"
 import { unstable_cache } from "next/cache"
 import { hasDatabase } from "@/lib/db"
 import { countedAt, publicVideos, serverNow, type PublicVideo } from "@/lib/db/bili"
+import { I18nProvider } from "@/lib/i18n"
 import { BILI_TAG } from "@/lib/public-pages"
+import { requestLocale } from "@/lib/request-locale"
 import { BilibiliView } from "./view"
 
 export const metadata: Metadata = {
@@ -32,5 +34,11 @@ const videosRead = unstable_cache(
 
 export default async function BilibiliPage() {
   const [videos, updated] = hasDatabase ? await videosRead().catch(() => [[], null] as [PublicVideo[], null]) : [[], null]
-  return <BilibiliView videos={videos} updated={updated} now={serverNow()} />
+  // Written in the reader's language from the start: most arrive from
+  // Bilibili, and the page used to load in English and turn Chinese.
+  return (
+    <I18nProvider server={await requestLocale()}>
+      <BilibiliView videos={videos} updated={updated} now={serverNow()} />
+    </I18nProvider>
+  )
 }

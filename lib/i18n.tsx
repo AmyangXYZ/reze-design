@@ -3,6 +3,7 @@
 // The whole i18n layer in one file
 
 import { createContext, useCallback, useContext, useSyncExternalStore } from "react"
+import { LOCALE_COOKIE } from "@/lib/locale-cookie"
 import { storageKey } from "@/lib/storage"
 
 export const LOCALES = ["en", "zh"] as const
@@ -2444,9 +2445,18 @@ export const dictionaries: Record<Locale, Dictionary> = { en, zh }
 const STORAGE_KEY = storageKey("locale")
 const isLocale = (v: string): v is Locale => (LOCALES as readonly string[]).includes(v)
 
+/** The locale as a cookie, so a page rendered per request can be written in
+ *  it from the start (lib/request-locale.ts) rather than turn after loading. */
+const tellServer = (locale: Locale) => {
+  try {
+    document.cookie = `${LOCALE_COOKIE}=${locale}; path=/; max-age=31536000; samesite=lax`
+  } catch {
+    // Non-fatal: the server falls back to the browser's language.
+  }
+}
+
 /** Saved choice wins; otherwise map the browser language onto a supported locale. */
-function detectLocale(): Locale {
-  if (typeof window === "undefined") return "en"
+function savedOrBrowser(): Locale {
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY)
     if (saved && isLocale(saved)) return saved
@@ -2456,6 +2466,13 @@ function detectLocale(): Locale {
   const nav = navigator.language.toLowerCase()
   if (nav.startsWith("zh")) return "zh"
   return "en"
+}
+
+function detectLocale(): Locale {
+  if (typeof window === "undefined") return "en"
+  const locale = savedOrBrowser()
+  tellServer(locale)
+  return locale
 }
 
 // The chosen locale lives outside React: detected once on first client read,
@@ -2483,14 +2500,21 @@ type I18nContextValue = {
 
 const I18nContext = createContext<I18nContextValue | null>(null)
 
-export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const locale = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+/**
+ * The app's one provider sits in the root layout and renders "en" on the
+ * server. A page rendered per request wraps itself in a second one with
+ * `server` set to the locale the request asked for (lib/request-locale.ts):
+ * its HTML then arrives in that language, and hydration agrees with it.
+ */
+export function I18nProvider({ children, server }: { children: React.ReactNode; server?: Locale }) {
+  const locale = useSyncExternalStore(subscribe, getSnapshot, server ? () => server : getServerSnapshot)
 
   // Deliberately NOT syncing `document.documentElement.lang` to the UI locale
 
   const setLocale = useCallback((next: Locale) => {
     current = next
     listeners.forEach((fn) => fn())
+    tellServer(next)
     try {
       window.localStorage.setItem(STORAGE_KEY, next)
     } catch {
