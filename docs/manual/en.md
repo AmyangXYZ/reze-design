@@ -319,7 +319,8 @@ An `.lrc` beside the music does two things.
   pinyin or English. A bilingual `.lrc` sings the original line, not its
   translation.
 - **Lyrics**, **Subtitles** and **Now Playing** effects draw it on screen;
-  *Subtitles* stacks a bilingual line over its translation.
+  *Subtitles* stacks a bilingual line over its translation, and *Vertical
+  Lyrics* sets it as a column of thin mincho down the side of the frame.
 
 A `.mid` gives effects the notes — *Note Fall* draws them as a piano roll.
 
@@ -668,6 +669,9 @@ and an effect can read the future.
 | `rzLyricStart(i)` · `rzLyricEnd(i)` · `rzLyricProgress(i, t)` | A line's window and the karaoke sweep |
 | `rzLyricText(i, uv)` · `rzLyricHasText(i)` · `rzLyricChars(i)` | Glyph coverage over the line's own box |
 | `rzLyricAspect(i)` · `rzLyricPixels(i)` · `rzLyricRect(i)` · `rzLyricWidest()` | Its shape, atlas size and place; the widest line's aspect |
+| `rzLyricColumn(i, uv)` · `rzLyricHasColumn(i)` | The line set vertically (縦書き) in a thin mincho, over its column's box, y up |
+| `rzLyricColumnGlow(i, uv)` | The same column blurred by the app with a real Gaussian — light behind type, or a letter out of focus; faint, and `uv` may leave the box |
+| `rzLyricColumnAspect(i)` · `rzLyricColumnPixels(i)` | The column's width over its length; its box in atlas texels, across then along |
 
 Text is rasterised by the app; sample coverage across a pixel (using
 `rzLyricPixels`) rather than at a point, or small type shimmers. Everything
@@ -793,7 +797,7 @@ Every built-in is commented with the mistake it avoids.
 | *Mirror* | `#mirror` |
 | *Waveform* | The audio interface |
 | *Note Fall* | The MIDI interface as geometry |
-| *Lyrics* · *Subtitles* · *Now Playing* | The lyric interface |
+| *Lyrics* · *Subtitles* · *Now Playing* · *Vertical Lyrics* | The lyric interface |
 | *Shining Stars* · *Galaxy Sky* | World-space skies from `ray` |
 | *Fireworks* | World-anchored ballistics with lights |
 | *REZE DESIGN* · *Signature* | Signed-distance glyphs |

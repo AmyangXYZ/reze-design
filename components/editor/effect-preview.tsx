@@ -510,6 +510,14 @@ fn rzLyricText(i: i32, uv: vec2f) -> f32 {
   let ink = step(0.18, cell) * step(cell, 0.82);
   return ink * step(0.22, uv.y) * step(uv.y, 0.78);
 }
+/** The same blocks stacked down a column, the first at the top. */
+fn rzLyricHasColumn(i: i32) -> bool { return true; }
+fn rzLyricColumnAspect(i: i32) -> f32 { return 1.0 / (rzLyricChars(i) * 1.08 + 0.28); }
+fn rzLyricColumnPixels(i: i32) -> vec2f { return vec2f(96.0, 96.0 / rzLyricColumnAspect(i)); }
+fn rzLyricColumn(i: i32, uv: vec2f) -> f32 { return rzLyricText(i, vec2f(1.0 - uv.y, uv.x)); }
+/** The host blurs the column for real; a card has no host, so the blocks
+ *  stand in for their own light, faint as the real blur is. */
+fn rzLyricColumnGlow(i: i32, uv: vec2f) -> f32 { return rzLyricColumn(i, uv) * 0.45; }
 
 // ── THE REST OF THE CONTRACT ──
 //

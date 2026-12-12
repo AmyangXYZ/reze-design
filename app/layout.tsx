@@ -1,7 +1,7 @@
 import { BootGuardScript } from "@/components/boot-guard"
 import { BootSlowNote } from "@/components/boot-note"
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
+import { Geist, Geist_Mono, Instrument_Serif, Noto_Serif_SC, Shippori_Mincho } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { NoNativeContextMenu } from "@/components/no-native-context-menu";
 import { NoStickyFocus } from "@/components/no-sticky-focus";
@@ -32,6 +32,22 @@ const display = Instrument_Serif({
   subsets: ["latin"],
   weight: "400",
   style: ["normal", "italic"],
+});
+
+// The vertical lyric column's faces (lib/lyrics-raster.ts): a thin mincho for
+// Japanese and Latin, and a light Song for Chinese. Never preloaded: they are
+// split by unicode range, and a canvas asks for the slices a song uses.
+const lyricJa = Shippori_Mincho({
+  variable: "--font-lyric-ja",
+  subsets: ["latin"],
+  weight: "400",
+  preload: false,
+});
+const lyricZh = Noto_Serif_SC({
+  variable: "--font-lyric-zh",
+  subsets: ["latin"],
+  weight: "300",
+  preload: false,
 });
 
 const TITLE = "Reze Design - MMD design, rendering and sharing"
@@ -88,7 +104,7 @@ export default function RootLayout({
       // Belt and braces with the notranslate meta above: Chrome honours the
       // attribute, and the class is what older/other translators look for.
       translate="no"
-      className={`dark notranslate ${geistSans.variable} ${geistMono.variable} ${display.variable} h-full antialiased`}
+      className={`dark notranslate ${geistSans.variable} ${geistMono.variable} ${display.variable} ${lyricJa.variable} ${lyricZh.variable} h-full antialiased`}
     >
       <head>
         {/* Before any of the app's code: recovers a page whose chunks did not

@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { stockEffects } from "@/lib/stock"
 import { Engine, parseLRC, parseMidi, Vec3, type ApplyStyleGroupResult, type CompileOptions, type StyleGroup, type LyricLine } from "reze-engine"
-import { rasterizeLyrics } from "@/lib/lyrics-raster"
+import { loadLyricFaces, rasterizeLyrics } from "@/lib/lyrics-raster"
 import { modelKey, mountOptions, type Scene, type SceneAttach, type SceneCamera, type SceneParentKey, type StageSun } from "@/lib/scene"
 import { loadModelLooks, sweepRetiredBundles } from "@/lib/asset-store"
 import { carryLooks, fitLooks, modelLooksKey } from "@/lib/model-looks"
@@ -322,6 +322,7 @@ export function useEngine(
             const res = await fetch(url)
             if (!res.ok) throw new Error(`${res.status} ${res.statusText} — check the path under /public`)
             const lines = parseLRC(await res.text())
+            await loadLyricFaces(lines)
             engine.setLyrics(lines, rasterizeLyrics(lines, canvasRef.current?.height ?? 0) ?? undefined)
             return lines.length
           }
@@ -1442,6 +1443,7 @@ export function useEngine(
     try {
       const bytes = await file.arrayBuffer()
       const lines = parseLRC(new TextDecoder().decode(bytes))
+      await loadLyricFaces(lines)
       engine.setLyrics(lines, rasterizeLyrics(lines, canvasRef.current?.height ?? 0) ?? undefined)
       sceneFiles.lyrics = new File([bytes], file.name)
       setLyricsClip(file.name)
@@ -1470,6 +1472,7 @@ export function useEngine(
     try {
       const lines = parseLRC(new TextDecoder().decode(await file.arrayBuffer()))
       if (lines.length === 0) return
+      await loadLyricFaces(lines)
       const atlas = rasterizeLyrics(lines, heightPx, from)
       engine.setLyrics(lines, atlas ?? undefined)
       // Remembered so the page can be moved without re-reading the file, and so

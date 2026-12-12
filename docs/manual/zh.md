@@ -262,7 +262,7 @@ reze-engine（渲染与物理）、[Reze Studio](https://github.com/AmyangXYZ/re
 - **由歌词生成口型**（片段菜单）：按音节写出口型表情 VMD，对应 MMD 的五个元音口型，
   支持假名、韩文、汉字、罗马音、拼音和英文。双语 `.lrc` 只唱原文，不唱翻译。
 - **Lyrics**、**Subtitles** 和 **Now Playing** 特效把歌词显示在画面上；*Subtitles* 会把双语
-  歌词的原文和翻译叠成一条字幕。
+  歌词的原文和翻译叠成一条字幕；*Vertical Lyrics* 用细明朝体把歌词竖排在画面一侧。
 
 `.mid` 为特效提供音符，*Note Fall* 把它画成钢琴卷帘。
 
@@ -560,6 +560,9 @@ fn foreground(ray: vec3f, uv: vec2f, time: f32, depth: f32) -> vec4f
 | `rzLyricStart(i)` · `rzLyricEnd(i)` · `rzLyricProgress(i, t)` | 一行的时间范围和卡拉 OK 进度 |
 | `rzLyricText(i, uv)` · `rzLyricHasText(i)` · `rzLyricChars(i)` | 该行文字框内的字形覆盖度 |
 | `rzLyricAspect(i)` · `rzLyricPixels(i)` · `rzLyricRect(i)` · `rzLyricWidest()` | 形状、图集尺寸和位置；最宽一行的宽高比 |
+| `rzLyricColumn(i, uv)` · `rzLyricHasColumn(i)` | 以细明朝体竖排（縦書き）的这一行，在竖列自己的框内，y 向上 |
+| `rzLyricColumnGlow(i, uv)` | 同一竖列经应用真正高斯模糊后的样子：字后的光晕，或失焦的字；数值偏淡，`uv` 可以超出框外 |
+| `rzLyricColumnAspect(i)` · `rzLyricColumnPixels(i)` | 竖列的宽与长之比；它在图集中的像素尺寸（先横后纵） |
 
 文字由应用栅格化；请跨像素采样覆盖度（配合 `rzLyricPixels`），不要单点采样，否则小字会闪烁。
 场景没有音乐、`.mid` 或 `.lrc` 时，这些函数返回 0、`-1` 或 `false`。
@@ -675,7 +678,7 @@ fn gridStep(uv: vec2f, prev: vec4f, dt: f32) -> vec4f {
 | *Mirror* | `#mirror` |
 | *Waveform* | 音频接口 |
 | *Note Fall* | 以几何形式表现 MIDI 接口 |
-| *Lyrics* · *Subtitles* · *Now Playing* | 歌词接口 |
+| *Lyrics* · *Subtitles* · *Now Playing* · *Vertical Lyrics* | 歌词接口 |
 | *Shining Stars* · *Galaxy Sky* | 由 `ray` 构建的世界空间天空 |
 | *Fireworks* | 世界空间中的抛物运动与光源 |
 | *REZE DESIGN* · *Signature* | 有向距离场文字 |

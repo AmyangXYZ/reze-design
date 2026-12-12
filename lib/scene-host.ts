@@ -8,7 +8,7 @@
 
 import { Engine, NODE_REGISTRY, parseLRC, parseMidi, Quat, Vec3, type GizmoDragEvent, type MaterialPreset, type Model, type RenderClass, type ShaderGraph, type StyleGroup } from "reze-engine"
 import { clipTrimmedToMotion } from "@/lib/clip"
-import { rasterizeLyrics } from "@/lib/lyrics-raster"
+import { loadLyricFaces, rasterizeLyrics } from "@/lib/lyrics-raster"
 import { slotGraphs, libraryGraph } from "@/lib/materials"
 import { graphLibraryName } from "@/lib/refs"
 import { graphRole, packGraph } from "@/lib/materials"
@@ -1388,6 +1388,8 @@ export async function loadLyricsFor(
     if (!bytes || cancelled()) return
     const lines = parseLRC(new TextDecoder().decode(bytes))
     if (lines.length === 0) return
+    await loadLyricFaces(lines)
+    if (cancelled()) return
     engine.setLyrics(lines, rasterizeLyrics(lines, canvasHeightPx) ?? undefined)
     sceneFiles.lyrics = new File([bytes], ref.name)
     onLoaded?.(ref.name)
