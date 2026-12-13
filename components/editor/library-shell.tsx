@@ -72,12 +72,13 @@ export type BrowseFacet = LibraryFacet
 
 // ── Ranking ──────────────────────────────────────────────────────────────────
 //
-// Trending is lib/trend.ts's score, computed with the stats: the publish, the
-// likes, and other people's picks, each fading by half every two weeks. An
+// Trending is lib/trend.ts's score, computed with the stats: the publish (worth
+// several likes), the likes, and other people's picks, each fading by half
+// every two weeks. An
 // item the stats do not know yet (a draft, or before they load) scores on its
 // own date alone, which is where it would start anyway.
 function hotScore(item: BrowseItem, trend: number | undefined): number {
-  return typeof trend === "number" && Number.isFinite(trend) ? trend : trendScore([publishedAt(item)])
+  return typeof trend === "number" && Number.isFinite(trend) ? trend : trendScore(publishedAt(item))
 }
 
 /** When it was published. An undated draft is brand new; an undated built-in
@@ -583,7 +584,7 @@ export function LibraryDock<T extends BrowseItem>({
   children?: React.ReactNode
 }) {
   const t = useT()
-  const { facet, setFacet, filtered, clear, query, setQuery, sort, chooseSort, tag, setTag } = browse
+  const { facet, setFacet, filtered, clear, query, setQuery, sort, chooseSort, tag, setTag, counts } = browse
 
   const word = (on: boolean, label: React.ReactNode, onClick: () => void, key?: string) => (
     <Button
@@ -597,6 +598,15 @@ export function LibraryDock<T extends BrowseItem>({
     >
       {label}
     </Button>
+  )
+
+  // The count right against its word, a size down: at full size three words
+  // and three counts overflow the column.
+  const counted = (label: string, n: number) => (
+    <>
+      {label}
+      <span className="-ml-0.5 text-2xs tabular-nums">({n})</span>
+    </>
   )
 
   return (
@@ -639,13 +649,18 @@ export function LibraryDock<T extends BrowseItem>({
           className="h-7 min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground"
         />
       </label>
-      <div className="flex shrink-0 items-center gap-4">
-        {word(!filtered, t.rail.all, clear)}
-        {word(facet === "yours", t.rail.yours, () => setFacet(facet === "yours" ? "all" : "yours"))}
-        {word(facet === "liked", t.rail.liked, () => setFacet(facet === "liked" ? "all" : "liked"))}
-        <span className="flex-1" />
-        {word(sort === "hot", t.rail.sortHot, () => chooseSort("hot"))}
-        {word(sort === "new", t.rail.sortNew, () => chooseSort("new"))}
+      {/* gap-2.5 and an auto margin rather than a spacer: with the counts, the
+          English row only fits the column without the spacer's two gaps. */}
+      <div className="flex shrink-0 items-center gap-2.5">
+        {/* Each facet's size over the whole library, as the gallery's rail
+            gives it: what you would find there, not what is on screen now. */}
+        {word(!filtered, counted(t.rail.all, counts.all), clear)}
+        {word(facet === "yours", counted(t.rail.yours, counts.yours), () => setFacet(facet === "yours" ? "all" : "yours"))}
+        {word(facet === "liked", counted(t.rail.liked, counts.liked), () => setFacet(facet === "liked" ? "all" : "liked"))}
+        <div className="ml-auto flex items-center gap-3">
+          {word(sort === "hot", t.rail.sortHot, () => chooseSort("hot"))}
+          {word(sort === "new", t.rail.sortNew, () => chooseSort("new"))}
+        </div>
       </div>
       {quickTags && quickTags.length > 0 && (
         <div className="-mt-1 -mb-1.5 flex shrink-0 flex-wrap gap-1.5">

@@ -125,12 +125,19 @@ function LibraryContent({ targetId, targetLabel, currentGraphName, usedNames = [
   // the one shown, and brought into view, whenever the choice moves.
   // Choosing another GROUP is what moves it; a pick here changes what the
   // group wears, and the shelf stays where it was.
+  //
+  // UNTIL A CARD IS PICKED HERE. After that the pick holds, selection and
+  // scroll both, while the groups change: picking a look and then putting it
+  // on several groups is click a group, click the same card, and following
+  // each group threw the pick away every time. The group's own look stays
+  // marked by its solid outline. Reopening the library follows again.
   const [seenTarget, setSeenTarget] = useState(targetId)
   const [reveal, setReveal] = useState<string | null>(() => ROWS.find(isCurrent)?.id ?? null)
+  const [pickedHere, setPickedHere] = useState(false)
   if (targetId !== seenTarget) {
     setSeenTarget(targetId)
     const wearing = ROWS.find(isCurrent)
-    if (wearing) {
+    if (wearing && !pickedHere) {
       setSelectedId(wearing.id)
       setReveal(wearing.id)
     }
@@ -290,6 +297,7 @@ function LibraryContent({ targetId, targetLabel, currentGraphName, usedNames = [
   // onto it and the canvas shows it. With none yet, picking only reads.
   const pick = (r: GraphItem) => {
     setSelectedId(r.id)
+    setPickedHere(true)
     if (targetId && !isCurrent(r)) onApply(r.payload.graph, r.name)
   }
 
