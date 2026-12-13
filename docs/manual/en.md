@@ -2,13 +2,13 @@
 
 **English** · [简体中文](https://github.com/AmyangXYZ/reze-design/blob/main/docs/manual/zh.md)
 
-Reze Design is MMD design, rendering and sharing in the browser, on its own WebGPU engine
-([reze-engine](https://github.com/AmyangXYZ/reze-engine)). It reads the models
-and motions the MMD community has made since 2008 and turns them into a video
-file or a live page anyone can open and orbit.
+Reze Design is MMD design, rendering and sharing in the browser, on its own
+WebGPU engine ([reze-engine](https://github.com/AmyangXYZ/reze-engine)). It turns
+the models and motions the MMD community has made since 2008 into a video or a
+live page anyone can open and orbit.
 
-**Section 1** is the editor, panel by panel. **Section 2** is the authoring
-reference for grades, WGSL scene effects and material node graphs.
+**Section 1** is the editor. **Section 2** is the authoring reference for
+grades, WGSL scene effects and material node graphs.
 
 ---
 
@@ -18,20 +18,18 @@ reference for grades, WGSL scene effects and material node graphs.
 - [1. Making a scene](#1-making-a-scene)
   - [1.1 Getting started](#11-getting-started)
   - [1.2 Cast, motion and music](#12-cast-motion-and-music)
-  - [1.3 Stage](#13-stage)
-  - [1.4 Backdrop and sky](#14-backdrop-and-sky)
-  - [1.5 Light](#15-light)
-  - [1.6 Camera](#16-camera)
-  - [1.7 The look](#17-the-look)
-  - [1.8 Effects](#18-effects)
-  - [1.9 Objects](#19-objects)
-  - [1.10 Physics](#110-physics)
-  - [1.11 Timeline](#111-timeline)
-  - [1.12 Lyrics, lip sync and MIDI](#112-lyrics-lip-sync-and-midi)
-  - [1.13 The AI art director](#113-the-ai-art-director)
-  - [1.14 Export](#114-export)
-  - [1.15 Publishing and the library](#115-publishing-and-the-library)
-  - [1.16 When something goes wrong](#116-when-something-goes-wrong)
+  - [1.3 Set and background](#13-set-and-background)
+  - [1.4 Light](#14-light)
+  - [1.5 Camera and eyes](#15-camera-and-eyes)
+  - [1.6 The look](#16-the-look)
+  - [1.7 Effects](#17-effects)
+  - [1.8 Objects and physics](#18-objects-and-physics)
+  - [1.9 Timeline](#19-timeline)
+  - [1.10 Lyrics, lip sync and MIDI](#110-lyrics-lip-sync-and-midi)
+  - [1.11 The AI art director](#111-the-ai-art-director)
+  - [1.12 Export](#112-export)
+  - [1.13 Publishing and the library](#113-publishing-and-the-library)
+  - [1.14 When something goes wrong](#114-when-something-goes-wrong)
 - [2. Authoring](#2-authoring)
   - [2.1 The rendering model](#21-the-rendering-model)
   - [2.2 Colour grades](#22-colour-grades)
@@ -71,305 +69,209 @@ MMD runtime on the web, built on Babylon.js.
 
 You need a browser with WebGPU: Chrome or Edge 113+, or Safari 26+.
 
-Everything saves as you work — settings, uploads, drafts — in your browser's
-local storage and IndexedDB. Close the tab and come back; the scene is where you
-left it. Nothing reaches a server until you publish.
+Everything saves as you work — settings, uploads, drafts — in the browser
+(local storage and IndexedDB). Nothing reaches a server until you publish.
 
-The left dock holds the scene, top to bottom: **Cast**, **Clips**, **Music**,
-then the scene rows **Camera**, **Environment**, **Light**, **Effect**, **Post**,
-**Physics** and **Objects**. The timeline sits under the viewport. **F**
-opens the command palette, which reaches every action and setting by name.
+**The screen is the scene.** The controls are type set straight on the canvas:
 
-The pill at the top left carries the logo, the version and a link to GitHub. The
-logo menu holds **New scene**, **Export scene** (one `.zip` with the scene and
-every asset), **Import scene** and **Reset to default scene**.
+- **Top left** — the scene's name (double-click to rename) and a line of facts:
+  model · motion · music.
+- **Left** — a numbered index: **Cast**, **Motion**, **Music**, then **Camera**,
+  **Set**, **Background**, **Light**, **Effect**, **Post**, **Physics**,
+  **Objects** and **Eyes**. The chosen pane opens beside it.
+- **Top row** — **Gallery**, **Find** (F, the command palette: every action
+  and setting by name), the **REZE DESIGN** wordmark (the file menu: New scene,
+  Export scene as one `.zip`, Import scene, Reset to default scene), and
+  **Render**.
+- **Bottom** — the transport; the timeline opens from it.
 
-**⌘Z / ⇧⌘Z** (Ctrl+Z / Ctrl+Shift+Z) undo and redo changes to the scene's
-configuration: settings, camera, effects, lamps, style groups, hidden materials
-and visibility. A slider drag is one step. While the timeline, a shader graph or
-the WGSL editor is open, ⌘Z undoes inside that editor.
+The type turns black over a light scene and white over a dark one.
 
-Every colour control opens one colour dialog, with two tabs: **Palette**, and
-**Picker** — a saturation and value field, sliders, **Pick from screen**, tints
-and shades, harmonies and recent colours.
+**⌘Z / ⇧⌘Z** (Ctrl+Z / Ctrl+Shift+Z) undo and redo changes to the scene. A
+slider drag is one step. Inside the timeline, a shader graph or the WGSL editor,
+⌘Z undoes in that editor.
 
-### Phones and tablets
+Every colour control opens one dialog: **Palette**, and **Picker** (field,
+sliders, **Pick from screen**, tints, harmonies, recent colours).
 
-On a phone-width screen (under 640 px) the top bar holds the brand pill,
-**Search…** and **Share**. The stack, the side panels and the libraries open
-below it, full width, one at a time: opening one closes the other, and closing
-a panel brings the stack back. Export frames the shot in the space under its
-panel.
-
-On a touch screen, phone or tablet:
-
-- Row actions are always shown, at finger size, and the stack starts folded.
-- Models and stages upload as a `.zip` of their folder.
-- The look editors (shader graph, WGSL, grade) and the timeline are for
-  desktop. On touch you pick, apply, swap and tune looks from the quick lists,
-  the libraries and each effect's dials.
-- Libraries show three cards across; a card opens its details, and **Back**
-  returns to the grid.
+**Phones and tablets** get the same editor, by touch: hold a finger for a
+right-click, tap twice for a double-click. Models and stages upload as a `.zip`
+of their folder.
 
 ## 1.2 Cast, motion and music
 
 | Slot | Accepts |
 | --- | --- |
-| Model (**Cast → Add model**) | A folder holding a `.pmx` (a `.zip` of it on touch screens); zips inside it are unpacked. Several models can share a scene |
-| Motion, Morph (**Clips**, per model) | `.vmd`. Morph replaces the motion's own face track |
-| Camera (**Clips**) | `.vmd` camera motion, scene-wide |
+| Model (**Cast → Add model**) | A folder holding a `.pmx`; zips inside it are unpacked. Several models can share a scene |
+| Motion, Morph (**Motion**, per model) | `.vmd`. Morph replaces the motion's own face track |
+| Camera (**Motion**) | `.vmd` camera motion, scene-wide |
 | Music | mp3, m4a, aac, wav, ogg, opus, flac |
-| MIDI, Lyrics (**Music** menu) | `.mid`, `.lrc` |
+| MIDI, Lyrics (**Music**) | `.mid`, `.lrc` |
 
-**Keep the model's folder intact.** A PMX finds its textures by relative path, so
-a `.pmx` on its own loads white or grey. `.pmd` needs converting to PMX in PMX
-Editor first.
+**Keep the model's folder intact.** A PMX finds its textures by relative path,
+so a `.pmx` alone loads white or grey. Convert `.pmd` to PMX in PMX Editor first.
 
-Motion targets the standard skeleton and drives any model. Where proportions
-differ, feet slide; a model closer in build to the one the motion was made for
-fixes it. Hair and skirts are simulated and settle after a seek; exports render a
-warm-up first, so the settling never reaches the file.
+Motion targets the standard skeleton and drives any model; where proportions
+differ, feet slide. Hair and skirts are simulated and settle after a seek;
+exports render a warm-up first.
 
-Each model's gear holds its **Transform** — scale, position and rotation, with
-**Reset** — and **Shadow**: switch it off to leave that model out of the sun's
-shadow.
+Each model's gear holds its **Transform** (scale, position, rotation, **Reset**)
+and **Shadow**.
 
-**Footsteps** (**Music → +**) plays a step each time a foot lands, traced from
-the posed characters and as loud as the landing. The row's gear picks the sound:
-**Heels**, **Boots**, or **Upload sound…** for the scene's own, one short sound
-of up to 1 MB and 2 seconds. Footsteps are mixed into exported video and play
-in the published scene.
+**Footsteps** (**Music → +**) plays a step each time a foot lands, as loud as the
+landing: **Heels**, **Boots**, or **Upload sound…** (up to 1 MB, 2 seconds).
+They are mixed into exports and play in the published scene.
 
-## 1.3 Stage
+## 1.3 Set and background
 
-**Environment → Stage** loads one stage per scene, as either:
+**Set** is where the cast stands, in two tabs.
 
-- **PMX folder** (**PMX zip** on touch screens) — a classic MMD stage. `.x`
-  accessories convert to PMX on upload, ray-mmd `.fx`/`.emd` material files
-  apply their materials, a `<name>.lights.json` beside the PMX brings its lamps,
-  sun, world, grade and effects, and a `<name>.hdr` becomes the World light.
-- **GLB file** — a stage exported from Blender, carrying its geometry, maps,
-  lamps, sun and world. It is lit the way Blender lit it: inverse-square lamps,
-  the same sun, glossy floors that take the lamps' highlights. Game stages come
-  the same way — `tools/stages` reads a Unity export into Blender, and Blender
-  writes the `.glb`.
+- **Ground** — colour, opacity, size, height, fade, grid lines or dots, and a
+  **Mirror**. At opacity 0 it still catches shadows: a shadow catcher for a
+  photographic backdrop.
+- **Stage** — one per scene, as a **PMX folder** (a classic MMD stage: `.x`
+  accessories convert on upload, ray-mmd `.fx`/`.emd` apply their materials, a
+  `<name>.lights.json` brings lamps, sun, world, grade and effects, a
+  `<name>.hdr` becomes the World light) or a **GLB file** from Blender, lit as
+  Blender lit it. Game stages come the same way: `tools/stages` reads a Unity
+  export into Blender, which writes the `.glb`. A stage's materials are grouped
+  into looks automatically (Wood, Stone, Glass, Water…); the built-in ground
+  turns off while one is loaded.
 
-A stage's materials are grouped into looks automatically — Wood, Stone, Glass,
-Water, Foliage, Gold and so on, by material name in Japanese, Chinese or English.
-A GLB brings its own *Stage PBR* looks. Regroup them in the Materials panel like a
-character's.
+**Background** is what is behind the set: a colour, plus **Media** (an image,
+GIF or video) or **Skybox** (a 360° panorama) — one or the other. **World**
+takes an `.hdr` that lights the scene and shows in glossy surfaces, whatever is
+displayed behind.
 
-While a stage is loaded, the built-in ground turns off; the stage brings its own
-floor. A stage folder holding 2:1 sky panoramas asks which to use, and wick bones
-named `flame…` get the *Candle Flames* effect automatically. Placement is scale
-and position.
+## 1.4 Light
 
-## 1.4 Backdrop and sky
-
-**Environment** has three tabs.
-
-- **Ground** — colour, opacity, size, height, fade and grid lines. At opacity 0 it
-  still catches shadows, which makes a shadow catcher for photographic
-  backdrops.
-- **Backdrop** — the background colour, plus one of: **Media** (an image, GIF or
-  video behind the scene) or **Skybox** (a 360° panorama the camera looks out
-  into). **World** takes an `.hdr` that lights the scene and shows in glossy
-  surfaces, independently of what is displayed behind.
-
-Media and Skybox share one seat: filling one empties the other.
-
-## 1.5 Light
-
-**Light** has three tabs.
-
-- **World** — the ambient light everything sits in, plus **Cast fill**, a fill
-  that lights the characters only.
-- **Sun** — the key light and the shadow it casts, with colour, strength,
-  azimuth and elevation. Low sun gives long shadows and strong rim separation.
-- **Lamps** — lights you place, shown as markers in the viewport. A lamp's
-  **Type** is Point or Spot, as in Blender. A spot lights only inside its cone:
-  **Cone** is Blender's Spot Size, **Blend** how much of its edge is soft,
-  **Pitch** and **Yaw** where it points, and **Aim at character** points it at
-  the cast's hips. While its panel is open the viewport draws the cone. A spot
-  can throw a **Pattern** (leaves, window, blinds…). Lamps cast no shadow; the
-  sun's is the only one.
+- **World** — the ambient light everything sits in, and **Cast fill**, a fill on
+  the characters only.
+- **Sun** — the key light and the one shadow: colour, strength, azimuth,
+  elevation, softness.
+- **Lamps** — point and spot lights you place, shown as markers. A spot has
+  **Cone**, **Blend**, **Pitch**, **Yaw**, **Aim at character** and a
+  **Pattern** (leaves, window, blinds…). Lamps cast no shadow and can be
+  animated on the timeline.
 
 A cool world against a warm sun (or the reverse) does most of the work.
 
-## 1.6 Camera
+## 1.5 Camera and eyes
 
-Left-drag orbits, right-drag pans, the wheel zooms. **Camera → Lens** sets FOV,
-distance, angles and target; **Focus** adds depth of field.
+Left-drag orbits, right-drag pans, the wheel zooms. **Camera** has three tabs:
+**Orbit** (FOV, distance, angles, target, roll), **On body** (follow a bone, so a
+travelling dance stays in frame) and **Focus** (depth of field). A loaded camera
+motion drives the view; the transport switches between it and free orbit
+without stopping playback.
 
-**Follow** binds the camera to a bone (the centre by default), so a motion that
-travels stays in frame; the target then reads as an offset. A loaded camera
-motion drives the view, and FOV, distance and **Offset X/Y/Z** shift it while its
-angles stay its own; the transport bar switches between it and free orbit
-without stopping playback. **Eyes on camera** in the transport bar turns the
-cast's eyes toward the lens.
+**Eyes** sets where the cast looks and how their eyes behave: **Look at
+camera**, **Turn head to camera**, **Eyes through hair**, **Auto blink** and
+**Jelly eyes**.
 
-## 1.7 The look
+## 1.6 The look
 
-**Rendering styles.** Press F and type a style name — *Aether Gazer*,
-*Wuthering Waves*, *Zenless Zone Zero*, *Honkai: Star Rail*. A style restyles
-every group role for role and brings the view transform, exposure and world
-light its ramps are tuned for (ZZZ also brings a sun and bloom). Your background,
-outline, grade and ground stay where you put them. The choice is remembered for
-the next model you load.
+**Rendering styles.** Find (F) a style — *Aether Gazer*, *Wuthering
+Waves*, *Zenless Zone Zero*, *Honkai: Star Rail*. It restyles every group role
+for role and brings the tone, exposure and world light its ramps are tuned for.
+Your background, outline, grade and ground stay. The choice is remembered for
+the next model.
 
-**Style groups.** A model's materials are sorted on load into groups, and each
-group uses one shader graph. One classifier sorts every model, whatever slot it
-came in through. A model with a head bone is a figure: its parts come first —
-eyes, face, hair, skin, socks, stockings, metal, cloth — on the current
-rendering style's graphs, then what its materials are made of (glass, wood…).
-Anything else gets the material looks first, then cloth, metal, socks and
-stockings only. Materials nothing claims stay ungrouped, on the neutral default.
-The **Materials** panel lets you move materials between groups, hide one, create
-a group, or change its graph. A group marked **edited** carries its own copy of
-the graph; picking a look again is how a group takes a retuned built-in.
+**Style groups.** On load a model's materials are sorted into groups, each
+wearing one shader graph. A model with a head bone gets its parts first (eyes,
+face, hair, skin, socks, stockings, metal, cloth), then what its materials are
+made of (glass, wood…); anything else gets the material looks and only cloth,
+metal, socks and stockings. Unclaimed materials stay on the neutral default.
+The **Materials** panel moves materials between groups, hides them, makes
+groups and changes a group's graph. A group marked **edited** carries its own
+copy of the graph.
 
 **Quick lists.** A look's value — a grade, a group's graph, **Add effect** —
-opens a quick list: a search field on top, your drafts on this device first,
-then the built-in and published looks. Picking leaves the list open, so you can
-try several in a row. Each library has one door, the white button: **Grade
-library** under Grade, **Effect library** under Effect, **Graph library** in the
-Materials panel.
+opens a searchable list: your drafts first, then the built-in and published
+looks. It stays open so you can try several. The white button below it opens
+that kind's library.
 
-**Post** holds four tabs:
-
-- **Grade** — *Neutral*, *Bloody*, *Cyberpunk*, *Divine*, *Moonlit*, *Sakura*,
-  *Vivid*, or anything from the library, with an intensity remembered per
-  preset.
-- **Tone** — Standard, Filmic or AgX, and exposure.
-- **Bloom** — intensity, threshold and radius. Intensity 0 skips the pass.
-- **Outline** — the MMD edge line, on or off, its **Width** (a multiple of each
-  model's own, up to 5) and **Override color**, one colour for every line.
+**Post** has five tabs: **Grade** (a preset and its intensity), **Tone**
+(Standard, Filmic or AgX, exposure, grain), **Bloom** (0 intensity skips it),
+**Outline** (the MMD edge: width, override colour) and **Rim** (a rim light on
+the cast).
 
 Writing your own grade or graph is [Section 2](#2-authoring).
 
-## 1.8 Effects
+## 1.7 Effects
 
-**Effect** applies scene effects: rain, petals, fireworks, a field of flowers,
-stained-glass windows, ribbons on the hands, stage lights, lyrics on screen,
-film looks and more. **Add effect** on top opens the quick list; every effect in
-the scene is ticked there, and clicking a ticked one takes it off. Each applied
-effect is a row, and several run at once, in list order. The **Effect library**
-button closes the section.
+**Effect** applies scene effects: rain, petals, fireworks, flowers, stage
+lights, ribbons on the hands, lyrics, film looks and more. **Add effect** opens
+the quick list; a ticked effect is in the scene, and clicking it removes it.
+Several run at once, in list order. Each row has **Edit** (fork it into the
+WGSL editor), **Parameters** (its dials, with **Reset**), **On models** (which
+characters it follows), **Replace** and **Remove**. Click its name for its
+**Influence**. When it plays is set on the timeline.
 
-Each row has:
+## 1.8 Objects and physics
 
-- **Edit** (the pen) — opens it in the WGSL editor as your own copy.
-- **Parameters** (the gear) — the dials the effect declares, applied as you
-  move them, with **Reset**.
-- **On models** (the gear, with more than one model) — which characters it
-  follows. A hand ribbon aimed at one dancer follows only her.
-- **Replace** (the arrows) — the same quick list, swapping this effect in place.
-- **Remove** (the ×).
+**Objects** holds **Overlays**, **Planes** (images, GIFs or videos standing in
+the scene as cards) and **Props** (a microphone, a fan, a sword: a PMX, `.x` or
+`.glb` the cast holds or wears). **Attach to** hangs a prop from a bone, like
+MMD's 外部親. On the timeline a prop can change hands, or be **thrown** to
+another bone or a point.
 
-Click an effect's name for its **Influence**, its strength.
+**Physics** switches simulation on or off and sets gravity, wind and floor
+collision. **Reset physics** (F) restarts it.
 
-When an effect plays is set on the timeline's **Effect** lanes (§1.11).
+## 1.9 Timeline
 
-## 1.9 Objects
+The timeline edits what plays, and every edit is written back as VMD: it
+autosaves, publishes, and downloads from its row.
 
-**Objects** has two tabs.
+- **Tracks** — motion, morphs, camera, effects, lamps, materials, objects and
+  visibility.
+- **Posing** — double-click a bone on the character, drag the gizmo; the pose is
+  keyed at the playhead.
+- **Timing and easing** — drag keys; the curve view shows the VMD's bezier, with
+  presets (Linear, In, Out, InOut, Slow In, Slow Out, Slow IO, Over).
+- **Simplify** fits a dense track with fewer keys.
+- **Effect lanes** — one block per stretch an effect plays; its clock starts at
+  the block's left edge. Edges ramp smoothly or in steps. Deleting the last
+  block removes the effect.
 
-- **Planes** — images, GIFs or videos standing in the scene as cards, with size,
-  position and rotation.
-- **Props** — a microphone, a fan, a sword: a PMX (or `.x`, or `.glb`) the cast
-  holds or wears. **Attach to** hangs it from a bone of a character, like MMD's
-  外部親; its position and rotation then become offsets in that bone's space. A
-  prop keeps its own physics and outline.
+⌘Z / ⇧⌘Z undo and redo; ←/→ jump between keys; ⌘C, ⌘X, ⌘V copy, cut, paste.
 
-On the timeline's **Objects** lane a prop can change hands over time: key which
-bone it hangs from, and **Throw** it to another bone or a point, as a pass, a
-toss or a lob.
+## 1.10 Lyrics, lip sync and MIDI
 
-## 1.10 Physics
-
-**Physics** switches simulation on or off and sets gravity, wind and whether hair
-and cloth collide with the floor. **Reset physics** (F) restarts the simulation.
-
-## 1.11 Timeline
-
-The timeline edits what is playing, and every edit is written back into the
-scene as VMD — it autosaves, publishes, and downloads from its row.
-
-- **Tracks** — Motion, Morph, Camera, Effect, Visibility and Objects.
-- **Posing** — double-click a bone on the character, drag the gizmo, and the pose
-  is keyed at the playhead.
-- **Timing and easing** — drag keys along the strip; the curve view shows the
-  VMD's own bezier, with presets (Linear, In, Out, InOut, Slow In, Slow Out,
-  Slow IO, Over).
-- **Simplify** fits a dense track (captured or retargeted motion) with fewer keys.
-- **Effect lanes** — one block per stretch of time an effect plays; the effect's
-  clock starts at the block's left edge. Drag, trim, copy and paste blocks.
-  A block's edges ramp smoothly (**Dissolve edges**) or in steps (**Stepped
-  edges**). Deleting the last block removes the effect.
-- **Visibility lanes** — take a cast member on and off stage over time.
-
-⌘Z / ⇧⌘Z undo and redo. ←/→ jump between keys; ⌘C, ⌘X, ⌘V copy, cut and paste.
-
-## 1.12 Lyrics, lip sync and MIDI
-
-An `.lrc` beside the music does two things.
-
-- **Lip sync from lyrics** (Clips menu) writes a mouth-morph VMD, syllable by
-  syllable onto the five MMD vowel shapes, from kana, hangul, hanzi, romaji,
-  pinyin or English. A bilingual `.lrc` sings the original line, not its
-  translation.
-- **Lyrics**, **Subtitles** and **Now Playing** effects draw it on screen;
-  *Subtitles* stacks a bilingual line over its translation, and *Vertical
-  Lyrics* sets it as a column of thin mincho down the side of the frame.
+An `.lrc` beside the music does two things. **Lip sync from lyrics** writes a
+mouth-morph VMD, syllable by syllable onto the five MMD vowels, from kana,
+hangul, hanzi, romaji, pinyin or English (a bilingual file sings the original).
+The **Lyrics**, **Subtitles**, **Now Playing** and **Vertical Lyrics** effects
+draw it on screen.
 
 A `.mid` gives effects the notes — *Note Fall* draws them as a piano roll.
 
-## 1.13 The AI art director
+## 1.11 The AI art director
 
-The **AI art director** works on the scene with you. Describe a mood, a light or
-a shot, or drop in a reference image; it reads the scene, changes it, and looks
-at the frame before it answers. It sets light, post, environment and camera,
-frames the shot, times effects and lamps to the song, takes cast
-members on and off stage, and assigns and tunes the looks on style groups. It
-also makes new looks — a grade, a tuned shader graph, a WGSL effect — and saves
-each to your drafts, so the scene can still be published. Publishing, sharing
-and exporting stay your clicks.
+The **AI** button (or **AI art director** in Find) opens a director that works
+on the scene with you. Describe a mood, a light or a shot, or drop in a
+reference image; it reads the scene, changes it, and looks at the frame before
+it answers. It sets light, post, environment and camera, times effects and
+lamps to the song, and assigns and tunes looks. New looks it makes — a grade, a
+graph, a WGSL effect — are saved to your drafts. Publishing, sharing and
+exporting stay your clicks.
 
-Open it with the **AI** button on the right edge, or **AI art director** in the
-command palette. The canvas stays in view while it works.
+- **Conversations** are tabs, kept in this browser; **+** starts one. A request
+  keeps running while you read another tab or close the panel.
+- **Reference images** — up to four per request, by button, paste or drop.
+- **Undo** / **Redo** under an answer take back or restore everything that
+  request changed; **Stop** ends one and keeps what it did.
 
-- **Conversations** sit in tabs; **+** starts a new one. A request keeps running
-  in its own tab while you read another, or with the panel closed, one request
-  at a time. Conversations are kept in this browser and survive a reload;
-  closing a tab deletes it.
-- **Reference images** — up to four per request, from the picture button, a
-  paste or a drop. An image sent with no words asks for its look.
-- **Undo** / **Redo** under the last answer take back, or put back, everything
-  that request changed. ⌘Z reaches it too, as one step.
-- **Tokens** — the conversation's total sits above the input; hover it for
-  input, cached and output.
-- **Stop** ends a request; changes made before it are kept.
+**Models and keys** (the gear) adds a service — Claude, OpenAI, Gemini,
+DeepSeek, Qwen, 通义千问, Grok, OpenRouter, or **Custom** (any OpenAI-compatible
+server, such as Ollama or LM Studio; let it accept the site). Your key stays in
+this browser, and requests go from it straight to the service.
 
-**Models and keys** (the gear in the panel header) picks the model.
+## 1.12 Export
 
-- **Add a service** — Claude, OpenAI, Gemini, DeepSeek, Qwen, 通义千问, Grok,
-  OpenRouter, or **Custom**: any server speaking the OpenAI Chat Completions API
-  at an address you give, such as Ollama or LM Studio on your own machine (let
-  it accept the site: `OLLAMA_ORIGINS` for Ollama, **Enable CORS** in LM
-  Studio). **Get a key** opens the service's key page.
-- **Add model** lists the service's recommended models; typing searches all of
-  them. Each model is checked as it is added. One marked **Text only** works
-  without reference images.
-- Your key stays in this browser, and every request on it goes from your
-  browser straight to the service.
-- **Premium** — on an account with the Premium plan, the top entry runs on
-  Reze Design's own key, with nothing to set up.
-
-## 1.14 Export
-
-**Render** sets the output, aspect (16:9, 9:16, 2.39:1, 1:1, 4:3, 3:2), quality (up to
-4K) and an optional range. While it is open, the viewport shows the frame that
-will be recorded.
+**Render** sets the output, aspect (16:9, 9:16, 2.39:1, 1:1, 4:3, 3:2), quality
+(up to 4K) and an optional range; the viewport shows the frame that will be
+recorded.
 
 | Output | For |
 | --- | --- |
@@ -378,58 +280,43 @@ will be recorded.
 | Alpha · PNG sequence | Transparent frames (Chrome: needs a folder) |
 | Alpha · WebM | Transparent video |
 
-**Bitrate** is the standard rate or double it, shown in Mbps at the chosen size
-(50 or 100 at 4K). **Codec** is H.264 or HEVC for MP4. HEVC is offered where the
-browser can encode it at that size, and encodes at the standard rate.
+**Bitrate** is standard or double; **Codec** H.264 or HEVC where the browser can
+encode it. Export renders frame by frame at 4× MSAA, so a slow machine makes the
+same file, and on Chromium it streams to disk. **AE composition script** rebuilds
+the camera in After Effects. **Capture PNG** saves the current frame — the way
+to make a thumbnail.
 
-Export renders frame by frame, offline, at 4× MSAA: a slow machine makes the same
-file, just more slowly, and the music lands on the same frame every time. On
-Chromium the file streams to disk as it encodes, so long 4K exports never need to
-fit in memory. **AE composition script** writes an After Effects script that
-rebuilds the camera for compositing.
+## 1.13 Publishing and the library
 
-**Capture PNG** saves the current frame — the intended way to make a thumbnail.
+**Accounts.** Sign in with Google, GitHub, or a code sent to your email; one
+email is one account. On first sign-in you choose your name, used in every link.
+You can set it once; after that an admin can change it.
 
-## 1.15 Publishing and the library
-
-**Accounts.** Sign in with Google, GitHub, or a six-digit code sent to your email.
-One email is one account however you sign in. On first sign-in you pick your
-name, which appears in every link and can be set once.
-
-**Publishing a scene** uploads its models, motion and music so it plays in other
-browsers. Check each model's terms first: many ship with a 利用規約 (terms of
-use), and **再配布禁止 — no redistribution — is common**; publishing counts as
-redistribution, a rendered video does not. The dialog asks for a name, tags, a
-thumbnail and a **借物表** (credits list) naming every model, motion, effect and
-track with its author:
+**Publishing a scene** uploads its models, motion and music. Check each model's
+利用規約 (terms of use) first: **再配布禁止 (no redistribution) is common**, and
+publishing counts as redistribution where a rendered video does not. The dialog
+asks for a name, tags, a thumbnail and a **借物表** (credits list) naming every
+model, motion, effect and track with its author:
 
 ```
 Model: Tda式初音ミク・アペンド by Tda
 Motion: … by …
-Camera: … by …
 Music: … by …
 ```
 
-A scene can be **public** or **private**. The link is `reze.design/<name>/<id>`
-and never changes: renaming the scene or yourself keeps it working, and
-republishing (**Update**) keeps its views and likes. Grades, effects and graphs
-the scene uses must be published first, and a public scene cannot use private
-ones.
+A scene is **public** or **private**, at `reze.design/<name>/<id>` for good:
+renaming keeps the link, and **Update** keeps its views and likes. The looks it
+uses must be published first, and a public scene cannot use private ones. A
+public scene can be **Display only**: others watch, orbit and like it, but
+cannot open it in the editor.
 
-A public scene can also be **Display only**: others watch, orbit and like it,
-and its page has no **Open in editor**. The gallery and the scene page mark it,
-and your own **Edit** still opens it. Switch it either way when you update.
+**The library** holds grades, graphs, effects and scenes — built-in, community
+and your own — filtered by **All**, **Yours** and **Liked**, sorted **Trending**
+(recent likes and use, with new work leading) or **New**. **Open in editor**
+brings a scene in as your own copy, credits included. Each maker has a page at
+`reze.design/<name>`.
 
-**The library** holds grades, shader graphs, effects and scenes — built-in,
-community and your own — filtered by All, Local, Community, Built-in, Yours and
-Liked.
-
-**The scene gallery** and a scene's page let anyone orbit, play and like it.
-**Open in editor** brings the whole scene into your editor as your own copy
-(named `… - fork`), with its credits. Each maker has a page at
-`reze.design/<name>` listing their scenes, effects, graphs and grades.
-
-## 1.16 When something goes wrong
+## 1.14 When something goes wrong
 
 | Symptom | Cause |
 | --- | --- |
@@ -439,11 +326,10 @@ Liked.
 | Motion plays, model stands still | Motion on another model's slot, or non-standard bone names |
 | Feet slide or sink | Proportions differ from the model the motion was made for |
 | Camera will not orbit | A camera motion is driving it — switch to free orbit |
-| Publish is blocked | The scene uses an unpublished or private grade, effect or graph; the dialog names it |
-| Publish fails | The error names the stage: packing (missing asset), uploading (bundle over 2 GB, connection), publishing (signed out) |
+| Publish is blocked | The scene uses an unpublished or private look; the dialog names it |
+| Publish fails | The error names the stage: packing (missing asset), uploading (over 2 GB, connection), publishing (signed out) |
 
-Export is slow by design: it renders every frame at full quality. Iterate at
-1080p on a short range, then do the final pass at 4K.
+Export is slow by design. Iterate at 1080p on a short range, then render 4K.
 
 ---
 
@@ -626,7 +512,7 @@ pattern stays put when the camera moves. For something the character stands
 | `rzLightCount()` · `rzLightPos/Color/Radius/Aim/Cone(i)` | The scene's lamps |
 | `rzHash11/21/31/13` · `rzValueNoise(p)` · `rzCurlNoise(p)` · `rzFalloff(d, r)` | Hashes, noise, and a falloff that is exactly 0 at `r` |
 
-**Which characters an effect is on is the scene's call** (§1.8, *On models*).
+**Which characters an effect is on is the scene's call** (§1.7, *On models*).
 `rzSubject(0)` is the first of those, so write the loop and let the scene aim it.
 Loop to the count functions, never to constants.
 
@@ -1014,13 +900,15 @@ Grades, effects and graphs share one lifecycle.
 | Light → Sun | shadow, colour, strength, azimuth, elevation | 0–6, 0–360°, 0–90° |
 | Light → Lamps | on, type (point/spot), colour, intensity, radius, X/Y/Z; for a spot: pattern, cone, blend, pitch, yaw, aim at character | cone 1–180°, blend 0–1 |
 | Post → Grade | preset, intensity | 0–1, remembered per preset |
-| Post → Tone | Standard / Filmic / AgX, exposure | — |
+| Post → Tone | Standard / Filmic / AgX, exposure, grain | — |
 | Post → Bloom | intensity, threshold, radius | 0 = off |
 | Post → Outline | on, width, override color | width 0–5 |
+| Post → Rim | on, colour, width | — |
+| Eyes | look at camera, turn head, eyes through hair, auto blink, jelly eyes | — |
 | Cast → gear | scale, position, rotation, shadow | 0.05–10×, ±50, ±180° |
-| Environment → Ground | show, colour, opacity, size, height, fade, grid lines | opacity 0–1 |
-| Environment → Stage | PMX folder / GLB file, scale, position | 0.05–10×, ±50 |
-| Camera → Lens | follow + bone, FOV, distance, azimuth, elevation, target | — |
+| Set → Ground | show, colour, opacity, size, height, fade, grid lines, mirror | opacity 0–1 |
+| Set → Stage | PMX folder / GLB file, scale, position | 0.05–10×, ±50 |
+| Camera → Orbit · On body | FOV, distance, azimuth, elevation, target, roll; follow + bone | — |
 | Camera → Focus | depth of field, strength | — |
 | Physics | simulate, gravity, ground collision, wind, frequency, direction | — |
 
