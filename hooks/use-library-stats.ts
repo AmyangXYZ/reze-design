@@ -78,7 +78,7 @@ export function prefetchLibraryStats(): void {
 /** A just-published row, so its card has a working heart before any refetch —
  *  without an entry there is nothing to like, and the count reads as dead. */
 export function noteItemPublished(id: string): void {
-  cache = { ...(cache ?? {}), [id]: { likeCount: 0, scenes: 0, exports: 0, trend: trendScore([Date.now()]) } }
+  cache = { ...(cache ?? {}), [id]: { likeCount: 0, scenes: 0, exports: 0, trend: trendScore(Date.now()) } }
   notify()
 }
 

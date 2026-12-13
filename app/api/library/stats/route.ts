@@ -125,7 +125,7 @@ const sharedStats = unstable_cache(
       out[i.id] = {
         likeCount: i.likeCount,
         scenes: scenesUsing.get(i.id) ?? 0,
-        trend: trendScore([i.createdAt.getTime(), ...(events.get(i.id) ?? [])]),
+        trend: trendScore(i.createdAt.getTime(), events.get(i.id) ?? []),
       }
     return out
   },
