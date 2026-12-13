@@ -18,7 +18,7 @@ import { alias } from "drizzle-orm/pg-core"
 import { hasDatabase, db, schema } from "@/lib/db"
 import { LIBRARY_TAG } from "@/lib/public-pages"
 import { publicJson } from "@/lib/cdn"
-import { TREND_HALF_LIFE, isDefaultLook, trendScore } from "@/lib/trend"
+import { TREND_HALF_LIFE, isDefaultLook, publishWeight, trendScore } from "@/lib/trend"
 
 /** Everyone's counts for an item. Whether you liked it is /api/library/mine. */
 export type SharedStats = { likeCount: number; scenes: number; trend: number }
@@ -125,7 +125,7 @@ const sharedStats = unstable_cache(
       out[i.id] = {
         likeCount: i.likeCount,
         scenes: scenesUsing.get(i.id) ?? 0,
-        trend: trendScore(i.createdAt.getTime(), events.get(i.id) ?? []),
+        trend: trendScore(i.createdAt.getTime(), events.get(i.id) ?? [], publishWeight(i.kind)),
       }
     return out
   },

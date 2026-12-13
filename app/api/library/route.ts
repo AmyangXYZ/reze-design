@@ -10,7 +10,7 @@ import { auth } from "@/lib/auth"
 import { hasDatabase, db, schema } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
 import { nameClash } from "@/lib/db/names"
-import { TREND_EPOCH, TREND_HALF_LIFE, TREND_PUBLISH_LEAD } from "@/lib/trend"
+import { TREND_EPOCH, TREND_HALF_LIFE, TREND_PUBLISH_SCENE } from "@/lib/trend"
 import { LIBRARY_TAG, peopleOf, refreshLibrary, refreshMakerPages, refreshPeople } from "@/lib/public-pages"
 import { normalizeName, withGraphName, type LibraryKind } from "@/lib/library"
 import type { Visibility } from "@/lib/db/schema"
@@ -211,14 +211,14 @@ async function galleryPage(
   shelf: { facet: "yours" | "liked"; viewerId: string } | null,
   only: { tag: string | null; maker: string | null } = { tag: null, maker: null },
 ) {
-  // Trending is lib/trend.ts's score — the publish (worth TREND_PUBLISH likes,
-  // stated as a later time) and every like, each halving every
+  // Trending is lib/trend.ts's score — the publish (a scene's weight,
+  // TREND_PUBLISH_SCENE, stated as a later time) and every like, each halving every
   // TREND_HALF_LIFE — summed in SQL so the gallery pages by it. On the
   // fixed epoch the value is a constant between events, which is what lets it
   // be the cursor and sit in the cache.
   const units = (at: SQL) => sql`(extract(epoch from ${at}) * 1000 - ${TREND_EPOCH}) / ${TREND_HALF_LIFE}`
   const hot = sql<number>`ln(
-    power(2::float8, ${units(sql`${schema.libraryItems.createdAt}`)} + ${TREND_PUBLISH_LEAD / TREND_HALF_LIFE}::float8)
+    power(2::float8, ${units(sql`${schema.libraryItems.createdAt}`)} + ${Math.log2(TREND_PUBLISH_SCENE)}::float8)
     + coalesce((select sum(power(2::float8, ${units(sql`l.created_at`)})) from likes l where l.item_id = ${schema.libraryItems.id}), 0)
   ) / ln(2)`
   const order = sort === "new" ? desc(schema.libraryItems.createdAt) : sort === "top" ? desc(schema.libraryItems.likeCount) : desc(hot)

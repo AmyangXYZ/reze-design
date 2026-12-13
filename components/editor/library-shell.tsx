@@ -13,7 +13,7 @@
 // Provenance is still reachable — the rail filters by maker — it just stopped
 // being the structure.
 
-import { trendScore } from "@/lib/trend"
+import { publishWeight, trendScore } from "@/lib/trend"
 import { Button } from "@/components/ui/button"
 import { PublishSwitch } from "@/components/editor/publish-switch"
 import { STAGE_BOUND_TAG } from "@/lib/effects"
@@ -78,7 +78,7 @@ export type BrowseFacet = LibraryFacet
 // item the stats do not know yet (a draft, or before they load) scores on its
 // own date alone, which is where it would start anyway.
 function hotScore(item: BrowseItem, trend: number | undefined): number {
-  return typeof trend === "number" && Number.isFinite(trend) ? trend : trendScore(publishedAt(item))
+  return typeof trend === "number" && Number.isFinite(trend) ? trend : trendScore(publishedAt(item), [], publishWeight(item.kind))
 }
 
 /** When it was published. An undated draft is brand new; an undated built-in

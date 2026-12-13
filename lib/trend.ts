@@ -2,8 +2,8 @@
 // person publishing a scene that wears it — starts at weight 1 and halves every
 // TREND_HALF_LIFE; a like on someone else's scene that wears a preset counts
 // half for that preset. The publish itself is an event worth TREND_PUBLISH
-// likes: a small start, so new work is in the running, but what people use
-// and like decides it. At 8 a day-old effect nobody had touched outranked
+// likes (TREND_PUBLISH_SCENE for a scene): a small start, so new work is in
+// the running, but what people use and like decides it. At 8 a day-old effect nobody had touched outranked
 // Sticker Outline's months of use; New is where the newest work is listed.
 // An item's score is the sum.
 //
@@ -14,20 +14,24 @@
 
 export const TREND_EPOCH = Date.parse("2026-01-01T00:00:00Z")
 export const TREND_HALF_LIFE = 14 * 86_400_000
-/** What the publish weighs, in likes. Stated as the publish moved
- *  log2(TREND_PUBLISH) half-lives later, which is how the SQL reads it. */
+/** What the publish weighs, in likes, for a grade, graph or effect. */
 export const TREND_PUBLISH = 2
-/** The publish as an event time: later by log2(TREND_PUBLISH) half-lives,
- *  which multiplies its weight by TREND_PUBLISH exactly. */
-export const TREND_PUBLISH_LEAD = Math.log2(TREND_PUBLISH) * TREND_HALF_LIFE
+/** ...and for a scene: one event, as it always was. The gallery has a Latest
+ *  row of its own, and its order was right before the presets' changed. */
+export const TREND_PUBLISH_SCENE = 1
+
+/** What this kind's publish weighs, in likes. */
+export const publishWeight = (kind: string) => (kind === "scene" ? TREND_PUBLISH_SCENE : TREND_PUBLISH)
 
 /** One event's log2 weight. */
 export const trendUnits = (t: number) => (t - TREND_EPOCH) / TREND_HALF_LIFE
 
-/** log2 of the summed weights: the publish at `published` and the other
- *  events at `events` (ms). */
-export function trendScore(published: number, events: number[] = []): number {
-  const units = [published + TREND_PUBLISH_LEAD, ...events].map(trendUnits)
+/** log2 of the summed weights: the publish at `published`, worth `weight`
+ *  likes, and the other events at `events` (ms). The publish's weight is
+ *  stated as a later time — log2(weight) half-lives on — which multiplies it
+ *  by exactly that and keeps the score one sum on the fixed epoch. */
+export function trendScore(published: number, events: number[] = [], weight = TREND_PUBLISH): number {
+  const units = [published + Math.log2(weight) * TREND_HALF_LIFE, ...events].map(trendUnits)
   const top = Math.max(...units)
   return top + Math.log2(units.reduce((s, u) => s + 2 ** (u - top), 0))
 }

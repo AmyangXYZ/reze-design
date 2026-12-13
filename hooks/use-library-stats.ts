@@ -10,7 +10,7 @@
 // records what it uses by id. A draft simply has no row on the server yet, which
 // is why its heart is inert rather than a special case here.
 
-import { trendScore } from "@/lib/trend"
+import { publishWeight, trendScore } from "@/lib/trend"
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { useSession } from "@/lib/auth-client"
 import { fetchJson, retryLater, retrySettled } from "@/lib/net"
@@ -77,8 +77,8 @@ export function prefetchLibraryStats(): void {
 
 /** A just-published row, so its card has a working heart before any refetch —
  *  without an entry there is nothing to like, and the count reads as dead. */
-export function noteItemPublished(id: string): void {
-  cache = { ...(cache ?? {}), [id]: { likeCount: 0, scenes: 0, exports: 0, trend: trendScore(Date.now()) } }
+export function noteItemPublished(id: string, kind = "effect"): void {
+  cache = { ...(cache ?? {}), [id]: { likeCount: 0, scenes: 0, exports: 0, trend: trendScore(Date.now(), [], publishWeight(kind)) } }
   notify()
 }
 

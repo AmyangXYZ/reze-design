@@ -575,7 +575,7 @@ function ShareSceneForm({
                                 onPublished={(item) => {
                                   // The libraries' own promotion: the draft now lives on the server.
                                   addCommunityItem(item)
-                                  noteItemPublished(item.id)
+                                  noteItemPublished(item.id, "scene")
                                   if (u.draft) removeDraft(u.kind, u.draft.id)
                                   onLookPublished(u.kind, u.name, item)
                                   setLooksPublished((n) => n + 1)
