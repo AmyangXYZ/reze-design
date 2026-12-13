@@ -73,7 +73,7 @@ export type BrowseFacet = LibraryFacet
 // ── Ranking ──────────────────────────────────────────────────────────────────
 //
 // Trending is lib/trend.ts's score, computed with the stats: the publish (worth
-// several likes), the likes, and other people's picks, each fading by half
+// a couple of likes), the likes, and other people's picks, each fading by half
 // every two weeks. An
 // item the stats do not know yet (a draft, or before they load) scores on its
 // own date alone, which is where it would start anyway.

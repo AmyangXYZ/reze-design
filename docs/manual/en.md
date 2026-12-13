@@ -312,7 +312,7 @@ cannot open it in the editor.
 
 **The library** holds grades, graphs, effects and scenes — built-in, community
 and your own — filtered by **All**, **Yours** and **Liked**, sorted **Trending**
-(recent likes and use, with new work leading) or **New**. **Open in editor**
+(recent likes and use) or **New**. **Open in editor**
 brings a scene in as your own copy, credits included. Each maker has a page at
 `reze.design/<name>`.
 
