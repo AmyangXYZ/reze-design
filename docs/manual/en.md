@@ -658,6 +658,32 @@ stamps her pose into it on an interval and lets it fade. It needs a
 frame, not both. Stateful like the grid: an export starting mid-scene starts
 from an empty one.
 
+### Making it look right
+
+Most effects are asked for with a reference: a few frames, a clip, a name
+("an afterimage", "a bokeh opening"). The mistakes are the same every time.
+
+- **Build what the reference shows, and nothing more.** Write down what is in
+  the frames — shapes, how many, how big, soft or hard, flat or shaded,
+  colours — and what is *not*: no motion, no dark start, no outline. An effect
+  with a name is a standard thing; build the standard thing.
+- **Start plain: still, flat, there from the first frame.** Drift, flicker,
+  rims, depth and camera moves are added when asked for. Never dim the scene
+  so the effect reads.
+- **What it is named for carries it.** Light spots are about the spots; the
+  blur under them stays slight.
+- **Short, and eased.** An opening or a hit is about a second. Slow to start
+  and quick to finish; a linear ramp looks mechanical, and separate beats
+  (hold, then go) read as a freeze.
+- **What belongs to the world stays in it.** A prop takes X/Y/Z dials and
+  does not follow her; a distance is in world units through `rzProject`, so it
+  holds when the camera zooms.
+- **Light or matter.** Smoke and anything that darkens needs the default
+  alpha-over layer; `#layer additive` is for light only, and over a pale
+  backdrop it washes to white.
+- **Changing it: only what was named.** "Too long" is the length. Polish
+  means closer to the reference, not more parts.
+
 ### Making it fast
 
 This runs every frame behind a full character render, at up to 4K.
@@ -702,6 +728,8 @@ Every built-in is commented with the mistake it avoids.
 | *Laser Eyes* · *Laser Stare* | `rzSubject().gaze`, lights on the face |
 | *Sticker Outline* · *Holy Light* · *Bloody Ash* · *Red Rain* | `rzCastDistance` — outlines and rims off the silhouette |
 | *Holo Card* | `rzSceneFrame` — a filter carrying every other effect |
+| *Bokeh Opening* | `rzSceneFrame` blurred under flat light spots; one eased move, then nothing |
+| *Afterimage* · *Doubles* | A kept frame; `rzCastDistance` at an offset, spaced in world units |
 | *Stained Glass* | `rzSceneFrame` with `rzCastDistance` — the cast redrawn as leaded glass |
 | *Mosaic* | `#anchor` points through `rzProject`; a filter over part of the frame |
 | *CRT Glitch* · *Line Art* · *Manga* · *8-Bit* | Rereading the frame; *8-Bit* uses `rzObjectAt` |
