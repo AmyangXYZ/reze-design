@@ -14,8 +14,8 @@ camera push, depth layers) and had it rejected.
 
 Sections 1, 2 and 5 are for anyone writing an effect, in the editor's own
 effect editor as much as here. Sections 3 and 4 describe the maintainer's
-set-up: the harnesses under `analysis/` are git-ignored, and the row scripts
-write to the stock account's database. Without them, compile and look in the
+set-up: effect sources under `analysis/` are git-ignored, and
+`scripts/db-effect.mjs` writes to the stock account's database. Without them, compile and look in the
 editor (**Effect library → New effect**, ⌘Enter) and publish from the card.
 
 ## 1. Read the reference before writing anything
@@ -61,6 +61,15 @@ Start with the least: what the frames show and nothing else.
   and never follows her; a gap between copies is in world units at her depth
   so it holds under zoom; a mark on her face goes between the eyes
   (左目/右目), not at 頭, which is inside the skull.
+- **What is on her moves with her.** A pattern on her body is built from her
+  (bones, `rzWorldPos`), not from the screen: screen-bound marks slide and
+  jitter when she dances or the camera turns. And it runs on its own clock,
+  not the animation's speed.
+- **Every character, not the first.** Loop `rzSubjectCount()`; a
+  silhouette, frost or mirror that shows one of three characters is a bug.
+- **Anime, not plastic.** Flat colour and clean shapes over specular 3D
+  shading; "cheap", "cartoon" and "plastic" all mean the shading is wrong for
+  the scene, not that it needs more of it.
 - **Realism needs darkness.** Fire, smoke, anything that must darken: an
   alpha-over layer. Light only: `#layer additive`. Over the demo's light
   backdrop additive washes to white, so particles there use normal blending.
@@ -83,15 +92,17 @@ one output folder that is overwritten each run.
    `cp analysis/<topic>/<topic>.wgsl analysis/wgsl-compile/effect.wgsl && bash analysis/wgsl-compile/run.sh`
    wants `WGSL OK` and `pipeline OK` (plus `history pipeline OK` with
    `historyStep`). It does not check `lightEmit`; the site install does.
-2. **Film it on reze.design**, never in a stand-in sim. Copy
-   `analysis/bokeh-open/site/shot.mjs` (it re-installs the effect just before
-   the first frame so the clock starts there). `STEP`/`SPAN` in seconds,
-   `PARAMS='{"LENGTH":10}'` sets dials, `DARK=1` for a night backdrop.
+2. **Film it on reze.design**, never in a stand-in sim:
+   `node scripts/site-shot.mjs analysis/<topic>/<topic>.wgsl` writes frames
+   and one `sheet.jpg` into `analysis/<topic>/shots/`. It installs the effect
+   again just before the first frame, so the clock starts there. `STEP`/`SPAN`
+   in seconds, `PARAMS='{"LENGTH":10}'` sets dials, `DARK=1` a night backdrop,
+   `CAMERA='{"distance":52}'` frames it (the script's header lists the rest).
    - A short effect cannot be filmed at speed: stretch its length dial to
      ~10 s and film that.
-   - **One Chrome at a time**, and other agents film too: take the lock
-     (`until mkdir analysis/.chrome-lock 2>/dev/null; do sleep 5; done`, then
-     `rmdir` it on exit). Without it runs return no frames or hang.
+   - **One Chrome at a time**, and other agents film too. The script takes
+     the shared lock (`analysis/.chrome-lock`) itself; an older harness run
+     without it returns no frames or hangs.
    - Check over the demo's light backdrop *and* a dark one.
 3. **Tile the frames into one sheet and read it** beside the reference's
    frames, aligned on the same moment. For a painting or photo, compare by
@@ -102,14 +113,16 @@ one output folder that is overwritten each run.
 
 ## 4. Hand it over
 
-- `scripts/db-add-<name>.mjs` (copy `scripts/db-add-bokeh-open.mjs`): name,
-  `nameZh`, a **one-sentence** description in each language, tags in both.
-  `--write` makes or updates a **private** row on the stock account.
+- Write the card beside the WGSL, `analysis/<topic>/<topic>.json`: `name`
+  (short and plain), `nameZh`, a **one-sentence** `description` and
+  `descriptionZh`, `tags` in both languages. Then
+  `node --env-file=.env.local scripts/db-effect.mjs analysis/<topic>/<topic>.wgsl --write`
+  makes or updates a **private** row on the stock account (no flag: a dry run).
 - `npm run db:refresh` so reze.design serves it (add
   `-- http://localhost:3000` only if the user says they are on dev).
 - Tell the user: a scene keeps its saved dial values, so after a changed
   default they remove and re-add the effect.
-- **Public only on their word** ("publish this"): `--write --public`, refresh,
+- **Public only on their word** ("publish this"): add `--public`, refresh,
   confirm it is in `https://reze.design/api/library/stock`. Nothing is
   committed for an effect; the row is the product.
 - Save a `<name>-status` memory: the row id, the files, and every verdict
