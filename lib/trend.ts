@@ -2,7 +2,7 @@
 // person publishing a scene that wears it — starts at weight 1 and halves every
 // TREND_HALF_LIFE; a like on someone else's scene that wears a preset counts
 // half for that preset. The publish itself is an event worth TREND_PUBLISH
-// likes (TREND_PUBLISH_SCENE for a scene): a small start, so new work is in
+// likes (TREND_PUBLISH_SCENE, more, for a scene): a small start, so new work is in
 // the running, but what people use and like decides it. At 8 a day-old effect nobody had touched outranked
 // Sticker Outline's months of use; New is where the newest work is listed.
 // An item's score is the sum.
@@ -16,9 +16,10 @@ export const TREND_EPOCH = Date.parse("2026-01-01T00:00:00Z")
 export const TREND_HALF_LIFE = 14 * 86_400_000
 /** What the publish weighs, in likes, for a grade, graph or effect. */
 export const TREND_PUBLISH = 2
-/** ...and for a scene: one event, as it always was. The gallery has a Latest
- *  row of its own, and its order was right before the presets' changed. */
-export const TREND_PUBLISH_SCENE = 1
+/** ...and for a scene: much more. A scene is looked at for a few days and
+ *  moves on, while a preset is used for months, so the gallery's Trending
+ *  leads with new scenes and lets likes hold the ones people keep coming to. */
+export const TREND_PUBLISH_SCENE = 8
 
 /** What this kind's publish weighs, in likes. */
 export const publishWeight = (kind: string) => (kind === "scene" ? TREND_PUBLISH_SCENE : TREND_PUBLISH)

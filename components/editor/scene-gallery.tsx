@@ -582,6 +582,8 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
 
   const browse = useLibraryBrowse<GalleryRow>(items, numbers, {
     initialFacet: opensOn,
+    // Trending, always: the gallery's own order, never a library's sort.
+    sort: "hot",
     // Counts and tags span the whole gallery; this client holds one page of it.
     counts: counts ?? undefined,
     tagCounts: tags,

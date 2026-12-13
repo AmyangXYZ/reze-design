@@ -185,6 +185,10 @@ export function useLibraryBrowse<T extends BrowseItem>(
     /** Fired when the rail changes facet. The gallery fetches a page per facet
      *  and paints its cache here, in the event rather than in an effect. */
     onFacetChange?: (facet: BrowseFacet) => void
+    /** An ordering of its own, in place of the one the libraries share. The
+     *  gallery ranks scenes by itself: a Trending or New picked in a library
+     *  must not change which scene opens the gallery. */
+    sort?: SortKey
   } = {},
 ) {
   const { initialFacet = "all", displayName, searchText, counts: givenCounts, tagCounts, makerCounts, onFacetChange } = opts
@@ -199,7 +203,8 @@ export function useLibraryBrowse<T extends BrowseItem>(
   )
   const [tag, setTag] = useState<string | null>(null)
   const [maker, setMaker] = useState<string | null>(null)
-  const { key: sort, dir } = useSyncExternalStore(subscribeSort, () => sortValue, () => SORT_SERVER)
+  const shared = useSyncExternalStore(subscribeSort, () => sortValue, () => SORT_SERVER)
+  const { key: sort, dir } = opts.sort ? { key: opts.sort, dir: SORT_DIR[opts.sort] } : shared
 
   /** One click sorts by a column; a second reverses it. */
   const setSort = useCallback((key: SortKey) => {
