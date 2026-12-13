@@ -623,6 +623,9 @@ fn rzGridTexel() -> f32 { return 1.0 / 256.0; }
 fn rzGridFrame() -> i32 { return 0; }
 fn rzGrid(uv: vec2f) -> vec4f { return vec4f(0.0); }
 fn rzGridPrev(uv: vec2f) -> vec4f { return vec4f(0.0); }
+// Nor a kept frame (historyStep): nothing on a card writes one.
+fn rzHistory(uv: vec2f) -> vec4f { return vec4f(0.0); }
+fn rzHistoryPrev(uv: vec2f) -> vec4f { return vec4f(0.0); }
 
 /** The widest line as a fraction of the frame. The stand-in line is 12 blocks
  *  at aspect 8, a little over half. */

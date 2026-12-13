@@ -507,6 +507,7 @@ where it draws** — there is no layer setting.
 | `fn trailWidth` · `trailShade` | Ribbons along the recorded paths of bones |
 | `fn lightEmit` | Point lights that shade the scene |
 | `fn gridStep` | A simulation grid that persists between frames |
+| `fn historyStep` | A frame-sized picture kept from one frame to the next |
 | `#mirror` | A planar mirror — no function at all |
 
 `background` and `foreground` together are one effect (a storm: dark sky, rain in
@@ -746,6 +747,30 @@ fn gridStep(uv: vec2f, prev: vec4f, dt: f32) -> vec4f {
 
 Default 256, maximum 1024. The one stateful mount: an export starting mid-scene
 starts from an empty grid. *Dry Ice* and *Water* are fluids built on it.
+
+### A kept frame
+
+```wgsl
+fn historyStep(uv: vec2f, time: f32, dt: f32) -> vec4f {
+  var h = rzHistoryPrev(uv);                        // what you kept last frame
+  h.a = max(h.a - dt, 0.0);                         // let it fade
+  if (rzCastDistance(uv) <= 0.0) { h = vec4f(rzSceneDisplay(uv), 1.0); }
+  return h;                                         // four floats, yours
+}
+```
+
+| Helper | Gives you |
+| --- | --- |
+| `rzHistory(uv)` · `rzHistoryPrev(uv)` | The kept picture in `background`/`foreground`; last frame's inside `historyStep` |
+
+A picture the size of the frame that the effect writes once a frame, after the
+scene is drawn and before its own `background`/`foreground` — so the step can
+read the scene (`rzSceneDisplay`, `rzCastDistance`, depth) and what it kept
+last time. Trails, echoes and smears of what was on screen: *Afterimage*
+stamps her pose into it on an interval and lets it fade. It needs a
+`background` or `foreground` to show it, and an effect has a grid or a kept
+frame, not both. Stateful like the grid: an export starting mid-scene starts
+from an empty one.
 
 ### Making it fast
 

@@ -422,6 +422,7 @@ fn foreground (§2.3)，带有场景深度
 | `fn trailWidth` · `trailShade` | 沿骨骼运动轨迹的光带 |
 | `fn lightEmit` | 照亮场景的点光源 |
 | `fn gridStep` | 跨帧保留状态的模拟网格 |
+| `fn historyStep` | 一张与画面同大、逐帧保留的图 |
 | `#mirror` | 平面镜，不需要任何函数 |
 
 同时定义 `background` 和 `foreground` 是一个特效（例如暴风雨：暗色天空加前方的雨）。
@@ -631,6 +632,27 @@ fn gridStep(uv: vec2f, prev: vec4f, dt: f32) -> vec4f {
 
 默认 256，最大 1024。这是唯一有状态的挂载点：从场景中间开始的导出会从空网格开始。*Dry Ice* 和
 *Water* 是基于它的流体效果。
+
+### 保留的画面
+
+```wgsl
+fn historyStep(uv: vec2f, time: f32, dt: f32) -> vec4f {
+  var h = rzHistoryPrev(uv);                        // what you kept last frame
+  h.a = max(h.a - dt, 0.0);                         // let it fade
+  if (rzCastDistance(uv) <= 0.0) { h = vec4f(rzSceneDisplay(uv), 1.0); }
+  return h;                                         // four floats, yours
+}
+```
+
+| 函数 | 返回 |
+| --- | --- |
+| `rzHistory(uv)` · `rzHistoryPrev(uv)` | 在 `background`/`foreground` 中是保留的画面；在 `historyStep` 中是上一帧的 |
+
+一张与画面同大的图，效果每帧写一次：在场景画完之后、自己的 `background`/`foreground`
+之前，所以这一步能读到场景（`rzSceneDisplay`、`rzCastDistance`、深度）和上一帧保留的内容。
+适合拖影、残影这类“画面上曾经有过什么”的效果：*Afterimage* 每隔一段时间把角色的姿势印上去，
+再让它淡出。它需要 `background` 或 `foreground` 来显示，并且一个效果只能有网格或保留的画面
+之一。和网格一样有状态：从场景中间开始的导出会从空白开始。
 
 ### 性能
 
