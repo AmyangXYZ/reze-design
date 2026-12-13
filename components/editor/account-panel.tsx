@@ -360,8 +360,9 @@ function HandleField({ current }: { current: string }) {
   const { refetch } = useSession()
   const [value, setValue] = useState(current)
   const [state, setState] = useState<"idle" | "saving" | "saved" | string>("idle")
-  // The suggested handle is a real answer, so confirming it unchanged is allowed —
-  // it claims the name and closes the question for good.
+  // A suggested handle drawn from the person's own name is a real answer, so
+  // confirming it unchanged is allowed. The generic artist-N is not: the server
+  // refuses it (isGeneric), since the claim is spent once and for good.
   const valid = !!value.trim()
 
   const save = async () => {
@@ -390,7 +391,9 @@ function HandleField({ current }: { current: string }) {
           ? t.account.handleReserved
           : error === "already-set"
             ? t.account.handleFixed
-            : t.account.handleInvalid,
+            : error === "generic"
+              ? t.account.handleGeneric
+              : t.account.handleInvalid,
     )
   }
 

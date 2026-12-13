@@ -56,7 +56,7 @@ const en = {
     handle: "User name",
     handleTitle: "Choose your name",
     handleHint: "Your public name on anything you publish, and the first part of every scene link.",
-    handleOnce: "You can set this once — it can't be changed later.",
+    handleOnce: "You can set this once, and only an admin can change it after.",
     handleSave: "Save",
     handleTaken: "That name is taken.",
     handleInvalid: "3–24 characters: letters, numbers, dash or underscore.",
@@ -71,6 +71,7 @@ const en = {
     // Distinct from `likesEarned`: that is what others gave YOUR work, this is
     // what you gave theirs. Two different sets, so two different rows.
     handleFixed: "Your name is set and can't be changed.",
+    handleGeneric: "Pick a name of your own; artist-numbers are placeholders.",
   },
   gallery: {
     title: "Gallery",
@@ -1339,7 +1340,7 @@ const zh: Dictionary = {
     handle: "用户名",
     handleTitle: "选择你的用户名",
     handleHint: "你发布内容时对外显示的名称，也是每个场景链接的第一段。",
-    handleOnce: "只能设置一次，之后无法更改。",
+    handleOnce: "只能设置一次，之后只有管理员可以更改。",
     handleSave: "保存",
     handleTaken: "该用户名已被占用。",
     handleInvalid: "3–24 个字符：字母、数字、短横线或下划线。",
@@ -1352,6 +1353,7 @@ const zh: Dictionary = {
     profile: "个人主页",
     likesEarned: "获赞",
     handleFixed: "用户名已设置，无法更改。",
+    handleGeneric: "请起一个自己的名字，artist-数字只是占位名。",
   },
   gallery: {
     title: "画廊",

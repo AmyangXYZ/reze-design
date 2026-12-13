@@ -35,6 +35,13 @@ export function validate(name: string): string | null {
   return null
 }
 
+/** The generic handle suggest() falls back to: artist, artist-12, artist-1a2b3c4d.
+ *  A placeholder, not a name anyone chose — so it can never be the one handle
+ *  an account claims. Confirming it as offered used to lock people into it. */
+export function isGeneric(name: string): boolean {
+  return /^artist(-(\d+|[0-9a-f]{8}))?$/.test(name)
+}
+
 export async function isTaken(name: string, exceptUserId?: string): Promise<boolean> {
   const rows = await db.select({ id: user.id }).from(user).where(eq(user.username, name)).limit(1)
   return rows.length > 0 && rows[0].id !== exceptUserId

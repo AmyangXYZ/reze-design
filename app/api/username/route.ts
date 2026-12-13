@@ -9,7 +9,7 @@ import { hasDatabase, db } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
 import { libraryItems } from "@/lib/db/schema"
 import { refreshEveryItem, refreshMakerPages } from "@/lib/public-pages"
-import { isTaken, normalize, validate } from "@/lib/username"
+import { isGeneric, isTaken, normalize, validate } from "@/lib/username"
 
 export async function POST(request: Request) {
   // No database configured — see lib/db. Nothing to publish to, and nothing to
@@ -34,6 +34,8 @@ export async function POST(request: Request) {
   const wanted = normalize(username)
   const shapeError = validate(wanted)
   if (shapeError) return NextResponse.json({ error: shapeError }, { status: 400 })
+  // The one claim an account gets is spent on a real name, never the placeholder.
+  if (isGeneric(wanted)) return NextResponse.json({ error: "generic" }, { status: 400 })
 
   // Checked here for a clean message, but the column's UNIQUE constraint is what
   // actually decides — two people claiming the same handle at once must not both
