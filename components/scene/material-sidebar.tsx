@@ -150,13 +150,13 @@ export const MaterialsPanel = memo(function MaterialsPanel({
   const [dragMat, setDragMat] = useState<string | null>(null)
   // The material whose normal-map popover is open.
   const [normalFor, setNormalFor] = useState<string | null>(null)
-  /** Why a normal map would not show on a material of this group: eyes and
-   *  hair shade as authored (the engine leaves them out), and a look that
+  /** Why a normal map would not show on a material of this group: eyes
+   *  shade as authored (the engine leaves them out), and a look that
    *  reads a normal map of its own would tilt the surface twice. */
   const normalOff = (groupId: string | null): string | null => {
     const g = groupId ? groups.find((x) => x.id === groupId) : undefined
     if (!g) return null
-    if (isProtected(g)) return t.materials.normalOffPart
+    if (g.renderClass === "eye") return t.materials.normalOffPart
     if (g.graph.nodes.some((n) => n.type.startsWith("normal_map"))) return t.materials.normalOffLook
     return null
   }
