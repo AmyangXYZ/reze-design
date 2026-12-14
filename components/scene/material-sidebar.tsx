@@ -308,8 +308,10 @@ export const MaterialsPanel = memo(function MaterialsPanel({
           <NormalMapButton
             material={m.name}
             normal={normals?.[m.name]}
-            picture={normalFor === m.name ? normalPicture?.(m.name) : undefined}
-            off={normalFor === m.name ? normalOff(currentGroupId) : null}
+            // Not only while open: the popover is still on screen as it
+            // closes, and must not lose its picture for those frames.
+            picture={normalPicture?.(m.name)}
+            off={normalOff(currentGroupId)}
             open={normalFor === m.name}
             onOpenChange={(open) => setNormalFor(open ? m.name : null)}
             onChange={(change) => onSetNormal(m.name, change)}

@@ -1150,7 +1150,10 @@ export function useEngine(
     async (
       id: string,
       material: string,
-      change: { file: File } | { strength?: number; flip?: boolean; scale?: number } | null,
+      change:
+        | { file: File }
+        | { strength?: number; flip?: boolean; scale?: number; scaleY?: number; offsetX?: number; offsetY?: number; rotate?: number }
+        | null,
     ): Promise<{ plausible: boolean } | null> => {
       const engine = engineRef.current
       if (!engine) return null
@@ -1179,6 +1182,15 @@ export function useEngine(
         if (change.scale !== undefined) {
           if (change.scale === 1) delete next.scale
           else next.scale = change.scale
+        }
+        // Down follows across until it is set apart, and again once they agree.
+        if (change.scaleY !== undefined) next.scaleY = change.scaleY
+        if (next.scaleY !== undefined && next.scaleY === (next.scale ?? 1)) delete next.scaleY
+        for (const key of ["offsetX", "offsetY", "rotate"] as const) {
+          const v = change[key]
+          if (v === undefined) continue
+          if (v === 0) delete next[key]
+          else next[key] = v
         }
         setNormalDials(engine, id, material, next)
       }

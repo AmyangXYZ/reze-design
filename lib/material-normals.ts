@@ -87,7 +87,18 @@ function looksLikeNormalMap(image: ImageBitmap): boolean {
   }
 }
 
-const dialsOf = (n: Pick<MaterialNormal, "strength" | "flip" | "scale">) => ({ strength: n.strength ?? 1, flipGreen: n.flip === true, scale: n.scale ?? 1 })
+/** The dials of a worn map: everything about it but the picture. */
+export type NormalDials = Pick<MaterialNormal, "strength" | "flip" | "scale" | "scaleY" | "offsetX" | "offsetY" | "rotate">
+
+const dialsOf = (n: NormalDials) => ({
+  strength: n.strength ?? 1,
+  flipGreen: n.flip === true,
+  scale: n.scale ?? 1,
+  scaleY: n.scaleY ?? n.scale ?? 1,
+  offsetX: n.offsetX ?? 0,
+  offsetY: n.offsetY ?? 0,
+  rotate: n.rotate ?? 0,
+})
 
 /**
  * Put a picture on a material as its normal map. Resolves to null when the
@@ -99,7 +110,7 @@ export async function wearNormal(
   modelId: string,
   material: string,
   file: File,
-  dials: Pick<MaterialNormal, "strength" | "flip" | "scale"> = {},
+  dials: NormalDials = {},
 ): Promise<{ plausible: boolean } | null> {
   const image = await decode(file)
   if (!image) return null
@@ -112,8 +123,8 @@ export async function wearNormal(
   return { plausible }
 }
 
-/** Move a worn map's strength or flip: a uniform write, fit for a slider. */
-export function setNormalDials(engine: Engine, modelId: string, material: string, dials: Pick<MaterialNormal, "strength" | "flip" | "scale">) {
+/** Move a worn map's dials: a uniform write, fit for a slider. */
+export function setNormalDials(engine: Engine, modelId: string, material: string, dials: NormalDials) {
   engine.setMaterialNormalMap(modelId, material, undefined, dialsOf(dials))
 }
 

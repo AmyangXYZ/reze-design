@@ -18,7 +18,10 @@ import type { MaterialNormal } from "@/lib/scene"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
-export type NormalChange = { file: File } | { strength?: number; flip?: boolean; scale?: number } | null
+export type NormalChange =
+  | { file: File }
+  | { strength?: number; flip?: boolean; scale?: number; scaleY?: number; offsetX?: number; offsetY?: number; rotate?: number }
+  | null
 
 /** Pictures a browser decodes by itself. A .tga or .dds has to be converted first. */
 const PICTURE = /\.(png|jpe?g|webp|bmp)$/i
@@ -67,11 +70,12 @@ export function NormalMapButton({
         onClick={(e) => e.stopPropagation()}
       >
         {/* The cover's controls, as a dialog's are: the slider a hairline in the ink. */}
-        {open && (
-          <Cover>
-            <NormalMapBody material={material} normal={normal} picture={picture} off={off} onChange={onChange} />
-          </Cover>
-        )}
+        {/* Always its whole self: the content is only mounted while the popover
+            is, so gating it on `open` as well emptied the box for the length
+            of the closing animation. */}
+        <Cover>
+          <NormalMapBody material={material} normal={normal} picture={picture} off={off} onChange={onChange} />
+        </Cover>
       </PopoverContent>
     </Popover>
   )
@@ -184,6 +188,60 @@ function NormalMapBody({
           inputMax={1000}
           disabled={!normal}
           onChange={(scale) => void onChange({ scale })}
+        />
+        {/* Down the material: it follows across until it is moved itself. */}
+        <SliderRow
+          dense
+          labelClass="w-14"
+          label={t.materials.normalScaleY}
+          value={normal?.scaleY ?? normal?.scale ?? 1}
+          min={1}
+          max={40}
+          step={0.1}
+          inputMin={0.1}
+          inputMax={1000}
+          disabled={!normal}
+          onChange={(scaleY) => void onChange({ scaleY })}
+        />
+        <SliderRow
+          dense
+          labelClass="w-14"
+          label={t.materials.normalOffsetX}
+          value={normal?.offsetX ?? 0}
+          min={-1}
+          max={1}
+          step={0.01}
+          inputMin={-100}
+          inputMax={100}
+          disabled={!normal}
+          onChange={(offsetX) => void onChange({ offsetX })}
+        />
+        <SliderRow
+          dense
+          labelClass="w-14"
+          label={t.materials.normalOffsetY}
+          value={normal?.offsetY ?? 0}
+          min={-1}
+          max={1}
+          step={0.01}
+          inputMin={-100}
+          inputMax={100}
+          disabled={!normal}
+          onChange={(offsetY) => void onChange({ offsetY })}
+        />
+        {/* Degrees: a slanted grain turned to run level. */}
+        <SliderRow
+          dense
+          labelClass="w-14"
+          label={t.materials.normalRotate}
+          value={normal?.rotate ?? 0}
+          min={-180}
+          max={180}
+          step={1}
+          inputMin={-360}
+          inputMax={360}
+          disabled={!normal}
+          onChange={(rotate) => void onChange({ rotate })}
         />
         <div className={cn("mt-1.5 flex items-center gap-1.5", !normal && "pointer-events-none opacity-40")}>
           <span className="shrink-0 truncate text-2xs">{t.materials.normalFlip}</span>

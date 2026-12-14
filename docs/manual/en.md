@@ -397,8 +397,11 @@ where it draws** — there is no layer setting.
 | `#mirror` | A planar mirror — no function at all |
 
 `background` and `foreground` together are one effect (a storm: dark sky, rain in
-front). A file uses **field** mounts (`background`/`foreground`) **or** particles
-and trails, not both; lights and grids combine with either.
+front). A file may hold **field** mounts (`background`/`foreground`) and particles
+or trails together (*Divine Dissolve*: her light is a layer, her dust a pool); the
+two compile apart, so a helper function is shared only if it uses nothing that
+belongs to one side (`Particle`, `rzCastDistance`, `rzGrid`…). Lights and grids
+combine with either.
 
 ### Directives
 

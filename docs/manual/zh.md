@@ -328,8 +328,9 @@ fn foreground (§2.3)，带有场景深度
 | `#mirror` | 平面镜，不需要任何函数 |
 
 同时定义 `background` 和 `foreground` 是一个特效（例如暴风雨：暗色天空加前方的雨）。
-一个文件要么使用 **场** 挂载点（`background`/`foreground`），要么使用粒子和光带，不能混用；
-光源和网格可以与任一种组合。
+一个文件可以同时使用 **场** 挂载点（`background`/`foreground`）和粒子或光带（*Divine Dissolve*：
+她的光是一层画面，尘埃是粒子池）；两者分开编译，所以辅助函数只有在不使用任一方专有内容
+（`Particle`、`rzCastDistance`、`rzGrid` 等）时才能共用。光源和网格可以与任一种组合。
 
 ### 指令
 

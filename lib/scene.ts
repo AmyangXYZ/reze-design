@@ -965,6 +965,14 @@ export type MaterialNormal = {
   /** How many times it repeats across the material: 1 as painted, more for a
    *  detail map tiled over it. Absent = 1. */
   scale?: number
+  /** The same, down the material, when it differs from across. Absent = `scale`. */
+  scaleY?: number
+  /** Slid across and down, in UVs (1 is the picture's whole width). Absent = 0. */
+  offsetX?: number
+  offsetY?: number
+  /** Turned about the UVs' centre, in degrees: a slanted grain made to run
+   *  level. Absent = 0. */
+  rotate?: number
 }
 
 /** The normal maps a document actually describes, empty ones written as nothing. */
@@ -974,6 +982,11 @@ function normalsFieldOf(normals: Record<string, MaterialNormal> | undefined): { 
     if (!n || typeof n.url !== "string" || typeof n.name !== "string") return []
     const strength = typeof n.strength === "number" && Number.isFinite(n.strength) ? Math.min(Math.max(n.strength, 0), 4) : 1
     const scale = typeof n.scale === "number" && Number.isFinite(n.scale) && n.scale > 0 ? Math.min(n.scale, 1000) : 1
+    const scaleY = typeof n.scaleY === "number" && Number.isFinite(n.scaleY) && n.scaleY > 0 ? Math.min(n.scaleY, 1000) : scale
+    const within = (v: unknown, most: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(Math.max(v, -most), most) : 0)
+    const offsetX = within(n.offsetX, 100)
+    const offsetY = within(n.offsetY, 100)
+    const rotate = within(n.rotate, 360)
     return [
       [
         material,
@@ -983,6 +996,10 @@ function normalsFieldOf(normals: Record<string, MaterialNormal> | undefined): { 
           ...(strength !== 1 ? { strength } : {}),
           ...(n.flip === true ? { flip: true as const } : {}),
           ...(scale !== 1 ? { scale } : {}),
+          ...(scaleY !== scale ? { scaleY } : {}),
+          ...(offsetX !== 0 ? { offsetX } : {}),
+          ...(offsetY !== 0 ? { offsetY } : {}),
+          ...(rotate !== 0 ? { rotate } : {}),
         },
       ] as const,
     ]
