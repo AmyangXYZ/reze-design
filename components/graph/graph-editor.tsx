@@ -619,6 +619,13 @@ export function GraphEditor({
   // teardown is the graph — the apply goes through the host's ref, which
   // outlives this component.
   const pendingRef = useRef<{ graph: ShaderGraph; opts?: CompileOptions } | null>(null)
+  // Whether the engine is showing a node's output rather than the look, and
+  // the graph as it stands: closing must leave the look, never a preview.
+  const previewShownRef = useRef(false)
+  const graphRef = useRef(currentGraph)
+  useEffect(() => {
+    graphRef.current = currentGraph
+  }, [currentGraph])
 
   // Local tier: WGSL + diagnostics, debounced, no GPU.
   useEffect(() => {
@@ -648,6 +655,7 @@ export function GraphEditor({
       appliedRef.current = key
       setDirty(false)
       pendingRef.current = null
+      previewShownRef.current = previewId !== null
     } catch (e) {
       setDiagnostics([
         ...local.diagnostics,
@@ -680,8 +688,14 @@ export function GraphEditor({
   // Every way out applies first. The host's save-on-close compares the group's
   // APPLIED graph against the baseline, so edits left unapplied would not just
   // be unshown — they would be invisible to the prompt and lost without a word.
+  // A node preview ends with the editor: the way out applies the look itself
+  // (no preview options), or the scene would go on showing one node's output.
   const requestClose = async () => {
-    if (dirty) await applyNow()
+    if (dirty || previewShownRef.current) {
+      pendingRef.current = null
+      previewShownRef.current = false
+      await onApplyRef.current(currentGraph)
+    }
     onClose()
   }
   // Same rule for the ways out this component does not own: Escape closes the
@@ -689,7 +703,8 @@ export function GraphEditor({
   useEffect(
     () => () => {
       const pending = pendingRef.current
-      if (pending) void onApplyRef.current(pending.graph, pending.opts)
+      if (pending) void onApplyRef.current(pending.graph)
+      else if (previewShownRef.current) void onApplyRef.current(graphRef.current)
     },
     [],
   )
@@ -830,7 +845,14 @@ export function GraphEditor({
             onReconnectStart={onReconnectStart}
             onReconnect={onReconnect}
             onReconnectEnd={onReconnectEnd}
-            onNodeDoubleClick={(_, n) => setPreviewId((prev) => (prev === n.id ? null : n.id))}
+            // ⌘⇧-click (Ctrl+Shift on Windows) previews a node's output, as Blender's
+            // viewer does. Not a plain double-click: that is how people reach for a
+            // node's field or title, and on a touch screen two taps are one, so a
+            // preview kept switching on uninvited.
+            onNodeClick={(e, n) => {
+              if (!(e.ctrlKey || e.metaKey) || !e.shiftKey) return
+              setPreviewId((prev) => (prev === n.id ? null : n.id))
+            }}
             onPaneContextMenu={openAddMenu}
             onNodeContextMenu={openNodeMenu}
             onEdgeContextMenu={openEdgeMenu}
@@ -852,9 +874,12 @@ export function GraphEditor({
           )}
 
           {previewId && (
-            <div className="absolute top-2 right-2 z-10 rounded-chip bg-blue-400 px-2.5 py-1 text-xs text-on-accent">
+            // Ink words with the accent as a mark beside them (AGENTS.md, "Three
+            // accents"): blue, because a preview is the active node.
+            <div className="absolute top-2 right-2 z-10 flex items-center gap-1.5 rounded-chip border border-line-strong bg-surface-raised px-2.5 py-1 text-xs text-foreground">
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-blue-400" />
               {t.graph.previewing(previewId)}
-              <Button variant="link" className="ml-2 h-auto cursor-pointer p-0 text-xs text-foreground underline" onClick={() => setPreviewId(null)}>
+              <Button variant="link" className="ml-1 h-auto cursor-pointer p-0 text-xs text-foreground underline" onClick={() => setPreviewId(null)}>
                 {t.graph.exit}
               </Button>
             </div>
@@ -910,6 +935,7 @@ export function GraphEditor({
                       },
                       {
                         label: isPreview ? t.graph.stopPreview : t.graph.previewOutput,
+                        shortcut: "⌘⇧Click",
                         disabled: !hasOutput,
                         onSelect: () => setPreviewId(isPreview ? null : nodeMenu.nodeId),
                       },

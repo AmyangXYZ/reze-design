@@ -191,7 +191,7 @@ export const RezeNode = memo(function RezeNode({ id, data, selected }: NodeProps
           <span
             className="cursor-text"
             onDoubleClick={(e) => {
-              e.stopPropagation() // don't also toggle preview (onNodeDoubleClick)
+              e.stopPropagation() // a rename, and nothing behind it
               ops?.setRenaming(graphNode.id)
             }}
           >
