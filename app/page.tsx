@@ -4590,7 +4590,12 @@ function Lab() {
     ? null
     : editingKind === "object"
       ? (props.find((p) => p.id === editTarget?.modelId)?.id ?? props[0]?.id ?? null)
-      : (cast.find((m) => m.id === editTarget?.modelId)?.id ?? inspectedId ?? cast[0]?.id ?? null)
+      : (cast.find((m) => m.id === editTarget?.modelId)?.id ??
+        // A prop's own motion is edited like hers.
+        (editingKind === "motion" ? props.find((p) => p.id === editTarget?.modelId)?.id : undefined) ??
+        inspectedId ??
+        cast[0]?.id ??
+        null)
   const editingProp = editingKind === "object" ? (props.find((p) => p.id === editingModelId) ?? null) : null
 
   /** Whether the lamps are what you are working on — what both the markers and
@@ -6621,7 +6626,7 @@ function Lab() {
       ? SCENE_ROW
       : editingKind === "layer"
         ? OVERLAYS_ROW
-        : editingKind === "object" && editingModelId
+        : editingModelId && (editingKind === "object" || props.some((p) => p.id === editingModelId))
           ? propRow(editingModelId)
           : editingModelId
             ? charRow(editingModelId)
@@ -6657,14 +6662,16 @@ function Lab() {
   /** A bone picked elsewhere (the viewport, the curves): her section, her
    *  motion and its group open, and the bone's row picked. Unchanged state is
    *  handed back as it was, so following the selection costs nothing. */
+  const propIdKey = props.map((p) => p.id).join("\0")
   const onRevealBone = useCallback((modelId: string, bone: string) => {
-    const motion = `${charRow(modelId)}/motion`
+    const owner = propIdKey.split("\0").includes(modelId) ? propRow(modelId) : charRow(modelId)
+    const motion = `${owner}/motion`
     const group = `${motion}/${boneGroupsOf([bone])[0]?.name ?? "Other"}`
     const row = `${group}/${bone}`
-    setOutlineSection((prev) => (prev === charRow(modelId) || prev === null ? prev : charRow(modelId)))
+    setOutlineSection((prev) => (prev === owner || prev === null ? prev : owner))
     setOutlineOpen((prev) => (prev.has(motion) && prev.has(group) ? prev : new Set([...prev, motion, group])))
     setOutlinePicked((prev) => (prev === row ? prev : row))
-  }, [])
+  }, [propIdKey])
   /** A section heading: open it, folding the one before, and edit its owner. */
   const onOutlineSection = (row: TimelineRow) => {
     // The open one folds, leaving none open; whose clip is edited stays put.
@@ -11051,7 +11058,7 @@ function Lab() {
                                         onDropFile={(file) => loadMotionFile(prop.id, file)}
                                         accept={VMD_FILE}
                                         onRemove={() => removeAnimation(prop.id)}
-                                        onEdit={timelineRoom ? () => editClip(prop.id, "object") : undefined}
+                                        onEdit={timelineRoom ? () => editClip(prop.id, "motion") : undefined}
                                         onDownload={() => downloadClip(animByModel[prop.id]?.src, animByModel[prop.id]?.name ?? "motion.vmd")}
                                       />
                                       {att && animByModel[prop.id] && (

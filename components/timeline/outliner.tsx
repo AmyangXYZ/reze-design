@@ -203,6 +203,7 @@ export function useOutlineRows(outline: OutlineData | null): TimelineRow[] {
     {
       ...source,
       cast: source.cast.map((c) => (c.id === modelId ? { ...c, bones: boneNames, morphs: morphNames } : c)),
+      props: source.props.map((p) => (p.id === modelId ? { ...p, bones: boneNames } : p)),
     },
     outline.section,
     outline.open,

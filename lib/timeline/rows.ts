@@ -62,7 +62,8 @@ export type RowSource = {
   /** Stage models and the parts they shipped with, in scene order. They have
    *  no motion of their own: visibility, by model and by material. */
   stages: { id: string; name: string; part: boolean; materials: readonly string[] }[]
-  props: { id: string; name: string; materials: readonly string[] }[]
+  /** A prop's bones, when its clip is the one being edited: it keys like hers. */
+  props: { id: string; name: string; materials: readonly string[]; bones?: readonly string[] }[]
   /** `cast`: whether its code reads the characters — their bones, their
    *  silhouettes. Such an effect is on someone and belongs to them; one that
    *  does not (rain, fog, the lens) is the scene's. */
@@ -139,18 +140,7 @@ export function buildRows(src: RowSource, section: string | null, open: Readonly
     rows.push({ id, kind: "character", depth: 0, label: c.name, owner: c.id, open: cOpen })
     if (!cOpen) continue
 
-    const motion = `${id}/motion`
-    const groups = boneGroupsOf(c.bones)
-    const mOpen = isOpen(motion)
-    rows.push({ id: motion, kind: "motion", depth: 1, label: labels.motion, owner: c.id, ...(groups.length ? { open: mOpen } : {}) })
-    if (mOpen) {
-      for (const g of groups) {
-        const gid = `${motion}/${g.name}`
-        const gOpen = isOpen(gid)
-        rows.push({ id: gid, kind: "group", depth: 2, label: labels.group(g.name), owner: c.id, ref: g.name, open: gOpen })
-        if (gOpen) for (const b of g.bones) rows.push({ id: `${gid}/${b}`, kind: "bone", depth: 3, label: b, owner: c.id, ref: b })
-      }
-    }
+    pushMotion(rows, id, c.id, c.bones, isOpen, labels)
 
     const morphs = `${id}/morphs`
     const fOpen = isOpen(morphs)
@@ -190,10 +180,34 @@ export function buildRows(src: RowSource, section: string | null, open: Readonly
     const pOpen = section === id
     rows.push({ id, kind: "prop", depth: 0, label: p.name, owner: p.id, open: pOpen })
     if (!pOpen) continue
+    // Its own motion first, as a character's: a prop's VMD keys its bones.
+    pushMotion(rows, id, p.id, p.bones ?? [], isOpen, labels)
     rows.push({ id: `${id}/parent`, kind: "parent", depth: 1, label: labels.parent, owner: p.id })
     pushVisibility(rows, id, p, isOpen, labels)
   }
   return rows
+}
+
+/** A character's or prop's motion: its bones in their named groups. */
+function pushMotion(
+  rows: TimelineRow[],
+  id: string,
+  owner: string,
+  bones: readonly string[],
+  isOpen: (id: string) => boolean,
+  labels: RowLabels,
+) {
+  const motion = `${id}/motion`
+  const groups = boneGroupsOf(bones)
+  const mOpen = isOpen(motion)
+  rows.push({ id: motion, kind: "motion", depth: 1, label: labels.motion, owner, ...(groups.length ? { open: mOpen } : {}) })
+  if (!mOpen) return
+  for (const g of groups) {
+    const gid = `${motion}/${g.name}`
+    const gOpen = isOpen(gid)
+    rows.push({ id: gid, kind: "group", depth: 2, label: labels.group(g.name), owner, ref: g.name, open: gOpen })
+    if (gOpen) for (const b of g.bones) rows.push({ id: `${gid}/${b}`, kind: "bone", depth: 3, label: b, owner, ref: b })
+  }
 }
 
 /** A character's or prop's visibility: the whole model first, then its
