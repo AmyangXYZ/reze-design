@@ -658,6 +658,8 @@ const en = {
     // A file dragged onto a slot that does not take its kind.
     dropRefused: (kind: string) => `Not a ${kind} file`,
     uploadAnimation: "Upload animation",
+    // A bound prop's motion, as MMD's 外部親 reads it.
+    propMotionInBone: (bone: string) => `Its motion plays relative to ${bone}`,
     uploadMorph: "Upload morph",
     lipSyncFromLyrics: "Lip sync from lyrics",
     lipSyncFromMusic: "Lip sync from music",
@@ -693,7 +695,7 @@ const en = {
     rayApplied: (n: number) => `Applied ${n} ray-mmd materials`,
     uploadReading: "Reading files…",
     /** Into IndexedDB, so the scene survives a refresh — seconds on a game scene. */
-    uploadTexturing: (done: number, total: number) => `Compressing textures ${done}/${total}`,
+    uploadTexturing: (done: number, total: number) => (total ? `Compressing textures ${done}/${total}` : "Compressing textures"),
     uploadConverting: (name: string) => `Parsing ${name}…`,
     uploadLoading: (name: string) => `Loading ${name}…`,
     uploadPlacing: "Placing lamps and sky…",
@@ -1903,6 +1905,7 @@ const zh: Dictionary = {
     addModel: "添加模型（PMX 文件夹）",
     dropRefused: (kind: string) => `不是${kind}文件`,
     uploadAnimation: "上传动作",
+    propMotionInBone: (bone: string) => `动作以${bone}为基准播放`,
     uploadMorph: "上传表情",
     lipSyncFromLyrics: "由歌词生成口型",
     lipSyncFromMusic: "由音乐生成口型",
@@ -1936,7 +1939,7 @@ const zh: Dictionary = {
     rayConverting: (done: number, total: number) => `正在转换 ray-mmd 贴图 ${done}/${total}`,
     rayApplied: (n: number) => `已应用 ${n} 个 ray-mmd 材质`,
     uploadReading: "正在读取文件…",
-    uploadTexturing: (done: number, total: number) => `正在压缩贴图 ${done}/${total}`,
+    uploadTexturing: (done: number, total: number) => (total ? `正在压缩贴图 ${done}/${total}` : "正在压缩贴图"),
     uploadConverting: (name: string) => `正在解析 ${name}…`,
     uploadLoading: (name: string) => `正在加载 ${name}…`,
     uploadPlacing: "正在放置灯光与天空…",

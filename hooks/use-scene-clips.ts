@@ -149,10 +149,13 @@ export function useSceneClips({
     })
   }, [bundleReady, scene, models, engineRef, bundleFile, loadVmdFile, loadVmdUrl, loadMorphFile, loadMorphUrl])
 
-  // Stable between arrivals: the clock effects downstream re-arm on it.
-  const animated = useMemo(
-    () => (loaded.scene === scene ? scene.assets.models.filter((e) => loaded.ids.has(e.model.id)).map((e) => e.model.id) : []),
-    [loaded, scene],
-  )
+  // Stable between arrivals: the clock effects downstream re-arm on it. The
+  // first is the clock, so props come after the cast: a prop's own motion plays
+  // on the transport and never leads it, wherever the document lists it.
+  const animated = useMemo(() => {
+    if (loaded.scene !== scene) return []
+    const on = scene.assets.models.filter((e) => loaded.ids.has(e.model.id))
+    return [...on.filter((e) => !e.prop), ...on.filter((e) => e.prop)].map((e) => e.model.id)
+  }, [loaded, scene])
   return { animated }
 }

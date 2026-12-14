@@ -2819,7 +2819,7 @@ function Lab() {
    * has either arrived or failed, and a scene you deleted a model from would
    * otherwise keep a skeleton standing where it used to be, forever.
    */
-  const pendingCast = ready ? 0 : Math.max(0, scene.assets.models.filter((m) => !m.stage).length - cast.length)
+  const pendingCast = ready ? 0 : Math.max(0, scene.assets.models.filter((m) => !m.stage && !m.prop).length - cast.length)
   /**
    * The transport's models: cast carrying a clip, in document order.
    *
@@ -11037,6 +11037,29 @@ function Lab() {
                                         The rows are laid out as SliderRow lays
                                         out its own, so the column reads as one
                                         list. */}
+                                    {/* The prop's own motion, as in MMD: its VMD
+                                        moves its bones, and once it is bound
+                                        those keys play in the bone's space. */}
+                                    <div className="-mx-4 mb-2.5">
+                                      <ClipRow
+                                        icon={Footprints}
+                                        clip={animByModel[prop.id]?.name ?? null}
+                                        empty={t.lab.uploadAnimation}
+                                        kind={t.lab.kinds.motion}
+                                        of={displayName(prop.file)}
+                                        onPick={() => pickAnimation(prop.id)}
+                                        onDropFile={(file) => loadMotionFile(prop.id, file)}
+                                        accept={VMD_FILE}
+                                        onRemove={() => removeAnimation(prop.id)}
+                                        onEdit={timelineRoom ? () => editClip(prop.id, "object") : undefined}
+                                        onDownload={() => downloadClip(animByModel[prop.id]?.src, animByModel[prop.id]?.name ?? "motion.vmd")}
+                                      />
+                                      {att && animByModel[prop.id] && (
+                                        <p className="px-4 pl-10 text-2xs text-muted-foreground select-text">
+                                          {t.lab.propMotionInBone(att.bone)}
+                                        </p>
+                                      )}
+                                    </div>
                                     <AttachRows attach={att} cast={attachCast} onAttach={(a) => setPropAttach(prop.id, a)} />
                                     <SliderRow
                                       label={t.lab.ctl.scale}

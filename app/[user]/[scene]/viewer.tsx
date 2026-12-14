@@ -639,7 +639,7 @@ function SceneStage({
   // No clip on anyone: the camera VMD's length, else the music's.
   const fallbackClock = useFallbackClock({
     engineRef,
-    modelId: scene.assets.models.find((e) => !e.stage)?.model.id ?? null,
+    modelId: scene.assets.models.find((e) => !e.stage && !e.prop)?.model.id ?? null,
     clocked: animated.length > 0,
     camera: !!scene.assets.cameraAnimation,
     audioRef: audioElRef,

@@ -223,6 +223,9 @@ export async function texturesToWebp(
   // Lanes rather than all at once: every lane holds a decoded bitmap, and a
   // stage's worth of 2048s decoded together is gigabytes of transient memory.
   const pool = new Encoders(Math.max(2, Math.min(8, navigator.hardwareConcurrency || 4)))
+  // The count as soon as it is known: the first encode can take seconds, and
+  // until it lands the caller has nothing to show but "0/0".
+  onProgress?.(0, targets.length)
   try {
     let next = 0
     let done = 0
