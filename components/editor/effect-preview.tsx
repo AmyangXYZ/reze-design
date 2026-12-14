@@ -74,7 +74,12 @@ const blooms = (wgsl: string) => /^[ \t]*#bloom\b/m.test(wgsl)
  *  scrolled to it. 0 for an effect that is a condition, not a hit. */
 const firing = (wgsl: string) => {
   const s = Number(wgsl.match(/^[ \t]*#duration[ \t]+([\d.]+)/m)?.[1] ?? 0)
-  return Number.isFinite(s) && s > 0 ? s : 0
+  if (Number.isFinite(s) && s > 0) return s
+  // An opening timed by a LENGTH dial in seconds (Bokeh Opening): its clip
+  // clock runs from zero too, so the card loops it, holding the end a second.
+  const timed = /^[ \t]*#param[ \t]+float[ \t]+LENGTH[ \t]+([\d.]+)[^\n]*(?:seconds|秒)/m.exec(wgsl)
+  const len = Number(timed?.[1] ?? 0)
+  return Number.isFinite(len) && len > 0 ? len + 1 : 0
 }
 /** A float the effect wrote as a dial or as a constant, by name. */
 const numberNamed = (wgsl: string, name: string): number | null => {
