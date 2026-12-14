@@ -92,9 +92,10 @@ export function channelsOf(d: EffectParamDecl): Channel[] {
  *  their values picked or typed in Properties. */
 const flatKind = (d: EffectParamDecl) => d.kind === "color" || d.kind === "text"
 
-/** A dial that can be shown as a value over time — every kind but a bone, and
- *  a lag, which the engine derives from the dial it trails. */
-export const curveable = (d: EffectParamDecl) => d.kind !== "bone" && d.kind !== "lag"
+/** A dial that can be shown as a value over time — every kind but a bone, a
+ *  lag, which the engine derives from the dial it trails, and an author's own
+ *  _ dial, which never leaves its default. */
+export const curveable = (d: EffectParamDecl) => d.kind !== "bone" && d.kind !== "lag" && !d.name.startsWith("_")
 
 /** A round step for about `count` ticks across `span`: 1, 2 or 5 a power of ten. */
 function niceStep(span: number, count: number): number {

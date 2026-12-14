@@ -165,8 +165,9 @@ export function EffectParams({
   const touched = values !== undefined && Object.keys(values).length > 0
   const rows = useMemo(
     () =>
-      // A lag is the engine's, trailing another dial: nothing to set.
-      decls.filter((d) => d.kind !== "lag").map((d) => {
+      // A lag is the engine's, trailing another dial, and a dial named with a
+      // leading _ is the author's own fixed text or value: nothing to set.
+      decls.filter((d) => d.kind !== "lag" && !d.name.startsWith("_")).map((d) => {
         const set = values?.[d.name]
         return { d, set }
       }),
