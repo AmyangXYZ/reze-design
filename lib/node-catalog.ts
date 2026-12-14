@@ -3,7 +3,9 @@
 import { NODE_REGISTRY, type GraphNode, type SocketValue } from "reze-engine"
 
 export type CatalogItem = { type: string; label: string }
-export type CatalogGroup = { category: string; items: CatalogItem[] }
+/** `hidden`: kept for its names and colour, so a graph that still holds one of
+ *  its nodes reads as before, but no longer offered in the add-node menu. */
+export type CatalogGroup = { category: string; items: CatalogItem[]; hidden?: boolean }
 
 export const NODE_CATALOG: CatalogGroup[] = [
   {
@@ -211,8 +213,12 @@ export const NODE_CATALOG: CatalogGroup[] = [
   },
   {
     // Aether Gazer's character shading, step by step — the game's own shader
-    // taken apart (see the engine's ag_* nodes).
+    // taken apart (see the engine's ag_* nodes). Legacy: no stored graph or
+    // published scene uses one (checked 2026-12-14); today's AG looks are built
+    // from the standard nodes. Hidden from the menu; the engine keeps the nodes
+    // so an old draft still compiles.
     category: "Aether Gazer",
+    hidden: true,
     items: [
       { type: "ag_uber/0", label: "AG Uber BSDF · Image 0" },
       { type: "ag_uber/1", label: "AG Uber BSDF · Image 1" },

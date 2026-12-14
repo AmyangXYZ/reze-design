@@ -7,6 +7,9 @@ import { Input } from "@/components/ui/input"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { NODE_CATALOG, type CatalogItem } from "@/lib/node-catalog"
+
+/** What the menu offers: the catalogue less its hidden (legacy) groups. */
+const OFFERED = NODE_CATALOG.filter((g) => !g.hidden)
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
@@ -35,8 +38,8 @@ export function AddNodeMenu({
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase()
     const base = accept
-      ? NODE_CATALOG.map((g) => ({ ...g, items: g.items.filter((i) => accept(i.type)) })).filter((g) => g.items.length)
-      : NODE_CATALOG
+      ? OFFERED.map((g) => ({ ...g, items: g.items.filter((i) => accept(i.type)) })).filter((g) => g.items.length)
+      : OFFERED
     if (!q) return base
     const items = base.flatMap((g) => g.items).filter(
       (i) =>
