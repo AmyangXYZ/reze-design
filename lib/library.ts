@@ -75,6 +75,10 @@ export type LibraryItem<K extends LibraryKind = LibraryKind, P = unknown> = {
   /** When it was published, as an ISO string. The library ranks and sorts by it,
    *  and both the list and the detail panel show it. */
   createdAt?: string
+  /** A graph's baked picture (lib/graph-preview): the URL of its sphere, named
+   *  after what it shows, so a picture of an older look or engine reads as
+   *  stale. Absent until its owner's browser has baked one. */
+  preview?: string
   payload: P
 }
 

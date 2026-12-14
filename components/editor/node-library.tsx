@@ -3,7 +3,7 @@
 // Shader-graph library — the shared dock on the right of the cover (library-shell).
 
 import { toast } from "sonner"
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 import { DEFAULT_GRAPH, type ShaderGraph } from "reze-engine"
 import { PenLine } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -41,6 +41,9 @@ import { PublishButton } from "@/components/editor/publish-button"
 import { stockDescription, stockName, stockSearchText } from "@/lib/stock-text"
 import { useI18n } from "@/lib/i18n"
 import { lookPackName, lookPacks } from "@/lib/materials"
+import { GraphPreview } from "@/components/editor/graph-preview"
+import { mineAdmin, subscribeMine } from "@/lib/mine-store"
+import { bakeGraphPreview } from "@/lib/graph-preview"
 
 
 type LibraryProps = {
@@ -210,8 +213,18 @@ function LibraryContent({ targetId, targetLabel, currentGraphName, usedNames = [
   const used = useMemo(() => new Set(usedNames.map(nameKey)), [usedNames])
   const inUse = (r: GraphItem) => r.owner === "local" && used.has(nameKey(r.name))
 
+  // Who may bake a published graph's picture: its owner, or an admin for any.
+  const admin = useSyncExternalStore(subscribeMine, mineAdmin, () => false)
   const meta = (r: GraphItem): CardMeta => ({
-    preview: null,
+    // The look on a sphere, lit the same on every scene (lib/graph-preview):
+    // the row's baked picture, else drawn here, and baked when it is ours.
+    preview: (
+      <GraphPreview
+        graph={r.payload.graph}
+        preview={r.preview}
+        bakeId={r.owner !== "local" && (admin || (r as { mine?: boolean }).mine === true) ? r.id : undefined}
+      />
+    ),
     applied: isCurrent(r),
     nameNode:
       renamingId === r.id ? (
@@ -358,6 +371,10 @@ function LibraryContent({ targetId, targetLabel, currentGraphName, usedNames = [
                     addCommunityItem(item)
                     noteItemPublished(item.id)
                     removeDraft(selected.id)
+                    // Its picture, so nobody else has to compile it to see it.
+                    // If the engine is busy (a scene loading), the card bakes
+                    // it when it next shows.
+                    void bakeGraphPreview(item.id, (item as GraphItem).payload.graph)
                   }}
                 />
               )
@@ -377,7 +394,6 @@ function LibraryContent({ targetId, targetLabel, currentGraphName, usedNames = [
       }
       cards={
         <LibraryCards<(typeof ROWS)[number]>
-          rows
           reveal={reveal}
           watch={["community", "library-stats"]}
           browse={browse}

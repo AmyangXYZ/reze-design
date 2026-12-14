@@ -13,7 +13,7 @@ import { fetchJson, retryLater, retrySettled } from "@/lib/net"
 import { clearSaved, readSaved, writeSaved } from "@/lib/saved"
 
 export type MineRow = LibraryItem & { mine: true; authorImage?: string | null; authorVerified?: boolean }
-type Mine = { items: MineRow[]; stockIds: string[]; liked: string[] }
+type Mine = { items: MineRow[]; stockIds: string[]; liked: string[]; admin?: boolean }
 type SavedMine = Mine & { userId: string }
 
 const SAVED = "mine.v2"
@@ -23,6 +23,7 @@ let userId: string | null = null
 let rows: MineRow[] = []
 let stockIds: string[] = []
 let liked = new Set<string>()
+let admin = false
 let generation = 0
 const listeners = new Set<() => void>()
 const notify = () => {
@@ -34,6 +35,8 @@ export const mineRows = () => rows
 export const mineStockIds = () => stockIds
 export const likedIds = () => liked
 export const mineUser = () => userId
+/** Signed in as an admin: may bake any public graph's picture. */
+export const mineAdmin = () => admin
 
 export function subscribeMine(l: () => void): () => void {
   listeners.add(l)
@@ -58,6 +61,7 @@ export function syncMine(nextUser: string | null, force = false): void {
     rows = []
     stockIds = []
     liked = new Set()
+    admin = false
     notify()
     if (!nextUser) clearSaved(SAVED)
     else
@@ -77,6 +81,7 @@ export function syncMine(nextUser: string | null, force = false): void {
       rows = d.items
       stockIds = d.stockIds
       liked = new Set(d.liked)
+      admin = d.admin === true
       writeSaved(SAVED, { userId: nextUser, items: d.items, stockIds: d.stockIds, liked: d.liked } satisfies SavedMine)
       retrySettled("mine")
       notify()

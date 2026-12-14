@@ -1,6 +1,7 @@
 import "server-only"
 import { unstable_cache } from "next/cache"
-import { and, asc, eq, isNull, sql } from "drizzle-orm"
+import { and, asc, eq, isNull, ne, sql } from "drizzle-orm"
+import { user } from "@/lib/db/auth-schema"
 import { db, hasDatabase, schema } from "@/lib/db"
 import { STOCK_OWNED, presetRows } from "@/lib/library-rows"
 import { LIBRARY_TAG } from "@/lib/public-pages"
@@ -9,24 +10,60 @@ import type { LibraryItem } from "@/lib/library"
 import type { LookStyle } from "@/lib/materials"
 import { sceneRefs, type SceneDoc } from "@/lib/scene"
 
+const STOCK = and(eq(schema.libraryItems.visibility, "public"), isNull(schema.libraryItems.deletedAt), STOCK_OWNED)
+const STOCK_KINDS = ["grade", "graph", "effect"] as const
+
+/** Rows per cache entry. The data cache refuses an entry over 2 MB of JSON
+ *  (Next's incremental cache), and a refused entry is never cached at all: the
+ *  whole stock in one entry passed that (its effects' WGSL is most of it) and
+ *  every read went to the database. 32 effects are about a quarter of it. */
+const STOCK_CHUNK = 32
+
+/** How many stock rows of each kind: what says how many chunks to read. */
+const stockCounts = unstable_cache(
+  async (): Promise<Record<string, number>> => {
+    const rows = await db
+      .select({ kind: schema.libraryItems.kind, n: sql<number>`count(*)::int` })
+      .from(schema.libraryItems)
+      .leftJoin(user, eq(schema.libraryItems.ownerId, user.id))
+      .where(and(ne(schema.libraryItems.kind, "scene"), STOCK))
+      .groupBy(schema.libraryItems.kind)
+    return Object.fromEntries(rows.map((r) => [r.kind, r.n]))
+  },
+  ["stock-counts"],
+  { tags: [LIBRARY_TAG] },
+)
+
+/** One slice of one kind, newest first; its arguments are part of its key. */
+const stockChunk = unstable_cache(
+  async (kind: string, index: number) =>
+    presetRows(and(eq(schema.libraryItems.kind, kind as never), STOCK), { limit: STOCK_CHUNK, offset: index * STOCK_CHUNK }),
+  ["stock-chunk"],
+  { tags: [LIBRARY_TAG] },
+)
+
 /**
  * The stock: every public, undeleted grade, graph and effect the stock
  * account (lib/admin STOCK_EMAIL) owns. Cached until a write marks the
  * library stale (lib/public-pages), so the editor's boot never wakes the
- * database. Empty with no database: a clone boots on the engine's neutral look.
+ * database, in slices (STOCK_CHUNK) because the whole is too big for one
+ * cache entry. Empty with no database: a clone boots on the engine's neutral look.
  */
-export const stockRows = unstable_cache(
-  async (): Promise<LibraryItem[]> => {
-    if (!hasDatabase) return []
-    const rows = await presetRows(
-      and(eq(schema.libraryItems.visibility, "public"), isNull(schema.libraryItems.deletedAt), STOCK_OWNED),
-    )
-    // Oldest first: the order they were made in is the shelf's order.
-    return rows.reverse().map((r) => ({ ...r, owner: "stock" as const }))
-  },
-  ["stock"],
-  { tags: [LIBRARY_TAG] },
-)
+export async function stockRows(): Promise<LibraryItem[]> {
+  if (!hasDatabase) return []
+  const counts = await stockCounts()
+  const chunks = await Promise.all(
+    STOCK_KINDS.flatMap((kind) =>
+      Array.from({ length: Math.ceil((counts[kind] ?? 0) / STOCK_CHUNK) }, (_, i) => stockChunk(kind, i)),
+    ),
+  )
+  // Oldest first, across kinds: the order they were made in is the shelf's
+  // order (each slice is newest first, ties broken by id as presetRows does).
+  return chunks
+    .flat()
+    .sort((a, b) => (a.createdAt === b.createdAt ? (a.id < b.id ? -1 : 1) : a.createdAt < b.createdAt ? -1 : 1))
+    .map((r) => ({ ...r, owner: "stock" as const }))
+}
 
 /** The rendering styles, in menu order (lib/db/schema renderStyles). */
 export const styleRows = unstable_cache(

@@ -8,9 +8,11 @@ import { LIBRARY_TAG } from "@/lib/public-pages"
 import { stampOf } from "@/lib/cdn"
 
 /** Preset rows (scenes have the gallery) matching `where`, newest first. Shared
- *  by the public list (/api/library) and your own (/api/library/mine). */
-export async function presetRows(where: ReturnType<typeof and>) {
-  const rows = await db
+ *  by the public list (/api/library) and your own (/api/library/mine). `page`
+ *  reads a slice of them, for a list too big for one cache entry
+ *  (lib/stock-rows). */
+export async function presetRows(where: ReturnType<typeof and>, page?: { limit: number; offset: number }) {
+  const query = db
     .select({
       id: schema.libraryItems.id,
       kind: schema.libraryItems.kind,
@@ -23,6 +25,8 @@ export async function presetRows(where: ReturnType<typeof and>) {
       payload: schema.libraryItems.payload,
       createdAt: schema.libraryItems.createdAt,
       visibility: schema.libraryItems.visibility,
+      // A graph's baked sphere rides the column a scene's poster uses.
+      posterKey: schema.libraryItems.posterKey,
       // The author's avatar, so a library can show WHO made something rather
       // than a string. Joined here because `author` is denormalised onto the row
       // and an image is the one thing about a person that is not.
@@ -33,8 +37,14 @@ export async function presetRows(where: ReturnType<typeof and>) {
     .from(schema.libraryItems)
     .leftJoin(user, eq(schema.libraryItems.ownerId, user.id))
     .where(and(ne(schema.libraryItems.kind, "scene"), where))
-    .orderBy(desc(schema.libraryItems.createdAt))
-  return rows.map(({ createdAt, ...r }) => ({ ...r, createdAt: createdAt.toISOString() }))
+    // The id breaks ties, so slices of the same list never overlap or skip.
+    .orderBy(desc(schema.libraryItems.createdAt), desc(schema.libraryItems.id))
+  const rows = await (page ? query.limit(page.limit).offset(page.offset) : query)
+  return rows.map(({ createdAt, posterKey, ...r }) => ({
+    ...r,
+    createdAt: createdAt.toISOString(),
+    ...(r.kind === "graph" && posterKey ? { preview: `${process.env.R2_PUBLIC_BASE_URL}/${posterKey}` } : {}),
+  }))
 }
 
 /** Rows owned by the stock account, which is what a stock item is. Read with

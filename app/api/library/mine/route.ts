@@ -9,6 +9,7 @@ import { NextResponse } from "next/server"
 import { auth } from "@/lib/auth"
 import { hasDatabase } from "@/lib/db"
 import { mineRows } from "@/lib/personal-rows"
+import { isAdminEmail } from "@/lib/admin"
 
 const PRIVATE = { "Cache-Control": "private, no-store" }
 
@@ -22,6 +23,9 @@ export async function GET(request: Request) {
       items: own.map((r) => ({ ...r, owner: "user" as const, mine: true })),
       stockIds,
       liked,
+      // Whether this browser may bake anyone's graph picture (lib/graph-preview);
+      // the upload route checks again, this only saves asking.
+      admin: isAdminEmail(session.user.email) && session.user.emailVerified,
     },
     { headers: PRIVATE },
   )

@@ -2,6 +2,7 @@
 
 // Engine lifecycle for the scene page
 
+import { GRAPH_PREVIEW_SIZE, setGraphPreviewRenderer } from "@/lib/graph-preview"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { stockEffects } from "@/lib/stock"
 import { Engine, parseLRC, parseMidi, Vec3, type ApplyStyleGroupResult, type CompileOptions, type StyleGroup, type LyricLine } from "reze-engine"
@@ -159,6 +160,15 @@ export function useEngine(
    *  wrong model, or none, for the whole of an import. */
   /** The model being loaded now, in document order (lib/scene-host onLoading). */
   const [loadingModel, setLoadingModel] = useState<{ index: number; total: number; file: string } | null>(null)
+  // The shader library's spheres are drawn by this engine (lib/graph-preview),
+  // but NOT WHILE A SCENE LOADS: a preview is a pipeline compile, and opening a
+  // scene is bound by its own compiles, so a library open beside a loading
+  // scene slowed the scene. Cards waiting meanwhile ask again once it is in.
+  const scenePainted = engineReady && ready && styling === null && loadingModel === null
+  useEffect(() => {
+    const engine = engineRef.current
+    setGraphPreviewRenderer(scenePainted && engine ? (g) => engine.renderGraphPreview(g, { size: GRAPH_PREVIEW_SIZE }) : null)
+  }, [scenePainted])
   /** The game stage, while its package loads, as a whole percent. */
   const [nativeStageLoad, setNativeStageLoad] = useState<NativeStageLoad | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -230,6 +240,7 @@ export function useEngine(
     const teardown = () => {
       pendingTeardown.current = null
       engineGone.current.gone = true
+      setGraphPreviewRenderer(null)
       engineRef.current?.dispose?.()
       engineRef.current = null
       // AND THE FLAGS THIS ENGINE SET. They are state, so Fast Refresh keeps

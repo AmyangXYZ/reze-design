@@ -32,6 +32,7 @@ import { Stamp } from "@/components/stamp"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { failingVersion, isFailing, retryNow, watchFailing } from "@/lib/net"
+import { useLibraryWidth } from "@/hooks/use-library-width"
 
 /** What browsing needs of a row, and no more. Deliberately NOT `LibraryItem`:
  *  presets carry a payload and scenes do not, and the grid never looks at one.
@@ -590,6 +591,29 @@ export function LibraryDock<T extends BrowseItem>({
 }) {
   const t = useT()
   const { facet, setFacet, filtered, clear, query, setQuery, sort, chooseSort, tag, setTag, counts } = browse
+  const [width, setWidth] = useLibraryWidth()
+  // Dragging the left edge: the dock is anchored at the right, so LEFT is wider.
+  const drag = useRef<{ x: number; w: number } | null>(null)
+  const onResizeDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    drag.current = { x: e.clientX, w: width }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const onResizeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current
+    if (d) setWidth(d.w - (e.clientX - d.x), false)
+  }
+  const onResizeUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current
+    if (!d) return
+    drag.current = null
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    } catch {
+      // Capture can already be gone (pointercancel); nothing to release.
+    }
+    setWidth(d.w - (e.clientX - d.x))
+  }
 
   const word = (on: boolean, label: React.ReactNode, onClick: () => void, key?: string) => (
     <Button
@@ -619,16 +643,32 @@ export function LibraryDock<T extends BrowseItem>({
       data-edge="right"
       data-ink-zone
       data-backing-top="flush"
-      style={{ zIndex: z }}
+      style={{ zIndex: z, width }}
       onPointerDownCapture={onPointerDownCapture}
       onFocusCapture={onFocusCapture}
       className={cn(
-        "cover-type dock-backing absolute top-16 right-7 bottom-16 flex w-[18rem] flex-col gap-3 pl-6",
+        "cover-type dock-backing absolute top-16 right-7 bottom-16 flex flex-col gap-3 pl-6",
       )}
     >
       {/* The AI column's divider: a hairline clear of the column, from the
           title row's middle to the shelf's foot. */}
       <span aria-hidden data-divider className="absolute top-2.5 bottom-5 left-0 w-px bg-line-strong" />
+      {/* The same edge is the dock's width: drag it left for more of the shelf
+          at once. A hit area over the hairline, its line in the ink on hover
+          and while dragging, as the timeline's top edge; there even on a
+          backing, where the hairline itself is hidden. */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t.library.resize}
+        onPointerDown={onResizeDown}
+        onPointerMove={onResizeMove}
+        onPointerUp={onResizeUp}
+        onPointerCancel={onResizeUp}
+        className="group absolute top-2.5 bottom-5 -left-[3px] z-10 flex w-1.5 cursor-ew-resize touch-none justify-center touch:after:absolute touch:after:inset-y-0 touch:after:-left-3 touch:after:-right-3 touch:after:content-['']"
+      >
+        <div className="h-full w-px bg-transparent transition-colors group-hover:bg-foreground group-active:bg-foreground" />
+      </div>
       <div className="flex h-6 shrink-0 items-center gap-3">
         <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h2>
         {onNew && (
@@ -798,8 +838,6 @@ export function LibraryCards<T extends BrowseItem>({
   wrap,
   empty,
   watch,
-  rows: asRows = false,
-  dense = false,
   reveal = null,
 }: {
   browse: Browse<T>
@@ -815,11 +853,6 @@ export function LibraryCards<T extends BrowseItem>({
   /** The loads behind this shelf (lib/net keys, by prefix). While one is
    *  failing, a single quiet line under the cards says so. */
   watch?: readonly string[]
-  /** Rows of words instead of pictures, for a kind whose look only shows on
-   *  the scene (a shader graph): the canvas is its picture. */
-  rows?: boolean
-  /** A long shelf of pictures (effects): the rows closer, so more fit. */
-  dense?: boolean
   /** A card to bring to the shelf's centre, when its pane chose it (a group's
    *  graph, the pane's effect). Picking in the shelf itself never scrolls it. */
   reveal?: string | null
@@ -885,8 +918,14 @@ export function LibraryCards<T extends BrowseItem>({
 
   return (
     <div ref={room} className="flex min-h-0 flex-1 flex-col">
-    <div ref={shelf} className={cn("no-scrollbar max-h-full min-h-0 shrink-0 overflow-y-auto", asRows ? "-mx-2 pt-1" : "-mx-1.5 px-3 pt-1.5")}>
-      <div className={cn("grid pb-2", asRows ? "grid-cols-1 gap-0.5" : dense ? "grid-cols-2 gap-x-5 gap-y-2" : "grid-cols-2 gap-x-5 gap-y-4")}>
+    <div ref={shelf} className="no-scrollbar -mx-1.5 max-h-full min-h-0 shrink-0 overflow-y-auto px-3 pt-1.5">
+      {/* Cards of ONE size, as many across as the dock's width holds: two at
+          its narrowest, and a column more each time it is dragged wide enough
+          for one. The cards themselves never resize, so a drag moves no
+          picture and redraws none. */}
+      {/* The same rows in every library: tight enough that the shader dock's
+          extra row of style chips still leaves it the rows the others show. */}
+      <div className="grid grid-cols-[repeat(auto-fill,7.125rem)] gap-x-5 gap-y-2 pb-2">
         {rows.map((item) => {
           const m = meta(item)
           const st = itemState(item)
@@ -910,61 +949,31 @@ export function LibraryCards<T extends BrowseItem>({
                   onSelect(item)
                 }
               }}
-              className={cn(
-                "flex min-w-0 cursor-default flex-col text-left",
-                asRows
-                  ? cn("rounded-chip px-2 py-1.5 outline-1 -outline-offset-1 transition-[outline-color,background-color]", picked ? "outline-foreground" : "outline-transparent hover:bg-white/10")
-                  : "gap-1.5",
-              )}
+              className="flex min-w-0 cursor-default flex-col gap-1.5 text-left"
             >
-              {!asRows && (
-                <div
-                  className={cn(
-                    "relative overflow-hidden rounded-interior bg-white/5 outline-2 outline-offset-2 transition-[outline-color]",
-                    "aspect-video",
-                    // On the scene, a solid line; chosen, its detail showing, a dashed one.
-                    m.applied ? "outline-foreground" : picked ? "outline-dashed outline-foreground" : "outline-transparent",
-                  )}
-                >
-                  {m.preview}
-                  {st !== "public" && (
-                    <span className="absolute top-1 left-1 flex items-center gap-1 rounded-chip bg-black/60 px-1 py-px font-mono text-2xs text-white">
-                      <Icon className="size-2.5" />
-                      {t.rail.states[st]}
-                    </span>
-                  )}
-                </div>
-              )}
-              {asRows ? (
-                // One line: the name, and its maker at the right end.
-                <div className="flex h-5 min-w-0 items-center gap-3 text-xs">
-                  <span className={cn("min-w-0 flex-1", !m.nameNode && "truncate")}>{m.nameNode ?? displayName?.(item) ?? item.name}</span>
-                  {st !== "public" && (
-                    <span className="flex shrink-0 items-center gap-1 font-mono text-2xs text-muted-foreground">
-                      <Icon className="size-2.5" />
-                      {t.rail.states[st]}
-                    </span>
-                  )}
-                  {/* A draft has no maker to show: no empty slot, so its label
-                      stands at the end like a maker would. */}
-                  {st !== "draft" && (
-                    <span className="flex max-w-[45%] shrink-0 items-center gap-1.5 font-mono text-2xs text-muted-foreground">
-                      <AuthorLink name={item.author} at className="min-w-0 truncate" />
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <>
-                  <div className="flex min-w-0 items-center gap-1.5 text-xs leading-tight">
-                    <span className={cn("min-w-0 pb-0.5", !m.nameNode && "truncate")}>
-                      {m.nameNode ?? displayName?.(item) ?? item.name}
-                    </span>
-                  </div>
-                  <div className="-mt-2 flex h-4 min-w-0 items-center gap-1.5 font-mono text-2xs text-muted-foreground">
-                    {st !== "draft" && <AuthorLink name={item.author} at className="min-w-0 truncate" />}
-                  </div>
-                </>
-              )}
+              <div
+                className={cn(
+                  "relative aspect-video overflow-hidden rounded-interior bg-white/5 outline-2 outline-offset-2 transition-[outline-color]",
+                  // On the scene, a solid line; chosen, its detail showing, a dashed one.
+                  m.applied ? "outline-foreground" : picked ? "outline-dashed outline-foreground" : "outline-transparent",
+                )}
+              >
+                {m.preview}
+                {st !== "public" && (
+                  <span className="absolute top-1 left-1 flex items-center gap-1 rounded-chip bg-black/60 px-1 py-px font-mono text-2xs text-white">
+                    <Icon className="size-2.5" />
+                    {t.rail.states[st]}
+                  </span>
+                )}
+              </div>
+              <div className="flex min-w-0 items-center gap-1.5 text-xs leading-tight">
+                <span className={cn("min-w-0 pb-0.5", !m.nameNode && "truncate")}>
+                  {m.nameNode ?? displayName?.(item) ?? item.name}
+                </span>
+              </div>
+              <div className="-mt-2 flex h-4 min-w-0 items-center gap-1.5 font-mono text-2xs text-muted-foreground">
+                {st !== "draft" && <AuthorLink name={item.author} at className="min-w-0 truncate" />}
+              </div>
             </div>
           )
           return <div key={item.id}>{wrap ? wrap(item, card) : card}</div>

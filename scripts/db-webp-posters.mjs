@@ -58,7 +58,7 @@ const s3 = new S3Client({
 const { rows } = await pool.query(
   `SELECT id, name, author, poster_key, visibility
      FROM library_items
-    WHERE poster_key IS NOT NULL AND deleted_at IS NULL
+    WHERE poster_key IS NOT NULL AND deleted_at IS NULL AND kind = 'scene'
       ${ONLY ? "AND id = $1" : ""}
     ORDER BY created_at DESC`,
   ONLY ? [ONLY] : [],

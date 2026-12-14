@@ -369,7 +369,6 @@ function LibraryContent({ onOpenChange, initialFacet, applied, onApply, onRemove
       }
       cards={
         <LibraryCards
-          dense
           watch={["community", "library-stats"]}
           browse={browse}
           selectedId={selectedId}
