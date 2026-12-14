@@ -4,7 +4,7 @@
 
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { StyleGroup } from "reze-engine"
-import { Bookmark, BookmarkCheck, ChevronDown, ChevronRight, Circle, Eye, EyeOff, FolderPlus, Pencil, Trash2, Workflow } from "lucide-react"
+import { Bookmark, BookmarkCheck, ChevronDown, ChevronRight, Circle, Eye, EyeOff, FolderPlus, Mountain, Pencil, Trash2, Workflow } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -28,6 +28,8 @@ import { cn } from "@/lib/utils"
 import { useCover } from "@/components/ui/cover"
 import { softScrollFade, useScrollFade } from "@/components/editor/scroll-fade"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { NormalMapButton, type NormalChange } from "@/components/scene/normal-map-popover"
+import type { MaterialNormal } from "@/lib/scene"
 
 /** No mouse or trackpad at all (an iPad held in the hand). There a row is not
  *  draggable: iPadOS lifts a draggable element under a held finger, which
@@ -77,6 +79,9 @@ export const MaterialsPanel = memo(function MaterialsPanel({
   onDeleteGroup,
   onEditGroupGraph,
   onMoveMaterial,
+  normals,
+  normalPicture,
+  onSetNormal,
   looksSaved,
   onToggleSavedLooks,
   dense,
@@ -104,6 +109,13 @@ export const MaterialsPanel = memo(function MaterialsPanel({
    *  as one change: moving a selection one call at a time would have each
    *  call rebuild the grouping from the same stale snapshot. */
   onMoveMaterial: (materials: string[], targetId: string | null) => void
+  /** The model's materials' own normal maps, by material name. */
+  normals?: Record<string, MaterialNormal>
+  /** The picture a material's normal map is, for its thumbnail. */
+  normalPicture?: (material: string) => File | undefined
+  /** Give a material a normal map, adjust it, or take it off (null). Optional:
+   *  a host without it shows no normal-map control. */
+  onSetNormal?: (material: string, change: NormalChange) => Promise<{ plausible: boolean } | null>
   /** The model's grouping is the one saved for it in this browser (lib/model-looks). */
   looksSaved?: boolean
   /** Save the grouping for this model's next upload, or forget it when it is
@@ -136,6 +148,18 @@ export const MaterialsPanel = memo(function MaterialsPanel({
     return () => cancelAnimationFrame(raf)
   }, [renaming])
   const [dragMat, setDragMat] = useState<string | null>(null)
+  // The material whose normal-map popover is open.
+  const [normalFor, setNormalFor] = useState<string | null>(null)
+  /** Why a normal map would not show on a material of this group: eyes and
+   *  hair shade as authored (the engine leaves them out), and a look that
+   *  reads a normal map of its own would tilt the surface twice. */
+  const normalOff = (groupId: string | null): string | null => {
+    const g = groupId ? groups.find((x) => x.id === groupId) : undefined
+    if (!g) return null
+    if (isProtected(g)) return t.materials.normalOffPart
+    if (g.graph.nodes.some((n) => n.type.startsWith("normal_map"))) return t.materials.normalOffLook
+    return null
+  }
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   // Kept (stale) after close on purpose
   const [menuTarget, setMenuTarget] = useState<MenuTarget | null>(null)
@@ -280,8 +304,21 @@ export const MaterialsPanel = memo(function MaterialsPanel({
         >
           {m.name}
         </span>
+        {onSetNormal && (
+          <NormalMapButton
+            material={m.name}
+            normal={normals?.[m.name]}
+            picture={normalFor === m.name ? normalPicture?.(m.name) : undefined}
+            off={normalFor === m.name ? normalOff(currentGroupId) : null}
+            open={normalFor === m.name}
+            onOpenChange={(open) => setNormalFor(open ? m.name : null)}
+            onChange={(change) => onSetNormal(m.name, change)}
+          />
+        )}
         <Button variant="bare"
-          className={cn("shrink-0 text-muted-foreground hover:text-foreground", m.visible && "opacity-0 group-hover/row:opacity-100 touch:opacity-100")}
+          // Always on the row, like the normal map's: a control that only shows
+          // under the pointer is one you have to go looking for.
+          className="shrink-0 text-muted-foreground hover:text-foreground"
           onClick={(e) => {
             e.stopPropagation()
             onToggleVisible(m.name)
@@ -606,6 +643,16 @@ export const MaterialsPanel = memo(function MaterialsPanel({
                     </ContextMenuSubContent>
                   </ContextMenuSub>
                   <ContextMenuSeparator />
+                  {onSetNormal && (
+                    <ContextMenuItem
+                      // After the menu has closed: opened in the same tick, the
+                      // popover takes the menu's closing click as one outside it.
+                      onSelect={() => setTimeout(() => setNormalFor(menuTarget.name), 0)}
+                    >
+                      <Mountain className="size-3.5" />
+                      {t.materials.normalMap}
+                    </ContextMenuItem>
+                  )}
                   <ContextMenuItem onSelect={() => onToggleVisible(menuTarget.name)}>
                     {visible ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
                     {visible ? t.materials.hide : t.materials.show}

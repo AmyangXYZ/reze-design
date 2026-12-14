@@ -146,6 +146,8 @@ export type SceneModel = {
   /** Its materials' own stretches, by material name: the stockings until the
    *  chorus, a jacket from the bridge. A material not listed is worn throughout. */
   materialVisibility?: Record<string, VisibilityWindow[]>
+  /** Its materials' own normal maps, by material name. See MaterialNormal. */
+  normals?: Record<string, MaterialNormal>
   /** Left out of the sun's shadow. Absent = casts, as its PMX materials say. */
   castShadow?: false
   /** The rendering layers it draws on, as a game stage's materials carry them
@@ -588,6 +590,8 @@ export type SceneModelDoc = {
   visibility?: VisibilityWindow[]
   /** Its materials' own stretches, by material name. Absent = all worn throughout. */
   materialVisibility?: Record<string, VisibilityWindow[]>
+  /** Its materials' own normal maps, by material name. */
+  normals?: Record<string, MaterialNormal>
   /** Left out of the sun's shadow. Absent = casts. */
   castShadow?: false
   /** The rendering layers it draws on. Absent = its kind's own. */
@@ -871,7 +875,7 @@ const passFieldsOf = (g: Pick<StyleGroup, "renderClass" | "alphaMode" | "blend">
 function stageFieldsOf(
   m: Pick<
     SceneModel,
-    | "stage" | "partOf" | "prop" | "sun" | "attach" | "parentKeys" | "transform" | "morphs" | "visibility" | "materialVisibility"
+    | "stage" | "partOf" | "prop" | "sun" | "attach" | "parentKeys" | "transform" | "morphs" | "visibility" | "materialVisibility" | "normals"
     | "castShadow" | "layers" | "fill" | "bloom" | "look" | "origin" | "eyes" | "blink" | "jelly"
   >,
 ) {
@@ -896,6 +900,7 @@ function stageFieldsOf(
     // An empty lane is the same as no lane: on stage throughout.
     ...visibilityFieldOf(m.visibility),
     ...materialVisibilityFieldOf(m.materialVisibility),
+    ...normalsFieldOf(m.normals),
     ...(m.castShadow === false ? { castShadow: false as const } : {}),
     ...(typeof m.layers === "number" && Number.isInteger(m.layers) && m.layers > 0 ? { layers: m.layers >>> 0 } : {}),
     ...(fill !== undefined ? { fill } : {}),
@@ -937,6 +942,52 @@ function materialVisibilityFieldOf(lanes: Record<string, VisibilityWindow[]> | u
     return clean ? [[name, clean] as const] : []
   })
   return kept.length > 0 ? { materialVisibility: Object.fromEntries(kept) } : {}
+}
+
+/**
+ * A material's own normal map: a picture the user gave it, drawn under
+ * whatever look the material wears (Engine.setMaterialNormalMap).
+ *
+ * It is the SCENE's, not the model's: a built-in model has no folder to keep
+ * it in, and the strength is a choice made here. The picture travels in the
+ * bundle at `url`; while it has only been picked and not yet saved, `url` is
+ * empty and the bytes are in sceneFiles.normals (lib/material-normals.ts).
+ */
+export type MaterialNormal = {
+  /** The picture's own file name, as the user gave it. */
+  name: string
+  /** Where it sits in the scene's bundle. Empty until the scene is collected. */
+  url: string
+  /** How far it tilts the surface: 1 as painted. Absent = 1. */
+  strength?: number
+  /** Its green channel runs the other way (a DirectX map). Absent = as is. */
+  flip?: true
+  /** How many times it repeats across the material: 1 as painted, more for a
+   *  detail map tiled over it. Absent = 1. */
+  scale?: number
+}
+
+/** The normal maps a document actually describes, empty ones written as nothing. */
+function normalsFieldOf(normals: Record<string, MaterialNormal> | undefined): { normals?: Record<string, MaterialNormal> } {
+  if (!normals || typeof normals !== "object") return {}
+  const kept = Object.entries(normals).flatMap(([material, n]) => {
+    if (!n || typeof n.url !== "string" || typeof n.name !== "string") return []
+    const strength = typeof n.strength === "number" && Number.isFinite(n.strength) ? Math.min(Math.max(n.strength, 0), 4) : 1
+    const scale = typeof n.scale === "number" && Number.isFinite(n.scale) && n.scale > 0 ? Math.min(n.scale, 1000) : 1
+    return [
+      [
+        material,
+        {
+          name: n.name,
+          url: n.url,
+          ...(strength !== 1 ? { strength } : {}),
+          ...(n.flip === true ? { flip: true as const } : {}),
+          ...(scale !== 1 ? { scale } : {}),
+        },
+      ] as const,
+    ]
+  })
+  return kept.length > 0 ? { normals: Object.fromEntries(kept) } : {}
 }
 
 /**

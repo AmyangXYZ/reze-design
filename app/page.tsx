@@ -304,6 +304,7 @@ import { carryGlbStage, convertGlbUploads, glbStageOf, glbStyleGroups, stageMate
 import { texturesToWebp } from "@/lib/texture-webp"
 import { readRayMmd, type RayStage } from "@/lib/ray-mmd"
 import { loadMaterialMaps, setMaterialMaps } from "@/lib/material-maps"
+import { clearAllNormals, normalKey } from "@/lib/material-normals"
 import { loadParticleTextures } from "@/lib/effect-textures"
 import { findSkies, isStageOwnSky, skyThumbnail, type SkyCandidate } from "@/lib/stage-skies"
 import { GpuErrorNotice } from "@/components/gpu-error-notice"
@@ -2552,6 +2553,7 @@ function Lab() {
     setPropStart,
     setCastVisibility,
     setMaterialVisibility,
+    setMaterialNormal,
     setCastPosition,
     setCastRotation,
     setCastScale,
@@ -7918,6 +7920,7 @@ function Lab() {
     // reset rather than a new scene) and the stored records are keyed by it, so
     // each one has to be overwritten rather than left to be found again.
     sceneFiles.models.clear()
+    clearAllNormals()
     sceneFiles.audio = null
     sceneFiles.score = null
     sceneFiles.lyrics = null
@@ -10067,6 +10070,9 @@ function Lab() {
                     onDeleteGroup={inspectDeleteGroup}
                     onEditGroupGraph={editGroupGraph}
                     onMoveMaterial={inspectMoveMaterial}
+                    normals={inspected.normals}
+                    normalPicture={(name) => sceneFiles.normals.get(normalKey(inspected.id, name))}
+                    onSetNormal={(name, change) => setMaterialNormal(inspected.id, name, change)}
                     looksSaved={looksSaved}
                     onToggleSavedLooks={inspectedLooksKey ? toggleSavedLooks : undefined}
                   />

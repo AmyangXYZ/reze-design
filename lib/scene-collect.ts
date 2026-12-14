@@ -10,10 +10,11 @@
 
 import type { BundleEntry } from "@/lib/bundle"
 import type { EngineModelInfo, PropInfo, StageInfo } from "@/hooks/use-engine"
-import type { AssetRef, ModelSource, SceneBackground, SceneModel, SceneOverlay, ScenePlane, SceneStageTransform } from "@/lib/scene"
+import type { AssetRef, MaterialNormal, ModelSource, SceneBackground, SceneModel, SceneOverlay, ScenePlane, SceneStageTransform } from "@/lib/scene"
 import { mediaLightOf } from "@/lib/media-light"
 import { sceneOverlayOf, type LiveOverlay } from "@/lib/overlays"
 import { bundleRoot, modelFilePaths, sceneFiles } from "@/lib/scene-files"
+import { normalKey } from "@/lib/material-normals"
 import { dirOf, stageFolder } from "@/lib/unity-native"
 import type { BundleFile } from "@/lib/uploads"
 
@@ -205,6 +206,18 @@ export function collectSceneSlots(input: SceneSlotsInput): SceneSlots {
       morph = { name: expr.name, url: expr.source.url }
       carry(morph.url)
     }
+    // Its materials' own normal maps: the bytes each one is wearing, packed
+    // under the model's id and numbered, since a material's name is not a file
+    // name. One whose bytes are gone is left out, as a card's is.
+    const normals: Record<string, MaterialNormal> = {}
+    for (const [material, n] of Object.entries(m.normals ?? {})) {
+      const file = sceneFiles.normals.get(normalKey(m.id, material))
+      if (!file) continue
+      const ext = (/\.[a-z0-9]+$/i.exec(n.name)?.[0] ?? ".png").toLowerCase()
+      const path = `normals/${m.id}/${Object.keys(normals).length}${ext}`
+      entries.push({ path, file })
+      normals[material] = { ...n, url: path }
+    }
     return {
       model: { id: m.id, file: m.file, source: source! },
       animation,
@@ -243,6 +256,7 @@ export function collectSceneSlots(input: SceneSlotsInput): SceneSlots {
       ...(m.visibility?.length ? { visibility: m.visibility } : {}),
       // Its materials' own stretches, under the same rule.
       ...(m.materialVisibility && Object.keys(m.materialVisibility).length ? { materialVisibility: m.materialVisibility } : {}),
+      ...(Object.keys(normals).length ? { normals } : {}),
       ...(m.castShadow === false ? { castShadow: false as const } : {}),
       ...(m.layers ? { layers: m.layers } : {}),
       ...(m.fill !== undefined ? { fill: m.fill } : {}),

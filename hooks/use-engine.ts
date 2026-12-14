@@ -6,11 +6,12 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { stockEffects } from "@/lib/stock"
 import { Engine, parseLRC, parseMidi, Vec3, type ApplyStyleGroupResult, type CompileOptions, type StyleGroup, type LyricLine } from "reze-engine"
 import { loadLyricFaces, rasterizeLyrics } from "@/lib/lyrics-raster"
-import { modelKey, mountOptions, type Scene, type SceneAttach, type SceneCamera, type SceneParentKey, type StageSun } from "@/lib/scene"
+import { modelKey, mountOptions, type MaterialNormal, type Scene, type SceneAttach, type SceneCamera, type SceneParentKey, type StageSun } from "@/lib/scene"
 import { loadModelLooks, sweepRetiredBundles } from "@/lib/asset-store"
 import { carryLooks, fitLooks, modelLooksKey } from "@/lib/model-looks"
 import { referencedFiles, relFilePath, sceneFiles } from "@/lib/scene-files"
 import { clearMaterialMaps, materialMapPaths, engineGroups } from "@/lib/material-maps"
+import { clearAllNormals, clearModelNormals, dropNormal, setNormalDials, wearNormal } from "@/lib/material-normals"
 import { createMediaFollower, type MediaFollower } from "@/lib/media-clock"
 import { azElToDirection, hexToLinearVec3, hexToSrgbVec3, CAST_EYE_DEFAULTS, type CastEyeSections, type FillLight } from "@/lib/scene-settings"
 import {
@@ -496,6 +497,7 @@ export function useEngine(
   const removeModelById = useCallback((modelId: string) => {
     sceneFiles.models.delete(modelId)
     clearMaterialMaps(modelId)
+    clearModelNormals(modelId)
     // Its game look first: the engine frees the buffers it draws from.
     if (engineRef.current) undress(engineRef.current, modelId)
     engineRef.current?.removeModel(modelId)
@@ -1127,6 +1129,64 @@ export function useEngine(
     }
   }, [])
 
+  /**
+   * One material's own normal map: a picture to wear, its strength or flip, or
+   * null to take it off. Resolves to null when nothing changed (the picture
+   * would not read, or there is no map to adjust), else to whether the picture
+   * looks like a normal map at all.
+   */
+  const setMaterialNormal = useCallback(
+    async (
+      id: string,
+      material: string,
+      change: { file: File } | { strength?: number; flip?: boolean; scale?: number } | null,
+    ): Promise<{ plausible: boolean } | null> => {
+      const engine = engineRef.current
+      if (!engine) return null
+      const current = modelsRef.current.find((m) => m.id === id)?.normals?.[material]
+      let next: MaterialNormal | null = null
+      let plausible = true
+      if (change === null) {
+        dropNormal(engine, id, material)
+      } else if ("file" in change) {
+        const worn = await wearNormal(engine, id, material, change.file, current ?? {})
+        if (!worn) return null
+        plausible = worn.plausible
+        // No url yet: the bytes are in sceneFiles.normals until a save packs them.
+        next = { ...current, name: change.file.name, url: "" }
+      } else {
+        if (!current) return null
+        next = { ...current }
+        if (change.strength !== undefined) {
+          if (change.strength === 1) delete next.strength
+          else next.strength = change.strength
+        }
+        if (change.flip !== undefined) {
+          if (change.flip) next.flip = true
+          else delete next.flip
+        }
+        if (change.scale !== undefined) {
+          if (change.scale === 1) delete next.scale
+          else next.scale = change.scale
+        }
+        setNormalDials(engine, id, material, next)
+      }
+      setModels((prev) =>
+        prev.map((m) => {
+          if (m.id !== id) return m
+          const normals = { ...m.normals }
+          if (next) normals[material] = next
+          else delete normals[material]
+          const row: EngineModelInfo = { ...m, normals }
+          if (!Object.keys(normals).length) delete row.normals
+          return row
+        }),
+      )
+      return { plausible }
+    },
+    [],
+  )
+
   /** Flip one of a stage's switches. */
   const setStageMorph = useCallback((id: string, morph: string, weight: number) => {
     engineRef.current?.getModel(id)?.setMorphWeight(morph, weight)
@@ -1149,6 +1209,8 @@ export function useEngine(
       if (!engine) throw new Error("engine not ready")
       const id = uniqueModelId(pmxFile.name, targetId)
       sceneFiles.models.delete(targetId)
+      // Its normal maps were painted for the outgoing model's UVs.
+      clearModelNormals(targetId)
       // The slot as it stood, read before anything is torn down.
       const old = modelsRef.current.find((m) => m.id === targetId)
       const oldGroups = groupsRef.current[targetId] ?? []
@@ -1697,6 +1759,7 @@ export function useEngine(
       // A superseded load's card is in the engine (cleared above) and its
       // bytes are here, under an id no list names.
       sceneFiles.planes.clear()
+      clearAllNormals()
       engine.clearCameraVmd()
 
       // The pill's phases, as boot reports them. The rows themselves still
@@ -1843,6 +1906,7 @@ export function useEngine(
     patchCastEyes,
     setCastVisibility,
     setMaterialVisibility,
+    setMaterialNormal,
     planes,
     addPlaneFromFile,
     tickPlanes,

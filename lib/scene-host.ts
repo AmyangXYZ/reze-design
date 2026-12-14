@@ -14,12 +14,13 @@ import { graphLibraryName } from "@/lib/refs"
 import { graphRole, packGraph } from "@/lib/materials"
 import { loadLookPref } from "@/lib/look-pref"
 import { CHARACTER_GROUPS, autoStyleModel, modelIsFigure } from "@/lib/auto-style"
-import { idbBundleId, modelPmxUrl, mountOptions, type AssetRef, type Scene, type SceneAttach, type SceneCamera, type SceneParentKey, type SceneStageTransform, type StageSun } from "@/lib/scene"
+import { idbBundleId, modelPmxUrl, mountOptions, type AssetRef, type MaterialNormal, type Scene, type SceneAttach, type SceneCamera, type SceneParentKey, type SceneStageTransform, type StageSun } from "@/lib/scene"
 import { type BundleFile, heldBundle, mimeForPath, openZip, readBundleFiles } from "@/lib/uploads"
 import { loadLocalBundle, loadModelLooks } from "@/lib/asset-store"
 import { fitLooks, modelLooksKey } from "@/lib/model-looks"
 import { bundleRoot, sceneFiles } from "@/lib/scene-files"
 import { clearMaterialMaps, loadMaterialMaps, engineGroups } from "@/lib/material-maps"
+import { loadModelNormals } from "@/lib/material-normals"
 import { loadParticleTextures } from "@/lib/effect-textures"
 import { stageMaterialRig } from "@/lib/gltf-stage"
 import { setStageTint } from "@/lib/timeline/stage-tint"
@@ -736,6 +737,11 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
       if (entry.blink) info.blink = entry.blink
       if (entry.jelly) info.jelly = entry.jelly
       if (entry.bloom === false) info.bloom = false
+      // Its materials' own normal maps, out of the bundle. The model is still
+      // out of sight here, so the wait is not frames without them.
+      const normals = await loadModelNormals(engine, entry.model.id, entry.normals, bundle)
+      if (stale()) return
+      if (normals) info.normals = normals
       const modelGroups = withSpecialGroups(
         docGroups ?? autoGroups ?? [],
         // The character seeds go to whatever has a head — a prop that is a second
@@ -1040,6 +1046,8 @@ export type EngineModelInfo = {
   visibility?: VisibilityWindow[]
   /** Its materials' own lanes, by material name — see SceneModel. */
   materialVisibility?: Record<string, VisibilityWindow[]>
+  /** Its materials' own normal maps, by material name — see MaterialNormal. */
+  normals?: Record<string, MaterialNormal>
 }
 
 /** A stage's placement — the document's own type, not a parallel one. The value

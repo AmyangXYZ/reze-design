@@ -30,6 +30,9 @@ export const sceneFiles = {
   camera: null as File | null,
   /** Media planes, keyed by model id — the picture each card is made of. */
   planes: new Map<string, File>(),
+  /** Materials' own normal maps, keyed by normalKey(model id, material) — the
+   *  picture each one wears (lib/material-normals.ts). */
+  normals: new Map<string, File>(),
 }
 
 /**
