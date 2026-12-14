@@ -126,7 +126,7 @@ async function session(deadline = Infinity) {
   const sessdata = process.env.BILIBILI_SESSDATA
   const cookie = [...visitor, ...(sessdata ? [`SESSDATA=${sessdata}`] : [])].join("; ")
 
-  async function get<T>(url: string, referer: string): Promise<T> {
+  async function get<T>(url: string, referer: string, waits = BACKOFF_MS): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       if (Date.now() > deadline) throw new Blocked()
       // A dropped connection, and Bilibili's risk control (-352, answered with
@@ -134,8 +134,8 @@ async function session(deadline = Infinity) {
       const res = await fetch(url, { headers: { "User-Agent": UA, Cookie: cookie, Referer: referer }, cache: "no-store" }).catch(() => null)
       const body = res?.ok ? ((await res.json()) as { code: number; message: string; data: T }) : null
       if (!res || res.status === 412 || body?.code === RISK_CONTROL) {
-        if (attempt === BACKOFF_MS.length || Date.now() + BACKOFF_MS[attempt] > deadline) throw new Blocked()
-        await pause(BACKOFF_MS[attempt])
+        if (attempt === waits.length || Date.now() + waits[attempt] > deadline) throw new Blocked()
+        await pause(waits[attempt])
         continue
       }
       if (!body) throw new Error(`Bilibili answered HTTP ${res.status}`)
@@ -352,17 +352,61 @@ type ResourceInfo = {
 /** Bilibili hands some image URLs out as http; the same paths serve https. */
 const https = (url = "") => url.replace(/^http:\/\//, "https://")
 
+type ViewInfo = {
+  aid: number
+  pic?: string
+  owner?: { face?: string }
+  stat: { view: number; like: number; coin: number; favorite: number; share: number; danmaku: number; reply: number }
+}
+
+/** One video's counts, from the page a viewer opens. A video that is gone
+ *  answers an error and is left out. */
+async function countOne(s: Session, aid: number): Promise<BiliCounts | null> {
+  const v = await s.get<ViewInfo>(`https://api.bilibili.com/x/web-interface/view?aid=${aid}`, "https://www.bilibili.com/").catch((e) => {
+    if (e instanceof Blocked) throw e
+    return null
+  })
+  await pause(PAUSE_MS)
+  if (!v) return null
+  const c = v.stat
+  return {
+    plays: c.view,
+    likes: c.like,
+    coins: c.coin,
+    favorites: c.favorite,
+    shares: c.share,
+    danmaku: c.danmaku,
+    comments: c.reply,
+    cover: https(v.pic),
+    face: https(v.owner?.face),
+  }
+}
+
 /** Current counts for these videos, by aid. A video Bilibili no longer
- *  returns (deleted, made private) is absent. */
+ *  returns (deleted, made private) is absent. Twenty are asked for at a time;
+ *  that request is refused (412) for hours on some days while the rest of the
+ *  API answers (2026-12-13), and from then on the pass asks one video at a
+ *  time. */
 export async function countVideos(aids: number[]): Promise<Map<number, BiliCounts>> {
   const s = await session()
   const out = new Map<number, BiliCounts>()
   for (let i = 0; i < aids.length; i += BATCH) {
-    const resources = aids
-      .slice(i, i + BATCH)
-      .map((a) => `${a}:2`)
-      .join(",")
-    const data = await s.get<ResourceInfo[] | null>(`https://api.bilibili.com/medialist/gateway/base/resource/infos?resources=${resources}`, "https://www.bilibili.com/")
+    const batch = aids.slice(i, i + BATCH)
+    const resources = batch.map((a) => `${a}:2`).join(",")
+    const data = await s
+      .get<ResourceInfo[] | null>(`https://api.bilibili.com/medialist/gateway/base/resource/infos?resources=${resources}`, "https://www.bilibili.com/", [15_000])
+      .catch((e) => {
+        if (e instanceof Blocked) return undefined
+        throw e
+      })
+    if (data === undefined) {
+      console.log(`counting one video at a time: the batch request is refused (${aids.length - i} to go)`)
+      for (const aid of aids.slice(i)) {
+        const c = await countOne(s, aid)
+        if (c) out.set(aid, c)
+      }
+      return out
+    }
     for (const r of data ?? []) {
       const c = r.cnt_info
       out.set(r.id, {
