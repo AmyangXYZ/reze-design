@@ -7531,6 +7531,17 @@ function Lab() {
     planes.map((p) => `${p.id}:${p.file}`).join("|"),
     // Overlays by id and file: placement is the doc's, the picture the bundle's.
     overlays.map((o) => `${o.id}:${o.name}:${o.file.size}`).join("|"),
+    // Materials' own normal maps, by the picture each wears: the doc names
+    // normals/<model>/<n> the moment one is picked, and the bundle has to follow
+    // or a refresh finds the path and no bytes. Dials are the doc's alone.
+    models
+      .flatMap((m) =>
+        Object.keys(m.normals ?? {}).map((material) => {
+          const f = sceneFiles.normals.get(normalKey(m.id, material))
+          return `${m.id}:${material}:${f ? `${f.name}:${f.size}:${f.lastModified}` : ""}`
+        }),
+      )
+      .join("|"),
     cameraClip ?? "",
     // The game stage, by its folder: removing it has to repack, or the bundle
     // goes on carrying a stage the scene no longer draws.
