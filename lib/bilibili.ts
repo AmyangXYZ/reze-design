@@ -19,7 +19,8 @@
 // - Every MMD upload in a time window, newest first, through search's date
 //   filter. This is what finds a maker nobody knew about. Search returns at
 //   most 1000 results a query, and a day holds more MMD uploads than that, so a
-//   window that fills up is halved until it fits.
+//   window that fills up is halved until it fits. The same window is searched
+//   for "Reze Design" too, for uploads that never say MMD.
 //
 // Both run as the owner's Bilibili account (BILIBILI_SESSDATA). The feed
 // answered every request while the channel listing (x/space/wbi/arc/search)
@@ -34,12 +35,14 @@
  *  posts their mobile port of the source. */
 const EXCLUDED_MIDS = new Set([2011395850])
 
-/** "Reze Design" or the site's address, or the owner credited by name for the
- *  software, the render or the effects ("软件：…", "渲染：黯灭小羊", "MME：黯灭小羊",
- *  "原作者：@黯灭小羊"). The owner named for a model or a motion is not a credit
- *  for the tool. "desgin" counts too: 饭天堂地狱 credited it that way
- *  (BV1QDn769ETg). */
-const CREDIT = /reze[\s._-]*des(?:ign|gin)|reze\.one|(?:渲染|MME|软件|工具|原作者|software|tool|render(?:ing|er)?)\s*[:：]\s*@?[^\n]*黯灭小羊/i
+/** "Reze Design" or the site's address, a link to its release video
+ *  (BV1bXhm6cEST), or the owner credited by name for the software, the render,
+ *  the effects or the platform ("软件：…", "渲染：黯灭小羊", "MME：黯灭小羊",
+ *  "原作者：@黯灭小羊", "感谢搭建平台的大佬：@黯灭小羊" in BV1orCCzLEoq). A few
+ *  words may sit between the word and its colon. The owner named for a model
+ *  or a motion is not a credit for the tool. "desgin" counts too: 饭天堂地狱
+ *  credited it that way (BV1QDn769ETg). */
+const CREDIT = /reze[\s._-]*des(?:ign|gin)|reze\.one|BV1bXhm6cEST|(?:渲染|MME|软件|工具|平台|原作者|software|tool|render(?:ing|er)?)[^\n:：]{0,8}[:：]\s*@?[^\n]*黯灭小羊/i
 
 /** Reze Design's first release; nothing before it can credit it. */
 export const LAUNCH = Date.UTC(2026, 6, 1)
@@ -283,7 +286,7 @@ export async function scanUploads(from: number, to: number, deadline: number, on
 
 /**
  * Walk each maker's channel back to `since(mid)`, in the order given, then
- * every MMD upload since `scanSince` (both epoch ms), stopping at `deadline`. Makers
+ * every MMD or "Reze Design" upload since `scanSince` (both epoch ms), stopping at `deadline`. Makers
  * come first because nearly every video comes from them; the scan only adds
  * people. A maker the scan finds is walked back to the launch. Videos in
  * `kept` are passed over unread. Every other credited video goes to `onFound`
@@ -333,6 +336,10 @@ export async function findVideos(
   try {
     await walk()
     await scanWindow(s, Math.floor(scanSince / 1000), Math.floor(Date.now() / 1000), skip, keep)
+    // The name too: an upload with no "MMD" in its title, tags or description
+    // never comes back from the MMD search (Mastergっ's "reze-design-hello",
+    // BV1QMCXzfEag). A few results a day, so it costs next to nothing.
+    await scanWindow(s, Math.floor(scanSince / 1000), Math.floor(Date.now() / 1000), skip, keep, "Reze Design")
     await walk()
   } catch (e) {
     if (!(e instanceof Blocked)) throw e
