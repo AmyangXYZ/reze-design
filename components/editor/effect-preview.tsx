@@ -21,6 +21,8 @@ import { STILL_BONES, STILL_CAMERAS, STILL_DIST_STEP, STILL_SHOTS, STILL_SIZE, S
 /** Same detection the engine does at install time — `fn` and the name. */
 const definesBackground = (wgsl: string) => /\bfn\s+background\s*\(/.test(wgsl)
 const definesForeground = (wgsl: string) => /\bfn\s+foreground\s*\(/.test(wgsl)
+/** `fn historyStep`: the effect keeps a frame-sized picture of its own. */
+const definesHistory = (wgsl: string) => /\bfn\s+historyStep\s*\(/.test(wgsl)
 /** All three or none, the same rule the engine enforces at install. */
 const definesParticles = (wgsl: string) =>
   /\bfn\s+particleInit\s*\(/.test(wgsl) &&
@@ -952,9 +954,7 @@ fn rzGridTexel() -> f32 { return 1.0 / 256.0; }
 fn rzGridFrame() -> i32 { return 0; }
 fn rzGrid(uv: vec2f) -> vec4f { return vec4f(0.0); }
 fn rzGridPrev(uv: vec2f) -> vec4f { return vec4f(0.0); }
-// Nor a kept frame (historyStep): nothing on a card writes one.
-fn rzHistory(uv: vec2f) -> vec4f { return vec4f(0.0); }
-fn rzHistoryPrev(uv: vec2f) -> vec4f { return vec4f(0.0); }
+PV_HISTORY
 
 /** The widest line as a fraction of the frame. The stand-in line is 12 blocks
  *  at aspect 8, a little over half. */
@@ -1120,7 +1120,24 @@ const stripDirectives = (wgsl: string) => wgsl.replace(/^[ \t]*#[^\n]*$/gm, "")
  * Read from the SAME directive lines the engine reads, so a card shows the
  * shader at its defaults and never at some second set of numbers.
  */
+/**
+ * `// preview: NAME=value …` — dial values for the CARD only, where a default
+ * that suits a scene shows nothing on a card (Photo Sticker fires on the beat
+ * and piles up; its card holds one photo). A comment, so the engine never sees
+ * it. An enum takes the choice's name or its index.
+ */
+function previewOverrides(wgsl: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const line = /^[ \t]*\/\/[ \t]*preview:(.*)$/m.exec(wgsl)?.[1] ?? ""
+  for (const pair of line.trim().split(/\s+/)) {
+    const [name, value] = pair.split("=")
+    if (name && value !== undefined) out.set(name, value)
+  }
+  return out
+}
+
 function paramsBlock(wgsl: string): string {
+  const overrides = previewOverrides(wgsl)
   const fields: string[] = []
   const values: string[] = []
   const bones: string[] = []
@@ -1133,6 +1150,13 @@ function paramsBlock(wgsl: string): string {
     const [, kind, name, rest] = m
     // A trailing note is the author's, exactly as the engine's parser treats it.
     const args = rest.split(/(?:^|\s)(?:—|--|\/\/|#)\s/)[0].trim().split(/\s+/)
+    const card = overrides.get(name)
+    if (card !== undefined && (kind === "float" || kind === "int" || kind === "bool")) args[0] = card
+    if (card !== undefined && kind === "enum") {
+      const named = args.findIndex((a) => a.replace(/^\*/, "").split("|")[0] === card)
+      const at = named >= 0 ? named : Number(card)
+      if (Number.isInteger(at) && at >= 0 && at < args.length) args.forEach((a, i) => (args[i] = (i === at ? "*" : "") + a.replace(/^\*/, "")))
+    }
     if (kind === "color") {
       const hex = args[0] ?? "#ffffff"
       const n = parseInt(hex.slice(1), 16)
@@ -1683,8 +1707,52 @@ function stagePreamble(wgsl: string): string {
 
 /** The world an effect compiles against, with its own stage and its code. A
  *  function for each, so nothing in an author's source is read as a pattern. */
-function previewWorld(wgsl: string, code = hosted(wgsl)): string {
-  return PREVIEW_WORLD.replace("PV_STAGE", () => stagePreamble(wgsl)).replace("USER_CODE", () => code)
+function previewWorld(wgsl: string, code = hosted(wgsl), history = false): string {
+  return PREVIEW_WORLD.replace("PV_STAGE", () => stagePreamble(wgsl))
+    .replace("PV_HISTORY", () => (history ? HISTORY_READ : HISTORY_NONE))
+    .replace("USER_CODE", () => code)
+}
+
+// A KEPT FRAME (historyStep) is stepped on a card as in the scene: each card
+// that keeps one has a picture of its own, written by the step and read back
+// by the mounts (frame()). Without it a pile of photos, an afterimage or a roll
+// of film had nothing to show and the card was the bare scene. The particle
+// modules never read one, so they keep the empty answer and need no binding.
+const HISTORY_NONE = /* wgsl */ `
+fn rzHistory(uv: vec2f) -> vec4f { return vec4f(0.0); }
+fn rzHistoryPrev(uv: vec2f) -> vec4f { return vec4f(0.0); }
+`
+const HISTORY_READ = /* wgsl */ `
+@group(0) @binding(9) var pvHistory: texture_2d<f32>;
+fn rzHistory(uv: vec2f) -> vec4f {
+  return textureSampleLevel(pvHistory, pvStillSampler, clamp(vec2f(uv.x, 1.0 - uv.y), vec2f(0.0), vec2f(1.0)), 0.0);
+}
+// Last frame's, inside the step: the step writes a second picture, copied back
+// before the card draws, as the engine does.
+fn rzHistoryPrev(uv: vec2f) -> vec4f { return rzHistory(uv); }
+`
+// The step, at the kept picture's own size: the frame the effect is told it
+// has (rzResolution), so a texel it counts is a texel there.
+const HISTORY_TAIL = /* wgsl */ `
+@fragment fn historyFs(in: FieldIn) -> @location(0) vec4f {
+  pvJ[0] = in.j0.xy; pvJ[1] = in.j0.zw; pvJ[2] = in.j1.xy; pvJ[3] = in.j1.zw;
+  pvJ[4] = in.j2.xy; pvJ[5] = in.j2.zw; pvJ[6] = in.j3.xy; pvJ[7] = in.j3.zw;
+  pvJ[8] = in.j4.xy; pvJ[9] = in.j4.zw; pvJ[10] = in.j5.xy; pvJ[11] = in.j5.zw;
+  pvJ[12] = in.j6.xy; pvJ[13] = in.j6.zw; pvJ[14] = in.j7.xy; pvJ[15] = in.j7.zw;
+  pvJ[16] = in.j8.xy; pvJ[17] = in.j8.zw; pvJ[18] = in.j9.xy;
+  pvUnit = in.j9.w;
+  pvPosed = true;
+  let size = vec2f(textureDimensions(pvHistory));
+  let uv = vec2f(in.pos.x / size.x, 1.0 - in.pos.y / size.y);
+  return max(historyStep(uv, u.time, u.dt), vec4f(0.0));
+}
+`
+
+/** The kept picture's size for a card w×h: rzResolution, the card's own size
+ *  times pvCardScale. */
+function historySize(w: number, h: number): [number, number] {
+  const scale = Math.sqrt(Math.max(1, 1080 / Math.max(h, 1)))
+  return [Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale))]
 }
 
 function previewShader(wgsl: string): string {
@@ -1692,12 +1760,14 @@ function previewShader(wgsl: string): string {
   // its source stays out of it: a pool's code reads the pool and its pictures,
   // which only the particle modules declare.
   const mounted = definesBackground(wgsl) || definesForeground(wgsl)
+  const history = mounted && definesHistory(wgsl)
   return (
-    previewWorld(wgsl, mounted ? hosted(wgsl) : "") +
+    previewWorld(wgsl, mounted ? hosted(wgsl) : "", history) +
     FIELD_TAIL.replace("BACKGROUND_CALL", definesBackground(wgsl) ? BACKGROUND_CALL : "").replace(
       "FOREGROUND_CALL",
       definesForeground(wgsl) ? FOREGROUND_CALL : "",
-    )
+    ) +
+    (history ? HISTORY_TAIL : "")
   )
 }
 
@@ -1726,6 +1796,9 @@ type Entry = {
   depth?: GPUTexture
   /** Where a #duration effect's clock was last frame, to see it come round. */
   clock?: number
+  /** The kept picture (historyStep) and the step's own, with the group that
+   *  reads the first. */
+  history?: { read: GPUTexture; step: GPUTexture; group: GPUBindGroup }
 }
 
 const DEPTH_FORMAT: GPUTextureFormat = "depth24plus"
@@ -1739,6 +1812,7 @@ let format: GPUTextureFormat = "bgra8unorm"
 let uniformBuffer: GPUBuffer | null = null
 let bindGroupLayout: GPUBindGroupLayout | null = null
 let bindGroup: GPUBindGroup | null = null
+let noHistory: GPUTextureView | null = null
 /** The particle stages need the pool alongside the clock, so they take their own
  *  layout: binding 0 the uniform, binding 1 the pool. Storage visibility differs
  *  between the two stages — a read_write buffer is not visible to a vertex
@@ -1895,12 +1969,17 @@ async function getDevice(): Promise<GPUDevice | null> {
         entries: [
           { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } },
           ...stillEntries(GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT),
+          // The kept picture, for a card whose effect keeps one; a 1x1 elsewhere.
+          { binding: 9, visibility: GPUShaderStage.FRAGMENT, texture: {} },
         ],
       })
       await loadStill(d)
+      noHistory = d
+        .createTexture({ size: [1, 1], format: "rgba16float", usage: GPUTextureUsage.TEXTURE_BINDING })
+        .createView()
       bindGroup = d.createBindGroup({
         layout: bindGroupLayout,
-        entries: [{ binding: 0, resource: { buffer: uniformBuffer } }, ...stillResources()],
+        entries: [{ binding: 0, resource: { buffer: uniformBuffer } }, ...stillResources(), { binding: 9, resource: noHistory }],
       })
       particleComputeLayout = d.createBindGroupLayout({
         entries: [
@@ -1992,6 +2071,53 @@ function pipelineFor(d: GPUDevice, wgsl: string): GPURenderPipeline | null {
     )
   void d.popErrorScope().catch(() => {})
   return null
+}
+
+const historyPipelines = new Map<string, GPURenderPipeline | "failed" | "pending">()
+
+/** The step of an effect that keeps a frame: the field module's second entry
+ *  point, writing the kept picture. Null while it compiles and if it fails. */
+function historyPipelineFor(d: GPUDevice, wgsl: string): GPURenderPipeline | null {
+  const cached = historyPipelines.get(wgsl)
+  if (cached === "failed" || cached === "pending") return null
+  if (cached) return cached
+  historyPipelines.set(wgsl, "pending")
+  if (historyPipelines.size > PIPELINE_CACHE_MAX) historyPipelines.delete(historyPipelines.keys().next().value!)
+  const shader = d.createShaderModule({ code: previewShader(wgsl) })
+  void d
+    .createRenderPipelineAsync({
+      layout: d.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout!] }),
+      vertex: { module: shader, entryPoint: "vs" },
+      fragment: { module: shader, entryPoint: "historyFs", targets: [{ format: "rgba16float" }] },
+      primitive: { topology: "triangle-list" },
+    })
+    .then(
+      (p) => historyPipelines.set(wgsl, p),
+      () => historyPipelines.set(wgsl, "failed"),
+    )
+  return null
+}
+
+/** This card's kept picture, at the size its effect is told the frame is. */
+function historyFor(d: GPUDevice, e: Entry, w: number, h: number): NonNullable<Entry["history"]> {
+  const [hw, hh] = historySize(w, h)
+  if (e.history && e.history.read.width === hw && e.history.read.height === hh) return e.history
+  e.history?.read.destroy()
+  e.history?.step.destroy()
+  const make = () =>
+    d.createTexture({
+      size: [hw, hh],
+      format: "rgba16float",
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
+    })
+  const read = make()
+  const step = make()
+  const group = d.createBindGroup({
+    layout: bindGroupLayout!,
+    entries: [{ binding: 0, resource: { buffer: uniformBuffer! } }, ...stillResources(), { binding: 9, resource: read.createView() }],
+  })
+  e.history = { read, step, group }
+  return e.history
 }
 
 /**
@@ -2193,6 +2319,19 @@ function frame(now: number) {
       d.queue.writeBuffer(uniformBuffer!, 0, uniforms)
 
       const pass = d.createCommandEncoder()
+      // The kept picture first, as the engine steps it before any mount draws.
+      const stepper = field && definesHistory(e.wgsl) ? historyPipelineFor(d, e.wgsl) : null
+      const kept = stepper ? historyFor(d, e, w, h) : null
+      if (stepper && kept) {
+        const hp = pass.beginRenderPass({
+          colorAttachments: [{ view: kept.step.createView(), loadOp: "clear", storeOp: "store", clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
+        })
+        hp.setPipeline(stepper)
+        hp.setBindGroup(0, kept.group)
+        hp.draw(3)
+        hp.end()
+        pass.copyTextureToTexture({ texture: kept.step }, { texture: kept.read }, [kept.read.width, kept.read.height])
+      }
       if (pair && e.particles) {
         const cp = pass.beginComputePass()
         cp.setPipeline(pair.compute)
@@ -2209,7 +2348,7 @@ function frame(now: number) {
       // them, so an effect that is both reads the same way on the card.
       if (field) {
         rp.setPipeline(field)
-        rp.setBindGroup(0, bindGroup!)
+        rp.setBindGroup(0, kept?.group ?? bindGroup!)
         rp.draw(3)
       }
       if (ribbons) {
@@ -2264,6 +2403,8 @@ function unregister(canvas: HTMLCanvasElement) {
   // reference that could ever free it.
   previews.get(canvas)?.particles?.pool.destroy()
   previews.get(canvas)?.depth?.destroy()
+  previews.get(canvas)?.history?.read.destroy()
+  previews.get(canvas)?.history?.step.destroy()
   previews.delete(canvas)
 }
 
