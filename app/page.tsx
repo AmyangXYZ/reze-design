@@ -8365,6 +8365,8 @@ function Lab() {
   }
   /** A draft's records where boot reads them, loaded the way boot loads. */
   const loadDraft = async (rec: DraftRecord) => {
+    // The frame captured for the scene being left is not this one's.
+    setOpenCover(null)
     writeOpenScene(rec.state, rec.assets)
     setUpdatesSceneId(publishedAs(rec.id))
     setUpdatesPoster(null)
@@ -8422,6 +8424,7 @@ function Lab() {
       const next = [...draftRecs].filter((r) => r.id !== id).sort((a, b) => b.edited - a.edited)[0]
       if (next) await loadDraft(next)
       else {
+        setOpenCover(null)
         setUpdatesSceneId(undefined)
         newScene()
       }
