@@ -950,6 +950,8 @@ body:has([data-paper-at="page"][data-paper="dark"]) [data-paper-scrim] {
 }
 .gallery-pop[data-closing] {
   transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+  /* On its way out: the card under it takes the pointer. */
+  pointer-events: none;
 }
 .gallery-pop[data-open] {
   box-shadow:

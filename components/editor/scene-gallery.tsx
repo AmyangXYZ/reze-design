@@ -1202,6 +1202,11 @@ function PreviewLayer({
   const popRef = useRef<HTMLDivElement>(null)
   const dwell = useRef(0)
   const leaving = useRef(0)
+  /** Takes away the one that has shrunk back onto its card. Its own timer:
+   *  sharing \`leaving\`, a pointer passing over the closing preview cancelled
+   *  it, and the preview stayed on its card for good, closed, with no buttons,
+   *  over the card it hid. */
+  const gone = useRef(0)
   /** The transform that lays the preview on its card. */
   const onCard = useRef("")
   const open = useRef<HTMLElement | null>(null)
@@ -1216,6 +1221,7 @@ function PreviewLayer({
     () => () => {
       clearTimeout(dwell.current)
       clearTimeout(leaving.current)
+      clearTimeout(gone.current)
     },
     [],
   )
@@ -1228,14 +1234,18 @@ function PreviewLayer({
     pop.removeAttribute("data-open")
     pop.style.transform = onCard.current
     closedAt.current = performance.now() + CLOSE_MS
-    leaving.current = window.setTimeout(() => setCur(null), CLOSE_MS)
+    clearTimeout(gone.current)
+    gone.current = window.setTimeout(() => setCur(null), CLOSE_MS)
   }, [])
   useImperativeHandle(ref, () => {
     return {
       show: (s: GalleryRow, card: HTMLElement, now = false) => {
         clearTimeout(dwell.current)
-        if (!now && performance.now() - scrolledAt.current < SETTLE_MS) return
         if (open.current === card) return clearTimeout(leaving.current)
+        // Arrived on it mid-scroll: it opens once the page settles, since the
+        // pointer resting there sends no second enter. Leaving it, or another
+        // scroll, cancels the wait.
+        const settling = now ? 0 : Math.max(0, scrolledAt.current + SETTLE_MS - performance.now())
         // Another is open or still closing: it finishes closing, then this
         // one grows.
         if (open.current !== null) {
@@ -1244,9 +1254,10 @@ function PreviewLayer({
         }
         const closing = Math.max(0, closedAt.current - performance.now())
         dwell.current = window.setTimeout(() => {
+          clearTimeout(gone.current)
           open.current = card
           setCur({ s, card })
-        }, closing > 0 ? closing + 1 : now ? 0 : DWELL_MS)
+        }, Math.max(closing > 0 ? closing + 1 : now ? 0 : DWELL_MS, settling))
       },
       hide: (now = false) => {
         clearTimeout(dwell.current)
