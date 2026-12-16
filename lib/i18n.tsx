@@ -38,8 +38,8 @@ const en = {
     justNow: "just now",
     pick: {
       title: { model: "Add a model", stage: "Add a stage", motion: "Add a motion", music: "Add music" },
-      upload: "Upload from your computer…",
-      yours: "Or one you already have",
+      drop: "Drop files or a folder here, or click to choose",
+      yours: "Choose from browser storage",
       gone: "That file is no longer stored in this browser",
     },
     online: "Files are online: nothing is stored in this browser",
@@ -1374,8 +1374,8 @@ const zh: Dictionary = {
     justNow: "刚刚",
     pick: {
       title: { model: "添加模型", stage: "添加舞台", motion: "添加动作", music: "添加音乐" },
-      upload: "从电脑上传…",
-      yours: "或选择已有的",
+      drop: "拖入文件或文件夹，或点击选择",
+      yours: "从浏览器存储中选择",
       gone: "该文件已不在本浏览器中",
     },
     online: "文件在线上，本浏览器中没有存储",

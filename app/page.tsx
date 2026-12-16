@@ -2668,6 +2668,10 @@ function Lab() {
     setPicker(null)
     pickerActs.current.upload()
   }, [])
+  const pickerDrop = useCallback((files: File[]) => {
+    setPicker(null)
+    pickerActs.current.use(files)
+  }, [])
   const pickerPick = useCallback((a: LocalAsset) => {
     setPicker(null)
     void ("url" in a.source ? keptAssetFiles(a.source.url, a.kind === "model" || a.kind === "stage") : storedAssetFiles(a.source)).then((files) => {
@@ -12780,6 +12784,7 @@ function Lab() {
             assets={picker.assets}
             names={picker.names}
             onUpload={pickerUpload}
+            onDrop={pickerDrop}
             onPick={pickerPick}
           />
         )}

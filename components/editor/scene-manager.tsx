@@ -6,7 +6,7 @@
 // and music those scenes hold, each once however many scenes use it.
 
 import { useMemo, useRef, useState } from "react"
-import { Copy, Download, LayoutTemplate, Plus, Search, Trash2, Type, Upload } from "lucide-react"
+import { Copy, Download, LayoutTemplate, Plus, Search, TextCursorInput, Trash2, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tip } from "@/components/ui/tooltip"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -338,7 +338,7 @@ export function SceneManager({
               </span>
               {/* Every act on the row, always shown: a list of files, as Overleaf lists projects. */}
               <div className="flex w-28 shrink-0 items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
-                <IconAct label={s.rename} onClick={() => setRenaming(r.id)} icon={Type} />
+                <IconAct label={s.rename} onClick={() => setRenaming(r.id)} icon={TextCursorInput} />
                 <IconAct label={s.copy} onClick={() => void onCopy(r.id).then((id) => id && setRenaming(id))} icon={Copy} />
                 <IconAct label={s.exportZip} onClick={() => onExport(r.id)} icon={Download} />
                 <IconAct label={s.delete} onClick={() => setDeleting(r)} icon={Trash2} danger />
