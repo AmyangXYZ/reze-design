@@ -940,23 +940,22 @@ body:has([data-paper-at="page"][data-paper="dark"]) [data-paper-scrim] {
 }
 /* Laid on its card (the transform the page sets), then let go to its size.
    Solid: a card over the page, not paper over the scene. */
+/* The shadow is there from the start and scales with the preview: animating a
+   60px blur repainted it on every frame of the grow. Only the transform moves,
+   on a layer made ready before it does. */
 .gallery-pop {
   background: oklch(0.19 0.006 286);
   transform-origin: 0 0;
-  box-shadow: 0 0 0 transparent;
-  transition:
-    transform var(--default-transition-duration) cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow var(--default-transition-duration) ease;
+  will-change: transform;
+  box-shadow:
+    0 24px 60px oklch(0 0 0 / 0.6),
+    0 0 0 1px var(--chrome-line-strong);
+  transition: transform var(--default-transition-duration) cubic-bezier(0.22, 1, 0.36, 1);
 }
 .gallery-pop[data-closing] {
   transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
   /* On its way out: the card under it takes the pointer. */
   pointer-events: none;
-}
-.gallery-pop[data-open] {
-  box-shadow:
-    0 24px 60px oklch(0 0 0 / 0.6),
-    0 0 0 1px var(--chrome-line-strong);
 }
 .gallery-pop [data-pop-body] {
   opacity: 0;

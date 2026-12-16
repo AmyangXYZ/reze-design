@@ -13,7 +13,8 @@ import { Stamp } from "@/components/stamp"
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ChevronLeft, ChevronRight, Loader2, Search } from "lucide-react"
+import { ChevronLeft, ChevronRight, Loader2, Pencil, Search, Trash2 } from "lucide-react"
+import { Tip } from "@/components/ui/tooltip"
 import { Button } from "@/components/ui/button"
 import { LibraryLike } from "@/components/editor/library-rail"
 import { fetchJson, retryLater, retrySettled } from "@/lib/net"
@@ -1209,9 +1210,9 @@ function PreviewLayer({
   const gone = useRef(0)
   /** The transform that lays the preview on its card. */
   const onCard = useRef("")
-  const open = useRef<HTMLElement | null>(null)
   /** When the one shrinking back onto its card is gone. */
   const closedAt = useRef(0)
+  const open = useRef<HTMLElement | null>(null)
   /** When the page last scrolled, and until when its scrolling is the
    *  preview's own (bringing its foot on screen). */
   const scrolledAt = useRef(0)
@@ -1233,8 +1234,8 @@ function PreviewLayer({
     pop.setAttribute("data-closing", "")
     pop.removeAttribute("data-open")
     pop.style.transform = onCard.current
-    closedAt.current = performance.now() + CLOSE_MS
     clearTimeout(gone.current)
+    closedAt.current = performance.now() + CLOSE_MS
     gone.current = window.setTimeout(() => setCur(null), CLOSE_MS)
   }, [])
   useImperativeHandle(ref, () => {
@@ -1359,12 +1360,14 @@ function PreviewLayer({
       {/* A picture, not a door: Open is the one way into the scene. */}
       <div className="aspect-video overflow-hidden">
         {s.poster && (
+          // Decoded before its first frame: the card has it loaded, and a
+          // preview that grew with an empty picture flashed.
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={s.poster} alt="" draggable={false} className="size-full object-cover object-[50%_20%]" />
+          <img src={s.poster} alt="" draggable={false} decoding="sync" className="size-full object-cover object-[50%_20%]" />
         )}
       </div>
       <div data-pop-body className="px-3.5 pt-3 pb-3.5">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={cn("flex items-center gap-2 *:shrink-0", s.mine ? "flex-nowrap" : "flex-wrap")}>
           <Button asChild size="sm" className="h-8 rounded-interior bg-foreground px-4 text-xs font-medium text-background hover:bg-foreground/85">
             <Link href={href(s)}>{t.gallery.open}</Link>
           </Button>
@@ -1379,17 +1382,32 @@ function PreviewLayer({
             </Button>
           )}
           <LibraryLike likeCount={likesOf(s)} liked={liked(s.id)} canLike={canLike} onToggle={() => onLike(s.id)} />
+          {/* Yours: icons, so the row keeps one line and the link its end. */}
           {s.mine && (
-            <>
-              <Button variant="bare" onClick={() => onEdit(s)} className="h-8 text-xs text-muted-foreground hover:text-foreground">
-                {t.gallery.editPublished}
-              </Button>
-              <Button variant="bare" onClick={() => onRemove(s)} className="h-8 text-xs text-muted-foreground hover:text-red-400">
-                {t.library.deletePublished}
-              </Button>
-            </>
+            <span className="-ml-1 flex items-center">
+              <Tip label={t.gallery.editPublished}>
+                <Button
+                  variant="bare"
+                  aria-label={t.gallery.editPublished}
+                  onClick={() => onEdit(s)}
+                  className="flex size-7 items-center justify-center rounded-chip text-muted-foreground hover:bg-white/10 hover:text-foreground"
+                >
+                  <Pencil className="size-3.5" strokeWidth={1.5} />
+                </Button>
+              </Tip>
+              <Tip label={t.library.deletePublished}>
+                <Button
+                  variant="bare"
+                  aria-label={t.library.deletePublished}
+                  onClick={() => onRemove(s)}
+                  className="flex size-7 items-center justify-center rounded-chip text-muted-foreground hover:bg-white/10 hover:text-red-400"
+                >
+                  <Trash2 className="size-3.5" strokeWidth={1.5} />
+                </Button>
+              </Tip>
+            </span>
           )}
-          <VideoLink url={s.video} className="ml-auto h-7 px-2 text-2xs [&_svg]:size-3.5" />
+          <VideoLink url={s.video} className="ml-auto h-7 min-w-0 shrink! px-2 text-2xs [&_svg]:size-3.5" />
         </div>
         <h3 className="mt-3 truncate text-sm font-medium text-foreground">{s.name}</h3>
         <div className="mt-1 flex min-w-0 items-center gap-1.5 font-mono text-2xs text-muted-foreground">
