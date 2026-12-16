@@ -864,6 +864,28 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   const showPreview = (s: GalleryRow, card: HTMLElement) => {
     if (!phone) previewApi.current?.show(s, card)
   }
+  // Moving by the arrows, the pointer is not the one choosing: each move
+  // scrolls covers under a pointer resting on the page, and their hover took
+  // the preview away from the card the keys had reached. Hover counts again
+  // once the mouse itself moves.
+  const keyNav = useRef(false)
+  /** The preview for the card the arrows reached, asked for again once the
+   *  scroll that brought it on screen is over: that scroll cancels the ask
+   *  its focus made, as any scroll does. */
+  const reshow = useRef<(card: HTMLElement) => void>(() => {})
+  useEffect(() => {
+    reshow.current = (card) => {
+      const s = byId.get(card.dataset.card ?? "")
+      if (s && document.activeElement === card) showPreview(s, card)
+    }
+  })
+  useEffect(() => {
+    const moved = (e: MouseEvent) => {
+      if (e.movementX !== 0 || e.movementY !== 0) keyNav.current = false
+    }
+    window.addEventListener("mousemove", moved)
+    return () => window.removeEventListener("mousemove", moved)
+  }, [])
   const hidePreview = useCallback((now = false) => previewApi.current?.hide(now), [])
 
   const onPageScroll = (e: React.UIEvent<HTMLDivElement>) => {
@@ -894,6 +916,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
       }
       if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return
       e.preventDefault()
+      keyNav.current = true
       const cards = [...(contentRef.current?.querySelectorAll<HTMLElement>("[data-card]") ?? [])]
       const cur = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-card]")
       if (!cur) return cards[0]?.focus()
@@ -913,9 +936,15 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
       if (!pick) return
       pick.c.focus({ preventScroll: true })
       pick.c.scrollIntoView({ block: "nearest", inline: "nearest" })
+      clearTimeout(settle)
+      settle = window.setTimeout(() => reshow.current(pick.c), SETTLE_MS + 50)
     }
+    let settle = 0
     window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    return () => {
+      clearTimeout(settle)
+      window.removeEventListener("keydown", onKey)
+    }
   }, [hidePreview])
 
   /** One cover: the picture, its name and maker under it. A pause over it, a
@@ -929,8 +958,8 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
           data-card={s.id}
           draggable={false}
           onContextMenu={(e) => e.preventDefault()}
-          onMouseEnter={(e) => showPreview(s, e.currentTarget)}
-          onMouseLeave={() => hidePreview()}
+          onMouseEnter={(e) => !keyNav.current && showPreview(s, e.currentTarget)}
+          onMouseLeave={() => !keyNav.current && hidePreview()}
           onFocus={(e) => {
             if (e.currentTarget.matches(":focus-visible")) showPreview(s, e.currentTarget)
           }}
