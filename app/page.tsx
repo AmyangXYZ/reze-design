@@ -7944,6 +7944,8 @@ function Lab() {
    * two people's working scenes must not collide on one id.
    */
   const forkDone = useRef(false)
+  /** A fork has opened and has no cover yet: one is taken once its cast is in. */
+  const coverAfterFork = useRef(false)
   useEffect(() => {
     if (!ready || forkDone.current) return
     const handoff = forkOnBoot
@@ -8001,6 +8003,7 @@ function Lab() {
           assets,
           state: { ...scene.state, id, name: handoff.edit ? item.name : t.share.forkedName(item.name) },
         })
+        coverAfterFork.current = true
       } catch {
         setUpload({ kind: "notice", message: t.sceneFile.badFile })
         // Put back what booting for the fork stood down. Nothing has been
@@ -8331,15 +8334,41 @@ function Lab() {
         type: "image/jpeg",
         quality: 0.8,
       })
-    } catch {
+    } catch (e) {
+      console.warn("[projects] cover capture failed", e)
       return null
     }
   }
+  /** Keep a frame as the open scene's cover in its record, so a refresh, or a
+   *  capture that fails, still has one to show. Its place in the list is kept. */
+  const keepOpenCover = async (cover: Blob) => {
+    const open = readOpenScene()
+    if (!open) return
+    const prev = await getDraftRecord(open.id)
+    await putDraftRecord({ id: open.id, name: open.name, edited: prev?.edited ?? editedNow(), cover, state: open.state, assets: open.assets })
+  }
+  const coverNow = useRef(async () => {})
+  useEffect(() => {
+    coverNow.current = async () => {
+      const cover = await captureSmallCover()
+      if (cover) await keepOpenCover(cover)
+    }
+  })
+  useEffect(() => {
+    if (!coverAfterFork.current || !ready || !primaryId || forkPending) return
+    // A moment for its textures and first pose to land in the frame.
+    const id = window.setTimeout(() => {
+      coverAfterFork.current = false
+      void coverNow.current()
+    }, 1500)
+    return () => window.clearTimeout(id)
+  }, [ready, primaryId, forkPending])
   // Opened with its list already read: drawing the last one and then the fresh
   // one would re-sort the rows as it appears.
   const openManager = () => {
     const at = editedNow()
     void Promise.all([refreshManager(), captureSmallCover()]).then(([, cover]) => {
+      if (cover) void keepOpenCover(cover)
       setOpenCover(cover)
       setManagerOpenedAt(at)
       setManagerOpen(true)

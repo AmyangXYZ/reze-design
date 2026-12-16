@@ -31,6 +31,8 @@ const SAVED = "stats.v1"
 let cache: Record<string, Shared> | null = null
 /** The counts came from the server this session, not only from the saved copy. */
 let fresh = false
+/** This tab has asked the server once and heard back, an answer or a failure. */
+let settled = false
 let hydrating = false
 let inflight: Promise<Record<string, Shared>> | null = null
 const listeners = new Set<() => void>()
@@ -54,6 +56,7 @@ function load(force = false): Promise<Record<string, Shared>> {
     .then((d) => {
       cache = d.stats ?? {}
       fresh = true
+      settled = true
       writeSaved(SAVED, { stats: cache })
       inflight = null
       retrySettled("library-stats")
@@ -64,6 +67,7 @@ function load(force = false): Promise<Record<string, Shared>> {
       // A library that can't reach the server still browses. A FAILED refresh keeps
       // the counts it already had rather than blanking them, and asks again.
       inflight = null
+      settled = true
       retryLater("library-stats", () => void load(true))
       return cache ?? {}
     })
@@ -85,6 +89,7 @@ export function noteItemPublished(id: string, kind = "effect"): void {
 export function useLibraryStats() {
   const [stats, setStats] = useState<Record<string, Shared>>(() => cache ?? {})
   const [ready, setReady] = useState(() => cache !== null)
+  const [isSettled, setSettled] = useState(() => settled)
   const { data: session } = useSession()
   const signedIn = !!session
   const liked = useSyncExternalStore(subscribeMine, likedIds, likedIds)
@@ -102,10 +107,15 @@ export function useLibraryStats() {
       if (stale || !cache) return
       setStats(cache)
       setReady(true)
+      if (settled) setSettled(true)
     }
     // Forced: mounting means a library just opened. What is cached is already
     // on screen, and the read is the CDN's, so the check costs nothing visible.
-    void load(true).then(apply)
+    void load(true).then(() => {
+      if (stale) return
+      setSettled(true)
+      apply()
+    })
     // Another surface refreshing the counts updates this one too.
     listeners.add(apply)
     return () => {
@@ -179,5 +189,5 @@ export function useLibraryStats() {
     [signedIn],
   )
 
-  return { statFor, signedIn, known, ready, toggleLike }
+  return { statFor, signedIn, known, ready, settled: isSettled, toggleLike }
 }

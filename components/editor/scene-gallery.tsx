@@ -158,6 +158,8 @@ let facetsInflight: Promise<FacetCounts> | null = null
 const SAVED_PAGE = "gallery.all.v1"
 const SAVED_TAGS = "gallery.tags.v2"
 let hydrated = false
+/** Views whose first page has come back from the network, or failed to. */
+const answered = new Set<Key>()
 /** Read the saved shelf and cloud once, applying each only if the network has
  *  not answered first; an open gallery repaints through `announce`. */
 function hydrateSaved() {
@@ -233,6 +235,7 @@ function loadPage(v: Key): Promise<Page> {
     .then((fresh) => {
       noteVerified(fresh.scenes)
       if (v === "all") writeSaved(SAVED_PAGE, fresh)
+      answered.add(v)
       const merged = merge(pages.get(v), fresh)
       pages.set(v, merged)
       inflight.delete(v)
@@ -240,6 +243,7 @@ function loadPage(v: Key): Promise<Page> {
     })
     .catch((e: unknown) => {
       inflight.delete(v)
+      answered.add(v)
       throw e
     })
   inflight.set(v, req)
@@ -375,7 +379,13 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   // its own — deriving one used to mean shipping your liked ids down with every
   // page, which is exactly what this one prefetched request already does for
   // everything at once.
-  const { statFor, known, ready: statsReady, signedIn, toggleLike } = useLibraryStats()
+  // Trending and the spotlight are laid once, from the server's counts: the
+  // copy saved from the last visit ranks differently, and laying from whichever
+  // came first made each refresh show another order.
+  const { statFor, known, settled: statsSettled, signedIn, toggleLike } = useLibraryStats()
+  // \`newest\` only lands in state after \`answered\` has it, so reading the set
+  // here sees each answer on the render it causes.
+  const statsReady = statsSettled && answered.has("all") && answered.has("newest")
   /** The snapshot's count when it has the row, the page's otherwise: a scene
    *  published this session is in the list before the snapshot refetches, and a
    *  heart reading 0 beside a scene with likes is worse than a beat of lag. */
