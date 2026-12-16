@@ -19,10 +19,12 @@ import { LibraryLike } from "@/components/editor/library-rail"
 import { fetchJson, retryLater, retrySettled } from "@/lib/net"
 import { usePollWhileOpen } from "@/hooks/use-poll-while-open"
 import { readSaved, writeSaved } from "@/lib/saved"
-import { noteVerified } from "@/lib/community-store"
+import { authorVerified, noteVerified } from "@/lib/community-store"
+import { drawSpotlight, SPOTLIGHT_FRESH_POOL, SPOTLIGHT_POOL, SPOTLIGHT_VERIFIED, spotlightDay } from "@/lib/spotlight"
 import {
   useLibraryBrowse,
   type BrowseFacet,
+  hotScore,
   AuthorAvatar,
   AuthorLink,
 } from "@/components/editor/library-shell"
@@ -373,7 +375,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   // its own — deriving one used to mean shipping your liked ids down with every
   // page, which is exactly what this one prefetched request already does for
   // everything at once.
-  const { statFor, known, signedIn, toggleLike } = useLibraryStats()
+  const { statFor, known, ready: statsReady, signedIn, toggleLike } = useLibraryStats()
   /** The snapshot's count when it has the row, the page's otherwise: a scene
    *  published this session is in the list before the snapshot refetches, and a
    *  heart reading 0 beside a scene with likes is worse than a beat of lag. */
@@ -722,8 +724,25 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   // enough to fill a wide screen's row. The shelves are laid out once, so
   // scrolling down never reshuffles the rows above.
   type Laid = { key: string; title: string; href?: string; ids: string[] }[]
+  // The spotlight: today's draw from the top of Trending (lib/spotlight), held
+  // while the pool it was drawn from stays the same. Public scenes only: your
+  // own private ones are in your shelves, not on the front.
+  const spotPool = rows.filter((r) => r.visibility !== "private")
+  const spotNewest = unique(newest.flatMap((x) => byId.get(x.id) ?? [])).filter((r) => r.visibility !== "private")
+  // Drawn once a visit, when the counts are in: a later poll moving a like
+  // does not redraw the five in front of you.
+  const [featKey, setFeatKey] = useState("")
+  if (statsReady && !featKey && spotPool.length > 0)
+    setFeatKey([...spotPool.slice(0, SPOTLIGHT_POOL), ...spotNewest.slice(0, SPOTLIGHT_FRESH_POOL)].map((r) => r.id).join())
+  const feat = useMemo(
+    // Verified makers get a small lift in the draw (lib/spotlight), on top of their score.
+    () => !statsReady ? [] : drawSpotlight(spotPool, spotNewest, (r) => hotScore(r, numbers(r.id).trend) + (authorVerified(r.author) ? SPOTLIGHT_VERIFIED : 0), spotlightDay()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [featKey],
+  )
   const layShelves = (): Laid => {
-    const used = new Set<string>()
+    // The spotlight's five are on the page already: Trending does not repeat them.
+    const used = new Set<string>(home ? feat.map((r) => r.id) : [])
     const out: Laid = []
     const CAP = 18
     const shelf = (key: string, title: string, from: GalleryRow[], ranked: boolean) => {
@@ -733,13 +752,13 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
       // A maker's shelf is titled with their handle, and leads to their page.
       out.push({ key, title, href: key.startsWith("maker:") ? `/${key.slice(6)}` : undefined, ids: fresh.map((r) => r.id) })
     }
-    // Latest takes its pick first, so it runs day by day with nothing skipped;
-    // Trending ranks what is left, and still stands first on the page.
-    // Each shelf reads its own query, in that query's order.
+    // Trending carries on after the spotlight's five, in rank order. Latest is
+    // every scene day by day, with nothing skipped: a scene in Trending or the
+    // spotlight is in Latest too. Each shelf reads its own query, in that
+    // query's order.
     const list = (k: Key) => unique((k === "newest" ? newest : (lists[k] ?? [])).flatMap((s) => byId.get(s.id) ?? []))
-    shelf("new", t.rail.sortNew, list("newest"), true)
     shelf("hot", t.rail.sortHot, rows, true)
-    out.sort((a, b) => Number(b.key === "hot") - Number(a.key === "hot"))
+    shelf("new", t.rail.sortNew, list("newest"), false)
     for (const [tag] of browse.tags.slice(0, TAG_ROWS)) shelf(`tag:${tag}`, `#${tag}`, list(`tag:${tag}`), false)
     for (const [maker] of browse.makers.slice(0, MAKER_ROWS)) shelf(`maker:${maker}`, `@${maker}`, list(`maker:${maker}`), false)
     return out
@@ -772,10 +791,12 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   const [laid, setLaid] = useState<{ lang: string; latest: string; shelves: Laid } | null>(null)
   // The extra lists land on their own; when they bring scenes, the shelves are
   // laid again.
-  const latest = [newest.slice(0, 8).map((s) => s.id).join(), ...Object.entries(lists).map(([k, v]) => `${k}:${v?.length}`)].join("|")
+  const latest = [featKey, newest.slice(0, 8).map((s) => s.id).join(), ...Object.entries(lists).map(([k, v]) => `${k}:${v?.length}`)].join("|")
   // Laid afresh when there is nothing laid yet, the language changed, or what
   // is loaded no longer holds what was laid (another view, a refresh).
-  if (home && items.length > 0 && (!laid || laid.lang !== t.rail.all || laid.latest !== latest || laid.shelves.some((sh) => sh.ids.some((id) => !byId.has(id))))) {
+  // Laid once the counts that rank Trending are in (this browser's saved copy
+  // is, at once): laid before them, the rows would re-sort in front of you.
+  if (home && statsReady && items.length > 0 && (!laid || laid.lang !== t.rail.all || laid.latest !== latest || laid.shelves.some((sh) => sh.ids.some((id) => !byId.has(id))))) {
     setLaid({ lang: t.rail.all, latest, shelves: layShelves() })
   }
 
@@ -806,10 +827,11 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   // own query, Latest down the newest list.
   const moreFrom: "view" | "newest" | null =
     !home && (isFacet(view) || (!narrowed && rank === "hot")) && cursor ? "view" : !home && !narrowed && rank === "new" && newestCursor ? "newest" : null
-  // The spotlight: the five trending first, held while they stay the five.
-  const featKey = rows.slice(0, 5).map((r) => r.id).join()
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const feat = useMemo(() => rows.slice(0, 5), [featKey])
+  // The grid's count is the whole list's: what is loaded once nothing is left to
+  // page in, the server's count for an un-narrowed section, and nothing while a
+  // narrowed list is still paging (its total is not known).
+  const facetOnly = browse.tag === null && browse.maker === null && browse.query.trim() === ""
+  const gridTotal = !moreFrom ? gridRows.length : facetOnly ? (counts?.[browse.facet] ?? null) : null
 
   /** Where to go: a section of the bar, a row seen whole, a tag, a maker. */
   const go = (to: "home" | "hot" | "new" | "yours" | "liked" | `tag:${string}` | `maker:${string}`) => {
@@ -1049,7 +1071,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
               <section className="px-12 pt-28 compact:px-4 compact:pt-32">
                 <header className="flex items-baseline gap-4">
                   <h1 className="font-display text-billboard text-foreground italic">{gridTitle}</h1>
-                  {!loading && <span className="font-mono text-xs text-muted-foreground">{t.gallery.count(gridRows.length)}</span>}
+                  {!loading && gridTotal !== null && <span className="font-mono text-xs text-muted-foreground">{t.gallery.count(gridTotal)}</span>}
                 </header>
                 {gridRows.length === 0 ? (
                   <p className="mt-8 text-xs text-muted-foreground">{loading ? t.gallery.loading : t.rail.noMatches}</p>
@@ -1407,13 +1429,18 @@ function CardCover({ src, root }: { src: string; root: React.RefObject<HTMLDivEl
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      ref={ref}
       src={near ? src : undefined}
       alt=""
       decoding="async"
       draggable={false}
       onLoad={(e) => e.currentTarget.setAttribute("data-loaded", "")}
-      className="size-full object-cover object-[50%_20%] opacity-0 transition-opacity duration-233 data-loaded:opacity-100"
+      // A cover this browser already holds is there at once; only one coming
+      // over the network fades up.
+      ref={(el) => {
+        ref.current = el
+        if (el && near && el.complete && el.naturalWidth > 0) el.setAttribute("data-cached", "")
+      }}
+      className="size-full object-cover object-[50%_20%] opacity-0 transition-opacity duration-233 data-cached:opacity-100 data-cached:transition-none data-loaded:opacity-100"
     />
   )
 }

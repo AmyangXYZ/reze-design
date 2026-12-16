@@ -1937,6 +1937,41 @@ export function saveSceneAssets(sceneId: string, assets: SceneAssetsDoc): void {
   }
 }
 
+/** The open scene's id, as stored: what boot will open. */
+export function openSceneId(): string | null {
+  return loadStoredState()?.id ?? null
+}
+
+/**
+ * The open scene's two records exactly as stored — what a draft keeps while
+ * another scene is open, and writes back to be opened again (lib/scene-drafts).
+ * Null when nothing is stored, or the assets belong to another scene.
+ */
+export function readOpenScene(): { id: string; name: string; state: string; assets: string } | null {
+  try {
+    const state = window.localStorage.getItem(STATE_KEY)
+    const assets = window.localStorage.getItem(ASSETS_KEY)
+    if (!state || !assets) return null
+    const parsed = JSON.parse(state) as StoredState
+    const owner = (JSON.parse(assets) as { sceneId?: string }).sceneId
+    if (!parsed.id || owner !== parsed.id) return null
+    return { id: parsed.id, name: parsed.name ?? "", state, assets }
+  } catch {
+    return null
+  }
+}
+
+/** Make a draft the open scene: its records where boot reads them. */
+export function writeOpenScene(state: string, assets: string): boolean {
+  try {
+    window.localStorage.setItem(STATE_KEY, state)
+    window.localStorage.setItem(ASSETS_KEY, assets)
+    return true
+  } catch {
+    return false
+  }
+}
+
 function loadStoredAssets(sceneId: string): SceneAssetsDoc | null {
   if (typeof window === "undefined") return null
   try {

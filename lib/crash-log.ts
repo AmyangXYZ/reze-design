@@ -190,7 +190,9 @@ export async function collectStorage(): Promise<StorageSnapshot> {
   let bundle = "unknown"
   try {
     const { peekLocalBundle } = await import("@/lib/asset-store")
-    const rec = await peekLocalBundle()
+    const { openSceneId } = await import("@/lib/scene")
+    const id = openSceneId()
+    const rec = id ? await peekLocalBundle(id) : null
     bundle = rec ? `scene ${rec.sceneId} · ${rec.entries} file(s) · ${KB(rec.bytes)}` : "none stored"
   } catch (e) {
     bundle = `unreadable: ${e instanceof Error ? e.message : String(e)}`

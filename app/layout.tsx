@@ -5,6 +5,7 @@ import { Geist, Geist_Mono, Instrument_Serif, Noto_Serif_SC, Shippori_Mincho } f
 import { Toaster } from "@/components/ui/sonner";
 import { NoNativeContextMenu } from "@/components/no-native-context-menu";
 import { NoStickyFocus } from "@/components/no-sticky-focus";
+import { ServiceWorker } from "@/components/service-worker";
 import { TouchGestures } from "@/components/touch-gestures";
 import { CrashLogCapture } from "@/components/crash-log-capture";
 import { I18nProvider } from "@/lib/i18n";
@@ -120,6 +121,7 @@ export default function RootLayout({
       >
         <NoNativeContextMenu />
         <NoStickyFocus />
+        <ServiceWorker />
         <TouchGestures />
         {/* Capture starts here so a crash report carries what led up to it. */}
         <CrashLogCapture />

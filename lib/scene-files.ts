@@ -35,6 +35,15 @@ export const sceneFiles = {
   normals: new Map<string, File>(),
 }
 
+/** Drop the retained models and the track and its companions: a reset to the demo. */
+export function clearSceneFiles(): void {
+  sceneFiles.models.clear()
+  sceneFiles.audio = null
+  sceneFiles.score = null
+  sceneFiles.lyrics = null
+  sceneFiles.camera = null
+}
+
 /**
  * Bundle-relative paths for one model's files, with a wrapper directory removed.
  *

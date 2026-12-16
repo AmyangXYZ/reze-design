@@ -143,7 +143,12 @@ function makeGpuWait(): (canvas: HTMLCanvasElement) => void {
   const probe = document.createElement("canvas")
   probe.width = 1
   probe.height = 1
-  const ctx = probe.getContext("2d", { willReadFrequently: true })
+  // ON THE GPU, the default. willReadFrequently keeps a canvas on the CPU, and
+  // drawing a GPU canvas into one reads the WHOLE frame back to system memory
+  // and shrinks it there — a 4K frame copied across every frame to learn one
+  // pixel. Here the shrink runs on the GPU and one pixel comes back, which
+  // still has to wait for the frame.
+  const ctx = probe.getContext("2d")
   return (canvas) => {
     if (!ctx) return
     ctx.drawImage(canvas, 0, 0, 1, 1)
@@ -560,6 +565,9 @@ export async function captureStill(opts: {
   overlays?: readonly LiveOverlay[]
   /** Who is on stage when, for the overlays bound to them. */
   timeline?: SceneTimeline
+  /** The image format: PNG unless named (a draft's cover is a small JPEG). */
+  type?: string
+  quality?: number
 }): Promise<Blob> {
   const { engine, canvas, settings, backdrop, backgroundColor } = opts
   const { width, height, background } = settings
@@ -619,7 +627,7 @@ export async function captureStill(opts: {
     engine.runRenderLoop()
   }
 
-  const blob = await new Promise<Blob | null>((resolve) => composite.toBlob(resolve, "image/png"))
+  const blob = await new Promise<Blob | null>((resolve) => composite.toBlob(resolve, opts.type ?? "image/png", opts.quality))
   if (!blob) throw new Error("Canvas produced no image")
   return blob
 }

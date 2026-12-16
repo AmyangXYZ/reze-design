@@ -174,14 +174,27 @@ export async function loadMaterialMaps(
     clearMaterialMaps(modelId)
     return { materials: count, named: 0, decoded: 0, missing: [] }
   }
+  // ONE DECODE PER PICTURE, not per file. A converted stage writes its maps
+  // per material, and most are copies: one stage's 387 map files were 75
+  // pictures. The same bytes become the same ImageBitmap, which the engine
+  // uploads once however many materials name it (uploadGroupImages).
   const decoded = new Map<string, Promise<ImageBitmap | null>>()
+  const byContent = new Map<string, Promise<ImageBitmap | null>>()
+  const decodeBytes = async (file: File) => {
+    const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer())
+    const key = `${file.size}:${Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("")}`
+    let pending = byContent.get(key)
+    if (!pending) {
+      pending = createImageBitmap(file, { premultiplyAlpha: "none", colorSpaceConversion: "none" }).catch(() => null)
+      byContent.set(key, pending)
+    }
+    return pending
+  }
   const decode = (path: string) => {
     let pending = decoded.get(path)
     if (!pending) {
       const file = byPath.get(dir + path)
-      pending = file
-        ? createImageBitmap(file, { premultiplyAlpha: "none", colorSpaceConversion: "none" }).catch(() => null)
-        : Promise.resolve(null)
+      pending = file ? decodeBytes(file).catch(() => null) : Promise.resolve(null)
       decoded.set(path, pending)
     }
     return pending

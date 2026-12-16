@@ -33,6 +33,7 @@ import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { failingVersion, isFailing, retryNow, watchFailing } from "@/lib/net"
 import { useLibraryWidth } from "@/hooks/use-library-width"
+import { DockEdge } from "@/components/editor/dock-edge"
 
 /** What browsing needs of a row, and no more. Deliberately NOT `LibraryItem`:
  *  presets carry a payload and scenes do not, and the grid never looks at one.
@@ -78,7 +79,7 @@ export type BrowseFacet = LibraryFacet
 // every two weeks. An
 // item the stats do not know yet (a draft, or before they load) scores on its
 // own date alone, which is where it would start anyway.
-function hotScore(item: BrowseItem, trend: number | undefined): number {
+export function hotScore(item: BrowseItem, trend: number | undefined): number {
   return typeof trend === "number" && Number.isFinite(trend) ? trend : trendScore(publishedAt(item), [], publishWeight(item.kind))
 }
 
@@ -592,28 +593,6 @@ export function LibraryDock<T extends BrowseItem>({
   const t = useT()
   const { facet, setFacet, filtered, clear, query, setQuery, sort, chooseSort, tag, setTag, counts } = browse
   const [width, setWidth] = useLibraryWidth()
-  // Dragging the left edge: the dock is anchored at the right, so LEFT is wider.
-  const drag = useRef<{ x: number; w: number } | null>(null)
-  const onResizeDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    drag.current = { x: e.clientX, w: width }
-    e.currentTarget.setPointerCapture(e.pointerId)
-  }
-  const onResizeMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const d = drag.current
-    if (d) setWidth(d.w - (e.clientX - d.x), false)
-  }
-  const onResizeUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const d = drag.current
-    if (!d) return
-    drag.current = null
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId)
-    } catch {
-      // Capture can already be gone (pointercancel); nothing to release.
-    }
-    setWidth(d.w - (e.clientX - d.x))
-  }
 
   const word = (on: boolean, label: React.ReactNode, onClick: () => void, key?: string) => (
     <Button
@@ -653,22 +632,8 @@ export function LibraryDock<T extends BrowseItem>({
       {/* The AI column's divider: a hairline clear of the column, from the
           title row's middle to the shelf's foot. */}
       <span aria-hidden data-divider className="absolute top-2.5 bottom-5 left-0 w-px bg-line-strong" />
-      {/* The same edge is the dock's width: drag it left for more of the shelf
-          at once. A hit area over the hairline, its line in the ink on hover
-          and while dragging, as the timeline's top edge; there even on a
-          backing, where the hairline itself is hidden. */}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={t.library.resize}
-        onPointerDown={onResizeDown}
-        onPointerMove={onResizeMove}
-        onPointerUp={onResizeUp}
-        onPointerCancel={onResizeUp}
-        className="group absolute top-2.5 bottom-5 -left-[3px] z-10 flex w-1.5 cursor-ew-resize touch-none justify-center touch:after:absolute touch:after:inset-y-0 touch:after:-left-3 touch:after:-right-3 touch:after:content-['']"
-      >
-        <div className="h-full w-px bg-transparent transition-colors group-hover:bg-foreground group-active:bg-foreground" />
-      </div>
+      {/* The same edge is the dock's width: drag it left for more of the shelf at once. */}
+      <DockEdge width={width} onWidth={setWidth} label={t.library.resize} />
       <div className="flex h-6 shrink-0 items-center gap-3">
         <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h2>
         {onNew && (

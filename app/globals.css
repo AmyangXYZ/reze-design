@@ -661,17 +661,29 @@
   animation: none;
 }
 /* In the middle (data-paper-at="center"): no opener to grow out of, so the
-   sheet settles in from slightly smaller and leaves the same way. */
+   sheet settles in from slightly smaller and leaves the same way. The sheet
+   scales; its ground and its content fade, each on its own. A fade on the sheet
+   itself would hold back the ground's blur (Chrome draws no backdrop-filter
+   inside an ancestor whose opacity is moving), and the blur would arrive all at
+   once when the fade ended. */
 @keyframes paper-settle {
   from {
-    opacity: 0;
     scale: 0.97;
   }
 }
 @keyframes paper-leave {
   to {
-    opacity: 0;
     scale: 0.97;
+  }
+}
+@keyframes paper-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes paper-fade-out {
+  to {
+    opacity: 0;
   }
 }
 [data-paper-at="center"][data-state="open"] {
@@ -680,9 +692,11 @@
 [data-paper-at="center"][data-state="closed"] {
   animation: paper-leave var(--default-transition-duration) cubic-bezier(0.32, 0.72, 0, 1) forwards;
 }
-[data-paper-at="center"] > [data-paper-content],
-[data-paper-at="center"] > [data-paper-ground] {
-  animation: none !important;
+[data-paper-at="center"][data-state="open"] > * {
+  animation: paper-fade-in var(--default-transition-duration) cubic-bezier(0.32, 0.72, 0, 1) !important;
+}
+[data-paper-at="center"][data-state="closed"] > * {
+  animation: paper-fade-out var(--default-transition-duration) cubic-bezier(0.32, 0.72, 0, 1) forwards !important;
 }
 /* A small overlay opened from the cover — a menu, a popover, a list
    (data-paper-at="pop", components/ui/paper.ts): the sheet and its hairline

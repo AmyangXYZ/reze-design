@@ -110,7 +110,6 @@ import { MaterialSphereIcon } from "@/components/scene/slot-icons"
 import { exportDims, RenderPanel } from "@/components/editor/render-panel"
 import { CommandPalette } from "@/components/editor/command-palette"
 import { RECENT_DEPTH, type PaletteItem, type SceneGap } from "@/lib/command-search"
-import { SceneFileMenu } from "@/components/editor/scene-file-menu"
 import { SceneName } from "@/components/editor/scene-name"
 import { LayerRow, StackGroup } from "@/components/editor/layer-row"
 import { Cover, useCover } from "@/components/ui/cover"
@@ -183,6 +182,9 @@ import {
   assetsDocOf,
   CAMERA_DEFAULT_FOV,
   hydrateScene,
+  openSceneId,
+  readOpenScene,
+  writeOpenScene,
   idbBundleOf,
   newLightId,
   newSceneId,
@@ -212,7 +214,28 @@ import { curveable, type DialCurvesData } from "@/components/scene/dial-curves"
 import { labelledDials } from "@/lib/effect-look"
 import { effectRef, gradeRef, graphRef, unpublishedUses } from "@/lib/refs"
 import { ShareSceneDialog, type ScenePublishSource } from "@/components/editor/share-scene"
-import { clearLocalBundle, loadLocalBundle, loadModelLooks, saveLocalBundle, saveModelLooks } from "@/lib/asset-store"
+import {
+  clearLocalBundle,
+  deleteDraftRecord,
+  getDraftRecord,
+  listDraftRecords,
+  listLocalAssets,
+  loadLocalBundle,
+  loadModelLooks,
+  localBundleBytes,
+  putDraftRecord,
+  saveLocalBundle,
+  saveModelLooks,
+  storedAssetFiles,
+  storedTotalBytes,
+  sweepOrphanBundles,
+  type DraftRecord,
+  type LocalAsset,
+} from "@/lib/asset-store"
+import { copyDraft, editedNow, keepStorage, publishedAs, renamedDraft, setPublishedAs } from "@/lib/scene-drafts"
+import { SceneManager, type SceneRow } from "@/components/editor/scene-manager"
+import { keptAssetFiles, keptAssets, keptTotalBytes, sweepKeptAssets } from "@/lib/kept-assets"
+import { LocalPicker } from "@/components/editor/local-picker"
 import { modelLooksKey, sameLooks, savableLooks } from "@/lib/model-looks"
 import { preload } from "react-dom"
 import { dictionaries, LOCALES, LOCALE_LABELS, useI18n, useT, type Dictionary, type Locale } from "@/lib/i18n"
@@ -238,6 +261,8 @@ import { useSceneHistory } from "@/hooks/use-scene-history"
 import { useSceneTools } from "@/hooks/use-scene-tools"
 import { useAgent } from "@/hooks/use-agent"
 import { AgentPanel, AgentRunLine } from "@/components/editor/agent-panel"
+import { DockEdge } from "@/components/editor/dock-edge"
+import { useAgentWidth } from "@/hooks/use-library-width"
 import { AgentMenu } from "@/components/editor/agent-settings"
 import { AgentTabs } from "@/components/editor/agent-tabs"
 import { resolveActive, useAiSettings, viaOf } from "@/lib/ai/connections"
@@ -260,7 +285,7 @@ import { BACKDROP_VIDEO_RE, probeBackdrop } from "@/lib/backdrop"
 import { useMediaBackdrop } from "@/hooks/use-media-backdrop"
 import { isCompositingBackground } from "@/lib/export-background"
 import { captureStill, type ExportProgress } from "@/lib/video-export"
-import { relFilePath, sceneFiles } from "@/lib/scene-files"
+import { clearSceneFiles, relFilePath, sceneFiles } from "@/lib/scene-files"
 import { cancelDraftWrites, createDraft, isDraft, loadDrafts, updateDraft, updateDraftSoon } from "@/lib/drafts"
 import { DEFAULT_LOOK, loadLookPref, saveLookPref } from "@/lib/look-pref"
 import { clearForkTarget, forkTarget } from "@/lib/fork"
@@ -2483,8 +2508,8 @@ function Lab() {
    * Session-scoped, like the handoff that set it: it describes this editing
    * session, not the document, so nothing about it belongs in the file.
    */
-  const [updatesSceneId, setUpdatesSceneId] = useState<string | undefined>(
-    forkOnBoot?.edit ? forkOnBoot.scene : undefined,
+  const [updatesSceneId, setUpdatesSceneId] = useState<string | undefined>(() =>
+    forkOnBoot?.edit ? forkOnBoot.scene : forkOnBoot ? undefined : publishedAs(openSceneId() ?? ""),
   )
   /** What that scene already says about itself — its cover, description, tags
    *  and 借物表 — so the publish dialog opens on the author's own words rather
@@ -2622,13 +2647,59 @@ function Lab() {
   const midiInput = useRef<HTMLInputElement | null>(null)
   const footstepInput = useRef<HTMLInputElement | null>(null)
   const lyricsInput = useRef<HTMLInputElement | null>(null)
+  // ── Your files, in front of an upload ──
+  // What this browser already holds, by kind (refreshed at boot and after each
+  // save), so an upload slot can offer it before the file dialog. Read from a
+  // ref at the click: the file dialog needs the click's own gesture, so the
+  // choice cannot wait on a read.
+  const localPool = useRef<{ assets: LocalAsset[]; names: Record<string, string> }>({ assets: [], names: {} })
+  const [picker, setPicker] = useState<{ kind: LocalAsset["kind"]; assets: LocalAsset[]; names: Record<string, string> } | null>(null)
+  // What the open picker does with its answer: handlers, so a ref, not state.
+  const pickGoneRef = useRef("")
+  const pickerActs = useRef<{ upload: () => void; use: (files: File[]) => void }>({ upload: () => {}, use: () => {} })
+  /** The upload, or first the picker when there is something of `kind` to pick. */
+  const choose = useCallback((kind: LocalAsset["kind"], upload: () => void, use: (files: File[]) => void) => {
+    const pool = localPool.current
+    if (!pool.assets.some((a) => a.kind === kind)) return upload()
+    pickerActs.current = { upload, use }
+    setPicker({ kind, ...pool })
+  }, [])
+  const pickerUpload = useCallback(() => {
+    setPicker(null)
+    pickerActs.current.upload()
+  }, [])
+  const pickerPick = useCallback((a: LocalAsset) => {
+    setPicker(null)
+    void ("url" in a.source ? keptAssetFiles(a.source.url, a.kind === "model" || a.kind === "stage") : storedAssetFiles(a.source)).then((files) => {
+      if (files.length) pickerActs.current.use(files)
+      else toast.error(pickGoneRef.current)
+    })
+  }, [])
+  /** Re-read what this browser holds, for the next upload slot. */
+  const refreshPool = useCallback(async () => {
+    const recs = await listDraftRecords()
+    const open = readOpenScene()
+    const docs = [...recs.filter((r) => r.id !== open?.id).map((r) => ({ id: r.id, assets: r.assets })), ...(open ? [{ id: open.id, assets: open.assets }] : [])]
+    const [stored, kept] = await Promise.all([listLocalAssets(), keptAssets(docs)])
+    const names = Object.fromEntries([...recs.map((r) => [r.id, r.name] as const), ...(open ? [[open.id, open.name] as const] : [])])
+    localPool.current = { assets: [...stored, ...kept.assets], names }
+  }, [])
+  // The motion loader as of the last render, for the picker's callback below.
+  const loadMotionFileRef = useRef<(id: string, file: File) => void>(() => {})
   // Which model the next .vmd pick lands on, set before the dialog opens.
   const animTarget = useRef<string | null>(null)
   // A callback, not a plain function: it writes a ref, which only a handler may.
-  const pickAnimation = useCallback((id: string) => {
-    animTarget.current = id
-    vmdInput.current?.click()
-  }, [])
+  const pickAnimation = useCallback(
+    (id: string) => {
+      animTarget.current = id
+      choose(
+        "motion",
+        () => vmdInput.current?.click(),
+        (files) => files[0] && loadMotionFileRef.current(id, files[0]),
+      )
+    },
+    [choose],
+  )
   /** A .vmd onto a model: its motion, or a notice when the file is a camera's
    *  or holds nothing for a character. The motion picker and a phone both. */
   const loadMotionFile = (id: string, file: File) => {
@@ -3727,6 +3798,7 @@ function Lab() {
   /** Whose dials a character effect's panel tunes: "all" its wearers at
    *  once, or one character's copy alone. */
   const [effectScope, setEffectScope] = useState<string>("all")
+  const [agentWidth, setAgentWidth] = useAgentWidth()
   // The effect last picked from the dock's tabs, for the library to scroll to.
   const [effectReveal, setEffectReveal] = useState<string | null>(null)
   /** Patch one applied effect's timing, dials or targets, by uid. */
@@ -5476,9 +5548,20 @@ function Lab() {
   // "that did not load", because both are the upload failing to resolve to a
   // single model and the user only cares which one they are looking at.
 
+  useEffect(() => {
+    loadMotionFileRef.current = loadMotionFile
+  })
+  /** A model, stage or prop slot's upload: your files first, when you have any. */
   const pickModel = (target: ModelTarget) => {
     modelTarget.current = target
-    folderInput.current?.click()
+    choose(
+      target.mode === "stage" ? "stage" : "model",
+      () => folderInput.current?.click(),
+      (files) => {
+        modelTarget.current = target
+        void onModelPicked(files)
+      },
+    )
   }
 
   /** The same upload, from files or a folder dragged onto its line. */
@@ -7687,46 +7770,59 @@ function Lab() {
   // window a human hand cannot beat. The write order is the real guarantee — bytes,
   // then the record — so a refresh that does land mid-write boots the previous state,
   // never a broken one.
+  /** The open scene's files and assets record, written now: the autosave's
+   *  work, which leaving a scene (the scene manager) cannot wait 150ms for.
+   *  Refreshed every render, so it always writes the scene as it stands. */
+  const persistAssets = useRef<() => Promise<void>>(async () => {})
+  const saveWarned = useRef(false)
+  useEffect(() => {
+    persistAssets.current = async () => {
+      const id = scene.state.id
+      const slots = collectLabSlots()
+      // Only repack when the file set moved; otherwise keep pointing at the
+      // bundle already in IndexedDB.
+      let bundleUrl: string | null = bundleWrittenRef.current
+      if (bundleWrittenFor.current !== assetFingerprint) {
+        const saved = slots.entries.length ? await saveLocalBundle(id, slots.entries) : true
+        bundleUrl = slots.entries.length && saved ? idbBundleOf(id) : null
+        bundleWrittenFor.current = assetFingerprint
+        bundleWrittenRef.current = bundleUrl
+        if (saved) void refreshPool()
+        // A save that fails says so, once a visit: the scene is not kept here.
+        if (!saved && !saveWarned.current) {
+          saveWarned.current = true
+          toast.error(t.scenes.saveFailed)
+        }
+      }
+      saveSceneAssets(
+        id,
+        assetsDocOf({
+          models: slots.models,
+          cameraAnimation: slots.cameraAnimation,
+          audio: slots.audio,
+          midi: slots.midi,
+          lyrics: slots.lyrics,
+          footstep: slots.footstep,
+          background: slots.background,
+          hdri: slots.hdri,
+          // The cards. Listing these fields by hand is exactly how the
+          // track's companions once went missing — packed into the bundle and
+          // then left out of the record naming them, so the bytes were there
+          // and nothing knew to look.
+          planes: slots.planes,
+          overlays: slots.overlays,
+          nativeStage: slots.nativeStage,
+          bundle: bundleUrl,
+        }),
+      )
+    }
+  })
   useEffect(() => {
     // Same reason as the state save above: the fork's placeholder owns no assets
     // and must not record that it does. An upload in flight is the same claim
     // about a different moment — see `uploading`.
     if (!ready || forkPending || uploading) return
-    const timer = setTimeout(() => {
-      const id = scene.state.id
-      const slots = collectLabSlots()
-      void (async () => {
-        // Only repack when the file set moved; otherwise keep pointing at the
-        // bundle already in IndexedDB.
-        let bundleUrl: string | null = bundleWrittenRef.current
-        if (bundleWrittenFor.current !== assetFingerprint) {
-          bundleUrl = slots.entries.length && (await saveLocalBundle(id, slots.entries)) ? idbBundleOf(id) : null
-          bundleWrittenFor.current = assetFingerprint
-          bundleWrittenRef.current = bundleUrl
-        }
-        saveSceneAssets(
-          id,
-          assetsDocOf({
-            models: slots.models,
-            cameraAnimation: slots.cameraAnimation,
-            audio: slots.audio,
-            midi: slots.midi,
-            lyrics: slots.lyrics,
-            footstep: slots.footstep,
-            background: slots.background,
-            hdri: slots.hdri,
-            // The cards. Listing these fields by hand is exactly how the
-            // track's companions once went missing — packed into the bundle and
-            // then left out of the record naming them, so the bytes were there
-            // and nothing knew to look.
-            planes: slots.planes,
-            overlays: slots.overlays,
-            nativeStage: slots.nativeStage,
-            bundle: bundleUrl,
-          }),
-        )
-      })()
-    }, 150)
+    const timer = setTimeout(() => void persistAssets.current(), 150)
     return () => clearTimeout(timer)
     // The collector carries the slot state: it re-identifies whenever any of them
     // moves, `stages` included, so moving a stage or flipping a switch still
@@ -7832,7 +7928,7 @@ function Lab() {
         bundle: transient ? null : next.assets.bundle,
       }),
     )
-    if (!next.assets.bundle) void clearLocalBundle()
+    if (!next.assets.bundle) void clearLocalBundle(next.state.id)
     return failed
   }
 
@@ -7855,6 +7951,13 @@ function Lab() {
     forkDone.current = true
     void (async () => {
       try {
+        // The scene this replaces is kept as a draft first: a fork opens as a
+        // new local scene beside the ones you have.
+        const kept = readOpenScene()
+        if (kept) {
+          const prev = await getDraftRecord(kept.id)
+          await putDraftRecord({ id: kept.id, name: kept.name, edited: prev?.edited ?? Date.now(), cover: prev?.cover ?? null, state: kept.state, assets: kept.assets })
+        }
         const { item } = await fetchJson<{
           item: {
             name: string
@@ -7920,7 +8023,7 @@ function Lab() {
 
   /** The curated first-open scene, assets included — under the id this scene already
    *  has, because Reset restates what THIS document is rather than starting another. */
-  const resetSceneDefaults = () => {
+  const resetSceneDefaults = (id: string = scene.state.id) => {
     // The demo IS the default style: its groups and its world are the Aether
     // Gazer set. Leaving the remembered style on something else would restore
     // the demo and then dress the next model you loaded in a style the cast in
@@ -7937,22 +8040,18 @@ function Lab() {
     // did not work. Reset keeps the scene's IDENTITY (that is what makes it a
     // reset rather than a new scene) and the stored records are keyed by it, so
     // each one has to be overwritten rather than left to be found again.
-    sceneFiles.models.clear()
+    clearSceneFiles()
     clearAllNormals()
-    sceneFiles.audio = null
-    sceneFiles.score = null
-    sceneFiles.lyrics = null
-    sceneFiles.camera = null
     // Cards, with the same reasoning and one addition: their models are LIVE in
     // the engine, so dropping the retained bytes alone would leave the pictures
     // standing in a scene that no longer names them.
     clearPlanes()
-    void clearLocalBundle()
+    void clearLocalBundle(id)
     const demo = demoScene()
-    saveSceneAssets(scene.state.id, assetsDocOf(demo.assets))
+    saveSceneAssets(id, assetsDocOf(demo.assets))
     void applyLabScene({
       ...demo,
-      state: { ...demo.state, id: scene.state.id },
+      state: { ...demo.state, id },
     })
   }
 
@@ -8187,6 +8286,197 @@ function Lab() {
     }
   }
 
+  // ── Local scenes (the manager off the wordmark) ──
+  //
+  // The open scene lives where boot reads it; every other one is a draft record
+  // (lib/scene-drafts). Leaving one writes it out whole first — its state, its
+  // files and a small cover — so no switch can lose work.
+  const [managerOpen, setManagerOpen] = useState(false)
+  const [draftRecs, setDraftRecs] = useState<DraftRecord[]>([])
+  const [draftBytes, setDraftBytes] = useState<Record<string, number>>({})
+  const [localAssets, setLocalAssets] = useState<LocalAsset[]>([])
+  const [openCover, setOpenCover] = useState<Blob | null>(null)
+  const [managerOpenedAt, setManagerOpenedAt] = useState(0)
+  const [storedTotal, setStoredTotal] = useState<number | null>(null)
+  const refreshManager = async () => {
+    const recs = await listDraftRecords()
+    setDraftRecs(recs)
+    const open = readOpenScene()
+    const docs = [...recs.filter((r) => r.id !== open?.id).map((r) => ({ id: r.id, assets: r.assets })), ...(open ? [{ id: open.id, assets: open.assets }] : [])]
+    // Stored here: the bundle's own files, and what the service worker kept of the served ones.
+    const [stored, kept] = await Promise.all([listLocalAssets(), keptAssets(docs)])
+    setLocalAssets([...stored, ...kept.assets])
+    const ids = [...new Set([...recs.map((r) => r.id), scene.state.id])]
+    const sizes = await Promise.all(ids.map(async (id) => [id, (await localBundleBytes(id)) + (kept.bytes.get(id) ?? 0)] as const))
+    setDraftBytes(Object.fromEntries(sizes))
+    // Each stored file once, whichever scenes share it, and every kept one.
+    const [own, served] = await Promise.all([storedTotalBytes(), keptTotalBytes()])
+    setStoredTotal(own + served)
+  }
+  /** The frame on screen, small: a draft's cover. */
+  const captureSmallCover = async (): Promise<Blob | null> => {
+    const engine = engineRef.current
+    const canvas = canvasRef.current
+    if (!engine || !canvas || !ready) return null
+    try {
+      return await captureStill({
+        engine,
+        canvas,
+        settings: { width: 640, height: 360, watermark: null, background: "scene" },
+        backdrop: shotBackdrop,
+        backgroundColor: settings.background.color,
+        atTime: engine.getModel(masterId ?? primaryId ?? "")?.getAnimationProgress().current ?? 0,
+        overlays,
+        timeline,
+        type: "image/jpeg",
+        quality: 0.8,
+      })
+    } catch {
+      return null
+    }
+  }
+  // Opened with its list already read: drawing the last one and then the fresh
+  // one would re-sort the rows as it appears.
+  const openManager = () => {
+    const at = editedNow()
+    void Promise.all([refreshManager(), captureSmallCover()]).then(([, cover]) => {
+      setOpenCover(cover)
+      setManagerOpenedAt(at)
+      setManagerOpen(true)
+    })
+  }
+  /** The open scene, written out as a draft: true once it is safe to replace. */
+  const leaveScene = async (): Promise<boolean> => {
+    await sceneWhole()
+    if (pendingSave.current) {
+      saveSceneState(pendingSave.current)
+      pendingSave.current = null
+    }
+    await persistAssets.current()
+    const open = readOpenScene()
+    if (!open) return true
+    const cover = openCover ?? (await captureSmallCover())
+    const prev = await getDraftRecord(open.id)
+    const ok = await putDraftRecord({ id: open.id, name: sceneName, edited: editedNow(), cover: cover ?? prev?.cover ?? null, state: open.state, assets: open.assets })
+    if (!ok) toast.error(t.scenes.saveFailed)
+    else if ((await listDraftRecords()).length > 1) keepStorage()
+    setOpenCover(null)
+    return ok
+  }
+  /** A draft's records where boot reads them, loaded the way boot loads. */
+  const loadDraft = async (rec: DraftRecord) => {
+    writeOpenScene(rec.state, rec.assets)
+    setUpdatesSceneId(publishedAs(rec.id))
+    setUpdatesPoster(null)
+    setUpdatesMeta(null)
+    await applyLabScene(hydrateScene(defaultScene()))
+  }
+  const openDraft = async (id: string): Promise<boolean> => {
+    if (id === scene.state.id) return true
+    // Closed first: the work below runs behind the canvas, not under the list.
+    setManagerOpen(false)
+    if (!(await leaveScene())) return false
+    const rec = await getDraftRecord(id)
+    if (!rec) return false
+    await loadDraft(rec)
+    return true
+  }
+  /** Something new in place of the open scene, once it is kept. */
+  const startNew = async (start: () => void | Promise<void>) => {
+    setManagerOpen(false)
+    if (!(await leaveScene())) return
+    setUpdatesSceneId(undefined)
+    setUpdatesPoster(null)
+    setUpdatesMeta(null)
+    await start()
+  }
+  const renameDraft = async (id: string, name: string) => {
+    if (id === scene.state.id) setSceneName(name)
+    else {
+      const rec = await getDraftRecord(id)
+      if (rec) await putDraftRecord(renamedDraft(rec, name))
+    }
+    void refreshManager()
+  }
+  const copyScene = async (id: string): Promise<string | null> => {
+    let from: DraftRecord | null
+    if (id === scene.state.id) {
+      if (pendingSave.current) {
+        saveSceneState(pendingSave.current)
+        pendingSave.current = null
+      }
+      await persistAssets.current()
+      const open = readOpenScene()
+      from = open ? { id: open.id, name: sceneName, edited: Date.now(), cover: openCover, state: open.state, assets: open.assets } : null
+    } else from = await getDraftRecord(id)
+    if (!from) return null
+    const copy = await copyDraft(from, t.scenes.copyName(from.name || t.scenes.untitled))
+    if (!copy || !(await putDraftRecord(copy))) return null
+    keepStorage()
+    await refreshManager()
+    return copy.id
+  }
+  const deleteScene = async (id: string) => {
+    if (id === scene.state.id) {
+      // The open one goes: the most recent other takes its place, or a new scene.
+      const next = [...draftRecs].filter((r) => r.id !== id).sort((a, b) => b.edited - a.edited)[0]
+      if (next) await loadDraft(next)
+      else {
+        setUpdatesSceneId(undefined)
+        newScene()
+      }
+    }
+    await deleteDraftRecord(id)
+    await clearLocalBundle(id)
+    setPublishedAs(id, null)
+    void refreshManager()
+  }
+  const exportDraft = async (id: string) => {
+    if (await openDraft(id)) void exportScene()
+  }
+  // Files no scene names any more go, once per visit: a deleted draft's, and a
+  // fork's parked files that were never opened.
+  const swept = useRef(false)
+  useEffect(() => {
+    if (!ready || forkPending || swept.current) return
+    swept.current = true
+    void listDraftRecords().then((recs) => {
+      void sweepOrphanBundles(new Set([...recs.map((r) => r.id), scene.state.id]))
+      const open = readOpenScene()
+      void sweepKeptAssets([...recs.map((r) => ({ assets: r.assets })), ...(open ? [{ assets: open.assets }] : [])]).then(refreshPool)
+    })
+  }, [ready, forkPending, scene.state.id, refreshPool])
+  const coverUrls = useMemo(
+    () => new Map(draftRecs.flatMap((r) => (r.cover ? [[r.id, URL.createObjectURL(r.cover)] as const] : []))),
+    [draftRecs],
+  )
+  const openCoverUrl = useMemo(() => (openCover ? URL.createObjectURL(openCover) : null), [openCover])
+  useEffect(() => () => coverUrls.forEach((u) => URL.revokeObjectURL(u)), [coverUrls])
+  useEffect(() => () => void (openCoverUrl && URL.revokeObjectURL(openCoverUrl)), [openCoverUrl])
+  const sceneRows: SceneRow[] = [
+    {
+      id: scene.state.id,
+      name: sceneName,
+      // It is being looked at now: the moment the manager opened.
+      edited: managerOpenedAt,
+      cover: openCoverUrl ?? coverUrls.get(scene.state.id) ?? null,
+      bytes: draftBytes[scene.state.id] ?? null,
+      open: true,
+      published: !!updatesSceneId,
+    },
+    ...draftRecs
+      .filter((r) => r.id !== scene.state.id)
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        edited: r.edited,
+        cover: coverUrls.get(r.id) ?? null,
+        bytes: draftBytes[r.id] ?? null,
+        open: false,
+        published: !!publishedAs(r.id),
+      })),
+  ]
+
   /**
    * A patch lands ON the scene rather than in place of it (lib/scene-patch).
    *
@@ -8247,11 +8537,16 @@ function Lab() {
   // in a ref and are read at call time instead: the same trick use-z-order
   // plays with its Escape closers, and for the same reason — the callback is
   // long-lived, the functions are not.
+  /** The music slot's upload: your tracks first, when you have any. */
+  const pickMusic = () => choose("music", () => musicInput.current?.click(), (files) => files[0] && setMusicFile(files[0]))
   const cmdRef = useRef({
     newScene,
     resetSceneDefaults,
     exportScene,
     openGradeEditor,
+    pickModel,
+    pickMusic,
+    pickAnimation,
   })
   useEffect(() => {
     cmdRef.current = {
@@ -8259,6 +8554,9 @@ function Lab() {
       resetSceneDefaults,
       exportScene,
       openGradeEditor,
+      pickModel,
+      pickMusic,
+      pickAnimation,
     }
   })
 
@@ -8283,10 +8581,9 @@ function Lab() {
       else if (item.id === "add-model") {
         // The refs directly, not pickModel: a plain function in the dep
         // array is something the compiler cannot keep memoized.
-        modelTarget.current = { mode: "add" }
-        folderInput.current?.click()
+        cmdRef.current.pickModel({ mode: "add" })
       } else if (item.id === "upload-camera") cameraInput.current?.click()
-      else if (item.id === "upload-music") musicInput.current?.click()
+      else if (item.id === "upload-music") cmdRef.current.pickMusic()
       else if (item.id === "upload-midi") midiInput.current?.click()
       else if (item.id === "upload-lyrics") lyricsInput.current?.click()
       // Generate on the primary model, by upload-morph's own rule: the lips
@@ -8312,23 +8609,15 @@ function Lab() {
       // Named "upload", so it uploads. Routing it to the pane and leaving the
       // user to find the button again is what makes a palette feel like a
       // table of contents instead of a set of verbs.
-      else if (item.id === "upload-stage") {
-        modelTarget.current = { mode: "stage" }
-        folderInput.current?.click()
-      } else if (item.id === "upload-prop") {
-        modelTarget.current = { mode: "prop" }
-        folderInput.current?.click()
-      }
+      else if (item.id === "upload-stage") cmdRef.current.pickModel({ mode: "stage" })
+      else if (item.id === "upload-prop") cmdRef.current.pickModel({ mode: "prop" })
       // The primary model, always — not "whichever is inspected". A motion has
       // to land somewhere and the palette cannot ask; a rule you can state in
       // one sentence beats one that depends on what panel happens to be open.
       // Per-model uploads live on the cast rows, where the target is visible.
       else if (item.id === "upload-animation") {
         const target = primaryId
-        if (target) {
-          animTarget.current = target
-          vmdInput.current?.click()
-        }
+        if (target) cmdRef.current.pickAnimation(target)
       } else if (item.id === "upload-morph") {
         // The primary model, by the same rule as the motion above: an
         // expression has to land on someone and the palette cannot ask which.
@@ -8821,20 +9110,12 @@ function Lab() {
             {/* The version stands by the wordmark, as an issue number
                 stands by a magazine's masthead; only the wordmark is the menu. */}
             <span className="flex items-center gap-4">
-              <SceneFileMenu
-                align="start"
-                onNew={newScene}
-                onExport={exportScene}
-                onImport={importScene}
-                onReset={resetSceneDefaults}
-                // Instrument Serif has one weight; a stroke in its own colour
-                // gives the masthead a little more.
-                trigger={
-                  <span className={cn("flex items-center py-1", WORDMARK)}>
+              {/* The wordmark opens the scenes: every local scene and what they hold. */}
+              <Button variant="bare" onClick={openManager} aria-label={t.sceneFile.label} className="cursor-pointer rounded-chip">
+<span className={cn("flex items-center py-1", WORDMARK)}>
                     Reze Design
                   </span>
-                }
-              />
+              </Button>
               <span className="font-mono text-2xs text-foreground">v{VERSION_LABEL}</span>
             </span>
             {/* The source, by the version it is the source of. */}
@@ -9563,6 +9844,8 @@ function Lab() {
           updatesMeta={updatesMeta}
           onPublished={(id, meta) => {
             setUpdatesSceneId(id)
+            // This local scene publishes over that one from now on.
+            setPublishedAs(scene.state.id, id)
             setUpdatesMeta(meta)
             if (meta.poster) setUpdatesPoster(meta.poster)
           }}
@@ -9984,7 +10267,7 @@ function Lab() {
                 clip={musicClip?.name ?? null}
                 empty={t.lab.uploadMusic}
                 kind={t.lab.kinds.music}
-                onPick={() => musicInput.current?.click()}
+                onPick={pickMusic}
                 onDropFile={setMusicFile}
                 accept={MUSIC_FILE}
                 onRemove={removeMusic}
@@ -11122,10 +11405,7 @@ function Lab() {
                           <div className={props.length ? "mt-2.5" : ""}>
                             <AddLine
                               label={t.lab.uploadProp}
-                              onPick={() => {
-                                modelTarget.current = { mode: "prop" }
-                                folderInput.current?.click()
-                              }}
+                              onPick={() => pickModel({ mode: "prop" })}
                               onFiles={(files) => dropModel({ mode: "prop" }, files)}
                             />
                           </div>
@@ -12440,11 +12720,11 @@ function Lab() {
         <aside
           data-edge="right"
           className={cn(
-            "cover-type dock-backing absolute top-[5.75rem] right-7 bottom-[10.25rem] flex w-[18rem] flex-col pl-6 text-xs",
+            "cover-type dock-backing absolute top-[5.75rem] right-7 bottom-[10.25rem] flex flex-col pl-6 text-xs",
             "transition-[opacity,translate,visibility] duration-233 ease-[cubic-bezier(0.32,0.72,0,1)]",
             !agentOpen && "invisible translate-x-2 opacity-0",
           )}
-          style={{ zIndex: agentZ.z }}
+          style={{ zIndex: agentZ.z, width: agentWidth }}
           onPointerDownCapture={agentZ.onPointerDownCapture}
           onFocusCapture={agentZ.onFocusCapture}
         >
@@ -12452,10 +12732,44 @@ function Lab() {
               scene: from the title row's middle to the input row's. */}
           <div data-ink-zone className="flex min-h-0 flex-1 flex-col">
             <span aria-hidden data-divider className="absolute top-2.5 bottom-5 left-0 w-px bg-line-strong" />
+            {/* Its width, dragged at the divider as a library's. */}
+            <DockEdge width={agentWidth} onWidth={setAgentWidth} label={t.lab.agent.resize} />
             <Cover>{agentBody}</Cover>
           </div>
         </aside>
       )}
+
+      {/* ── Scenes ── the manager off the wordmark. A scrim: the canvas is about to
+          change, so it is not part of this task. */}
+      <Dialog open={picker !== null} onOpenChange={(o) => !o && setPicker(null)}>
+        {picker && (
+          <LocalPicker
+            kind={picker.kind}
+            assets={picker.assets}
+            names={picker.names}
+            onUpload={pickerUpload}
+            onPick={pickerPick}
+          />
+        )}
+      </Dialog>
+
+      <Dialog open={managerOpen} onOpenChange={setManagerOpen}>
+        {/* Always here: the dialog unmounts it after its exit, so nothing blanks mid-fade. */}
+        <SceneManager
+          open={managerOpen}
+          scenes={sceneRows}
+          assets={localAssets}
+          usedBytes={storedTotal}
+          onOpenScene={(id) => void openDraft(id).then(() => setManagerOpen(false))}
+          onRename={(id, name) => void renameDraft(id, name)}
+          onCopy={copyScene}
+          onDelete={(id) => void deleteScene(id)}
+          onExport={(id) => void exportDraft(id)}
+          onNewEmpty={() => void startNew(newScene)}
+          onNewDemo={() => void startNew(() => resetSceneDefaults(newSceneId()))}
+          onImport={(file) => void startNew(() => importScene(file))}
+        />
+      </Dialog>
 
       {/* ── Export ──
           MOUNTED even while closed: the export runs inside RenderPanel, and

@@ -300,7 +300,8 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      // Pretty wrapping: a paragraph never ends on one lone character (CJK most of all).
+      className={cn("text-sm text-pretty text-muted-foreground", className)}
       {...props}
     />
   )

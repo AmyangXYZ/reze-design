@@ -5,17 +5,11 @@
 // the sort is. A viewing preference, kept in this browser. The narrowest is the
 // dock as it was designed, 18rem (two cards); it steps a column at a time.
 
-import { useSyncExternalStore } from "react"
-import { storageKey } from "@/lib/storage"
+import { dockWidth } from "@/hooks/use-dock-width"
 
-const KEY = storageKey("library-width")
 const REM = 16
 /** The dock as designed, and the least it goes to. */
 export const LIBRARY_MIN_WIDTH = 18 * REM
-
-const listeners = new Set<() => void>()
-// Held here too, so dragging still works where storage is refused.
-let current: number | null = null
 
 /** One more card across: a card (7.125rem, library-shell's grid) and its gap
  *  (gap-x-5). The dock widens by whole columns, so the shelf always ends at
@@ -38,40 +32,14 @@ export function clampLibraryWidth(px: number): number {
   return LIBRARY_MIN_WIDTH + n * LIBRARY_COLUMN
 }
 
-function read(): number {
-  if (current !== null) return current
-  try {
-    const n = Number(localStorage.getItem(KEY))
-    current = Number.isFinite(n) && n > 0 ? n : LIBRARY_MIN_WIDTH
-  } catch {
-    current = LIBRARY_MIN_WIDTH
-  }
-  return current
-}
+/** The width to draw at, and a setter (see dockWidth). */
+export const useLibraryWidth = dockWidth("library-width", LIBRARY_MIN_WIDTH, clampLibraryWidth)
 
-function subscribe(l: () => void) {
-  listeners.add(l)
-  window.addEventListener("resize", l)
-  return () => {
-    listeners.delete(l)
-    window.removeEventListener("resize", l)
-  }
+/** The AI column: as designed (18rem) up to 36rem, never past half the
+ *  window. Free, where the library steps by cards: its lines reflow. */
+const AGENT_MIN_WIDTH = 18 * REM
+const clampAgentWidth = (px: number): number => {
+  const cap = typeof window === "undefined" ? 36 * REM : Math.min(36 * REM, window.innerWidth * 0.5)
+  return Math.round(Math.max(AGENT_MIN_WIDTH, Math.min(cap, px)))
 }
-
-const serverWidth = () => LIBRARY_MIN_WIDTH
-
-/** The width to draw at (clamped to the window now), and a setter; `save`
- *  false moves it without writing storage, for the frames of a drag. */
-export function useLibraryWidth(): [number, (px: number, save?: boolean) => void] {
-  const stored = useSyncExternalStore(subscribe, read, serverWidth)
-  const set = (px: number, save = true) => {
-    current = clampLibraryWidth(px)
-    if (save) {
-      try {
-        localStorage.setItem(KEY, String(current))
-      } catch {}
-    }
-    for (const l of listeners) l()
-  }
-  return [clampLibraryWidth(stored), set]
-}
+export const useAgentWidth = dockWidth("agent-width", AGENT_MIN_WIDTH, clampAgentWidth)
