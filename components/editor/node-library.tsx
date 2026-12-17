@@ -278,7 +278,7 @@ function LibraryContent({ targetId, targetLabel, currentGraphName, usedNames = [
               {inUse(r) ? t.library.deleteInUse : t.library.deleteDraft}
             </ContextMenuItem>
           )}
-          {folders.menu(r)}
+          {folders.menu(r, browse.folder)}
           {!isDraft && mine && (
             <VisibilityMenu
               current={r.visibility ?? "public"}

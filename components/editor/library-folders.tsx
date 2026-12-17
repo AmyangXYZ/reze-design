@@ -90,11 +90,16 @@ export function useLibraryFolders(
   }
 
   /** A card's "Add to folder". Nothing for what cannot be liked: a draft, a
-   *  private item, or anything while signed out. */
-  const menu = (item: LibraryItem) => {
+   *  private item, or anything while signed out. With a folder open (`within`),
+   *  its way out of that one too. */
+  const menu = (item: LibraryItem, within: string | null) => {
     if (!signedIn || item.owner === "local" || item.visibility === "private") return null
     const liked = statFor(item.id).liked
     return (
+      <>
+      {within && (
+        <ContextMenuItem onSelect={() => report(fileItem(within, item.id, false))}>{t.library.removeFromFolder}</ContextMenuItem>
+      )}
       <ContextMenuSub>
         <ContextMenuSubTrigger>{t.library.addToFolder}</ContextMenuSubTrigger>
         <ContextMenuSubContent className="max-w-56">
@@ -105,9 +110,7 @@ export function useLibraryFolders(
                 key={f.id}
                 role="menuitemcheckbox"
                 aria-checked={on}
-                // Stays open: one thing can go in several folders.
-                onSelect={(e) => {
-                  e.preventDefault()
+                onSelect={() => {
                   if (!on) like(item.id)
                   report(fileItem(f.id, item.id, !on))
                 }}
@@ -124,6 +127,7 @@ export function useLibraryFolders(
           </ContextMenuItem>
         </ContextMenuSubContent>
       </ContextMenuSub>
+      </>
     )
   }
 

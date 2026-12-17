@@ -228,7 +228,7 @@ function LibraryContent({ onOpenChange, initialFacet, grade, onApplyPreset, onRe
               {inUse(g) ? t.library.deleteInUse : t.library.deleteDraft}
             </ContextMenuItem>
           )}
-          {folders.menu(g)}
+          {folders.menu(g, browse.folder)}
           {!isDraft && mine && (
             <VisibilityMenu
               current={g.visibility ?? "public"}

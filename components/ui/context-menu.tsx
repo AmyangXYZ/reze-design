@@ -26,6 +26,17 @@ const laid = (el: HTMLDivElement | null) => {
   if (el) layPop(el)
 }
 
+// A submenu opens from its menu, which stands in no ink zone of its own: it
+// takes the paper that menu was laid on.
+const laidSub = (el: HTMLDivElement | null) => {
+  const menu = document.querySelector<HTMLElement>('[data-slot="context-menu-content"][data-state="open"]')
+  if (el && menu?.dataset.paper) {
+    el.dataset.paper = menu.dataset.paper
+    el.dataset.paperLaid = ""
+    el.dataset.paperAt = "pop"
+  }
+}
+
 function ContextMenuContent({ className, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Content>) {
   return (
     <ContextMenuPrimitive.Portal>
@@ -69,7 +80,7 @@ function ContextMenuSubContent({ className, ...props }: React.ComponentProps<typ
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.SubContent
-        ref={laid}
+        ref={laidSub}
         data-slot="context-menu-sub-content"
         className={cn(menuSurface, "max-h-64 overflow-y-auto", className)}
         {...props}
