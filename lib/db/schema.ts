@@ -209,6 +209,38 @@ export const likes = pgTable(
 )
 
 /**
+ * Folders a person keeps their likes in, one set per library, seen by nobody
+ * else. An item may be in several. Unliking leaves its place here, hidden (the
+ * client shows only what is liked), so liking it again puts it back.
+ */
+export const likeFolders = pgTable(
+  "like_folders",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<LibraryKind>().notNull(),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("like_folders_name_idx").on(t.userId, t.kind, t.name)],
+)
+
+export const likeFolderItems = pgTable(
+  "like_folder_items",
+  {
+    folderId: text("folder_id")
+      .notNull()
+      .references(() => likeFolders.id, { onDelete: "cascade" }),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => libraryItems.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.folderId, t.itemId] }), index("like_folder_items_item_idx").on(t.itemId)],
+)
+
+/**
  * Videos on Bilibili that credit Reze Design (lib/bilibili.ts). What a video
  * IS never changes — its id, maker, title and date are written once, when it
  * is first found. Only the counts move, and a refresh rewrites them in place,

@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button"
 import { PublishSwitch } from "@/components/editor/publish-switch"
 import { STAGE_BOUND_TAG } from "@/lib/effects"
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
-import { Globe, Heart, Lock, PenLine, Plus, Search, X } from "lucide-react"
+import { ChevronDown, ChevronUp, Globe, Heart, Lock, PenLine, Plus, Search, X } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import type { LibraryFacet, LibraryKind, LibraryOwner } from "@/lib/library"
 import { authorImage, authorVerified } from "@/lib/community-store"
@@ -34,6 +34,8 @@ import { cn } from "@/lib/utils"
 import { failingVersion, isFailing, retryNow, watchFailing } from "@/lib/net"
 import { useLibraryWidth } from "@/hooks/use-library-width"
 import { DockEdge } from "@/components/editor/dock-edge"
+import { FolderChips, ShelfChip, type LibraryFolders } from "@/components/editor/library-folders"
+import type { LikeFolder } from "@/lib/like-folders"
 
 /** What browsing needs of a row, and no more. Deliberately NOT `LibraryItem`:
  *  presets carry a payload and scenes do not, and the grid never looks at one.
@@ -191,14 +193,20 @@ export function useLibraryBrowse<T extends BrowseItem>(
      *  gallery ranks scenes by itself: a Trending or New picked in a library
      *  must not change which scene opens the gallery. */
     sort?: SortKey
+    /** Your folders over Liked (useLibraryFolders). */
+    folders?: LikeFolder[]
   } = {},
 ) {
   const { initialFacet = "all", displayName, searchText, counts: givenCounts, tagCounts, makerCounts, onFacetChange } = opts
   const [query, setQuery] = useState("")
   const [facet, setFacetState] = useState<BrowseFacet>(initialFacet)
+  // Within Liked only; one deleted meanwhile finds nothing and lets go.
+  const [folderId, setFolder] = useState<string | null>(null)
+  const folder = opts.folders?.find((f) => f.id === folderId) ?? null
   const setFacet = useCallback(
     (next: BrowseFacet) => {
       setFacetState(next)
+      setFolder(null)
       onFacetChange?.(next)
     },
     [onFacetChange],
@@ -224,10 +232,10 @@ export function useLibraryBrowse<T extends BrowseItem>(
     (i: T) => {
       if (facet === "all") return true
       if (facet === "yours") return i.owner === "local" || i.mine === true
-      return numbers(i.id).liked === true
+      return numbers(i.id).liked === true && (!folder || folder.items.includes(i.id))
     },
     // `numbers` is memoized by its owner; liked comes through it.
-    [facet, numbers],
+    [facet, numbers, folder],
   )
 
   const rows = useMemo(() => {
@@ -292,6 +300,7 @@ export function useLibraryBrowse<T extends BrowseItem>(
   return {
     rows, counts, makers, tags, filtered, clear,
     query, setQuery, facet, setFacet, tag, setTag, maker, setMaker,
+    folder: folder?.id ?? null, setFolder,
     sort, dir, setSort, chooseSort,
   }
 }
@@ -569,6 +578,7 @@ export function LibraryDock<T extends BrowseItem>({
   detail,
   cards,
   quickTags,
+  folders,
   children,
 }: {
   title: string
@@ -587,11 +597,15 @@ export function LibraryDock<T extends BrowseItem>({
   /** A second row of tags to narrow the shelf by in one click: the rendering
    *  styles, for shaders. Picking one again lets it go. */
   quickTags?: { tag: string; label: string }[]
+  /** Its folders, which take that row while Liked is open. */
+  folders?: LibraryFolders
   /** Its dialogs: delete and make-public confirmations. */
   children?: React.ReactNode
 }) {
   const t = useT()
   const { facet, setFacet, filtered, clear, query, setQuery, sort, chooseSort, tag, setTag, counts } = browse
+  const filing = facet === "liked" && !!folders?.signedIn
+  const chips = filing ? undefined : quickTags
   const [width, setWidth] = useLibraryWidth()
 
   const word = (on: boolean, label: React.ReactNode, onClick: () => void, key?: string) => (
@@ -648,7 +662,7 @@ export function LibraryDock<T extends BrowseItem>({
       </div>
       {context !== undefined && <p className="-mt-2 h-4 truncate font-mono text-2xs text-muted-foreground">{context}</p>}
       {/* One height, picked or not, so the shelf below never moves. */}
-      <div className="-mt-1.5 -mb-4 min-h-[6.625rem] shrink-0">{detail}</div>
+      <div className="-mt-1.5 -mb-4 min-h-[8.125rem] shrink-0">{detail}</div>
       <label className="relative flex h-7 shrink-0 items-center gap-1.5 text-muted-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-line-strong focus-within:after:bg-foreground">
         <Search className="size-3.5 shrink-0" strokeWidth={1.5} />
         <Input
@@ -658,6 +672,18 @@ export function LibraryDock<T extends BrowseItem>({
           placeholder={t.rail.search}
           className="h-7 min-w-0 flex-1 bg-transparent text-xs text-foreground placeholder:text-muted-foreground"
         />
+        {/* The tag the shelf is narrowed by, when no chip below shows it. */}
+        {tag && !chips?.some((q) => q.tag === tag) && (
+          <Button
+            variant="bare"
+            onClick={() => setTag(null)}
+            aria-label={t.library.clearTag}
+            className="flex max-w-[50%] shrink-0 items-center gap-1 font-mono text-2xs text-foreground"
+          >
+            <span className="truncate">{quickTags?.find((q) => q.tag === tag)?.label ?? `#${tag}`}</span>
+            <X className="size-3 shrink-0" />
+          </Button>
+        )}
       </label>
       {/* gap-2.5 and an auto margin rather than a spacer: with the counts, the
           English row only fits the column without the spacer's two gaps. */}
@@ -672,27 +698,72 @@ export function LibraryDock<T extends BrowseItem>({
           {word(sort === "new", t.rail.sortNew, () => chooseSort("new"))}
         </div>
       </div>
-      {quickTags && quickTags.length > 0 && (
+      {filing && <FolderChips folders={folders} folder={browse.folder} onPick={browse.setFolder} />}
+      {chips && chips.length > 0 && (
         <div className="-mt-1 -mb-1.5 flex shrink-0 flex-wrap gap-1.5">
-          {quickTags.map((q) => (
-            <Button
-              key={q.tag}
-              variant="bare"
-              aria-pressed={tag === q.tag}
-              onClick={() => setTag(tag === q.tag ? null : q.tag)}
-              className={cn(
-                "rounded-chip border px-2 py-0.5 text-2xs whitespace-nowrap",
-                tag === q.tag ? "border-blue-400 bg-blue-400 text-on-accent" : "border-line-strong text-foreground hover:bg-white/10",
-              )}
-            >
+          {chips.map((q) => (
+            <ShelfChip key={q.tag} on={tag === q.tag} onClick={() => setTag(tag === q.tag ? null : q.tag)}>
               {q.label}
-            </Button>
+            </ShelfChip>
           ))}
         </div>
       )}
       {cards}
+      {folders?.dialogs}
       {children}
     </section>
+  )
+}
+
+type TagPick = { tag: string | null; setTag: (tag: string | null) => void }
+
+/**
+ * The picked item's tags, on a line of their own that keeps its height with
+ * none: as many as fit whole, the rest behind the chevron, which folds them
+ * away again. Picking one narrows the shelf to it,
+ * and again lets it go.
+ */
+function DetailTags({ tags, browse }: { tags: string[]; browse: TagPick }) {
+  const t = useT()
+  const [open, setOpen] = useState(false)
+  const [cut, setCut] = useState(false)
+  const line = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = line.current
+    if (!el || open) return
+    const watch = new ResizeObserver(() => setCut(el.scrollHeight > el.clientHeight + 1))
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [open])
+  return (
+    <div className="mt-1 flex min-h-5 min-w-0 items-start gap-1 font-mono text-2xs text-muted-foreground">
+      <div ref={line} className={cn("flex min-w-0 flex-wrap gap-x-2", !open && "h-5 overflow-hidden")}>
+        {tags.map((x) => (
+          <Button
+            key={x}
+            variant="bare"
+            aria-pressed={browse.tag === x}
+            onClick={() => browse.setTag(browse.tag === x ? null : x)}
+            className={cn(
+              "h-5 max-w-full truncate hover:text-foreground hover:underline",
+              browse.tag === x && "underline decoration-blue-400 decoration-[1.5px] underline-offset-3",
+            )}
+          >
+            #{x}
+          </Button>
+        ))}
+      </div>
+      {/* Its room is always kept, so showing it never cuts another tag. */}
+      <Button
+        variant="bare"
+        aria-label={open ? t.library.fewerTags : t.library.allTags}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className={cn("flex h-5 shrink-0 items-center hover:text-foreground", !cut && !open && "invisible")}
+      >
+        {open ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
+      </Button>
+    </div>
   )
 }
 
@@ -709,6 +780,8 @@ export function LibraryDetail({
   actions,
   like,
   aside,
+  tags,
+  browse,
 }: {
   name: string
   author: string
@@ -722,6 +795,8 @@ export function LibraryDetail({
   /** A draft's Publish, in the middle of the room its byline and description
    *  would take. */
   aside?: React.ReactNode
+  tags: string[]
+  browse: TagPick
 }) {
   const [open, setOpen] = useState(false)
   const [clipped, setClipped] = useState(false)
@@ -739,7 +814,7 @@ export function LibraryDetail({
   return (
     // Every line holds its height whether or not it is filled, so picking
     // another card changes the words and nothing moves. One job a line: the
-    // name and its likes; who made it; what it is; what you can do with it.
+    // name and its likes; who made it; what it is; its tags; what you can do with it.
     <div className="flex min-w-0 flex-col">
       <div className="flex h-6 min-w-0 items-center gap-3">
         <h3 className="min-w-0 flex-1 truncate text-xs font-medium select-text">{name}</h3>
@@ -787,6 +862,7 @@ export function LibraryDetail({
           </p>
         </>
       )}
+      <DetailTags key={name} tags={tags} browse={browse} />
       <div className="mt-1.5 flex h-5 min-w-0 items-center justify-end gap-4">{actions}</div>
     </div>
   )
@@ -876,7 +952,7 @@ export function LibraryCards<T extends BrowseItem>({
   if (rows.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center text-center text-xs text-muted-foreground">
-        {offline ? <OfflineLine watch={watch} empty /> : empty}
+        {offline ? <OfflineLine watch={watch} empty /> : browse.folder && !browse.query && !browse.tag ? t.library.folderEmpty : empty}
       </div>
     )
   }

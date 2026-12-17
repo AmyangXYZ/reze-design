@@ -61,6 +61,8 @@ export function ConfirmDialog({
   tone = "destructive",
   snoozeKey,
   snoozeLabel,
+  confirmDisabled,
+  children,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -77,6 +79,9 @@ export function ConfirmDialog({
    *  7 days. The caller checks `confirmSnoozed(key)` before opening. */
   snoozeKey?: string
   snoozeLabel?: string
+  confirmDisabled?: boolean
+  /** What the answer needs first: a field, between the question and the buttons. */
+  children?: React.ReactNode
 }) {
   const [snoozing, setSnoozing] = useState(false)
   return (
@@ -96,6 +101,7 @@ export function ConfirmDialog({
           <DialogTitle className="text-sm">{title}</DialogTitle>
           {body ? <DialogDescription className="text-xs">{body}</DialogDescription> : null}
         </DialogHeader>
+        {children}
         {/* The checkbox rides with the buttons it qualifies, closer than the
             dialog's own 16px gap. */}
         <div className="grid gap-2">
@@ -120,7 +126,8 @@ export function ConfirmDialog({
             <Button
               variant={tone === "destructive" ? "destructive" : "default"}
               size="sm"
-              autoFocus
+              autoFocus={!children}
+              disabled={confirmDisabled}
               className={cn(
                 tone === "accent" && "bg-blue-400 text-on-accent hover:bg-blue-400/90",
                 // The variant's own fill (dark: included) gives way on paper.

@@ -14,15 +14,16 @@ import { isAdminEmail } from "@/lib/admin"
 const PRIVATE = { "Cache-Control": "private, no-store" }
 
 export async function GET(request: Request) {
-  if (!hasDatabase) return NextResponse.json({ items: [], stockIds: [], liked: [] }, { headers: PRIVATE })
+  if (!hasDatabase) return NextResponse.json({ items: [], stockIds: [], liked: [], folders: [] }, { headers: PRIVATE })
   const session = await auth.api.getSession({ headers: request.headers })
   if (!session) return NextResponse.json({ error: "sign in" }, { status: 401, headers: PRIVATE })
-  const { own, stockIds, liked } = await mineRows(session.user.id)
+  const { own, stockIds, liked, folders } = await mineRows(session.user.id)
   return NextResponse.json(
     {
       items: own.map((r) => ({ ...r, owner: "user" as const, mine: true })),
       stockIds,
       liked,
+      folders,
       // Whether this browser may bake anyone's graph picture (lib/graph-preview);
       // the upload route checks again, this only saves asking.
       admin: isAdminEmail(session.user.email) && session.user.emailVerified,

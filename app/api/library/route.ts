@@ -20,6 +20,7 @@ import { facetCounts, personal } from "@/lib/personal-rows"
 import { publicJson, stampedJson } from "@/lib/cdn"
 import { parseVideoLink } from "@/lib/video-link"
 import { SCENE_FORMAT_VERSION } from "@/lib/scene"
+import { descriptionSaysEnough, nameSaysEnough, tagSaysEnough } from "@/lib/publish-rules"
 
 const KINDS: LibraryKind[] = ["grade", "graph", "effect", "scene"]
 const MAX_NAME = 60
@@ -385,6 +386,15 @@ export async function POST(request: Request) {
       : [],
     payload: stored as never,
     ownerId: session.user.id,
+  }
+
+  // A preset says what it is (lib/publish-rules): the dialog holds its button
+  // until it does, and this is where the rule counts.
+  if (kind !== "scene") {
+    common.tags = common.tags.filter(tagSaysEnough)
+    if (!nameSaysEnough(wanted) || !descriptionSaysEnough(common.description) || common.tags.length === 0) {
+      return NextResponse.json({ error: "say what it is: a name, a description and a tag" }, { status: 400 })
+    }
   }
 
   // ── Scenes ───────────────────────────────────────────────────────────────────

@@ -22,12 +22,15 @@ export function TagsInput({
   value,
   onChange,
   max,
+  accept,
   placeholder,
   className,
 }: {
   value: string[]
   onChange: (tags: string[]) => void
   max: number
+  /** Whether a word will do as a tag; one that will not stays in the field. */
+  accept?: (tag: string) => boolean
   placeholder?: string
   className?: string
 }) {
@@ -43,6 +46,7 @@ export function TagsInput({
       .replace(/\s+/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, MAX_TAG_LENGTH)
+    if (tag && accept && !accept(tag)) return setDraft(tag)
     setDraft("")
     if (!tag || value.includes(tag) || value.length >= max) return
     onChange([...value, tag])

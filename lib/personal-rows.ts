@@ -5,7 +5,7 @@ import "server-only"
 // database wakes only when a write marks that person stale (refreshPeople).
 
 import { unstable_cache } from "next/cache"
-import { and, eq, inArray, isNull, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { db, schema } from "@/lib/db"
 import { presetRows } from "@/lib/library-rows"
 import { stockRows } from "@/lib/stock-rows"
@@ -16,14 +16,25 @@ export function personal<T>(userId: string, key: string[], read: () => Promise<T
   return unstable_cache(read, ["personal", userId, ...key], { tags: [userTag(userId), PEOPLE_TAG, ...tags] })()
 }
 
-/** Your own presets, private ones among them, and the ids you liked. Rows in
+/** Your own presets, private ones among them, the ids you liked, and the
+ *  folders you keep those in. Rows in
  *  the stock come as ids alone: the editor already has them from the stock
  *  shelf, and the stock account's whole shelf would not fit one cache entry. */
 export const mineRows = (userId: string) =>
-  personal(userId, ["mine"], async () => {
-    const [rows, likes, stock] = await Promise.all([
+  personal(userId, ["mine", "folders"], async () => {
+    const [rows, likes, folders, filed, stock] = await Promise.all([
       presetRows(eq(schema.libraryItems.ownerId, userId)),
       db.select({ itemId: schema.likes.itemId }).from(schema.likes).where(eq(schema.likes.userId, userId)),
+      db
+        .select({ id: schema.likeFolders.id, kind: schema.likeFolders.kind, name: schema.likeFolders.name })
+        .from(schema.likeFolders)
+        .where(eq(schema.likeFolders.userId, userId))
+        .orderBy(asc(schema.likeFolders.createdAt)),
+      db
+        .select({ folderId: schema.likeFolderItems.folderId, itemId: schema.likeFolderItems.itemId })
+        .from(schema.likeFolderItems)
+        .innerJoin(schema.likeFolders, eq(schema.likeFolderItems.folderId, schema.likeFolders.id))
+        .where(eq(schema.likeFolders.userId, userId)),
       stockRows(),
     ])
     const inStock = new Set(stock.map((r) => r.id))
@@ -31,6 +42,7 @@ export const mineRows = (userId: string) =>
       own: rows.filter((r) => !inStock.has(r.id)),
       stockIds: rows.filter((r) => inStock.has(r.id)).map((r) => r.id),
       liked: likes.map((l) => l.itemId),
+      folders: folders.map((f) => ({ ...f, items: filed.filter((i) => i.folderId === f.id).map((i) => i.itemId) })),
     }
   })
 

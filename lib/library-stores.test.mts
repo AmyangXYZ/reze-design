@@ -12,7 +12,8 @@
 import "@/lib/test-stock.mts"
 import assert from "node:assert/strict"
 import { cache, communityItems, isMine, load, removeCommunityItem, renameCommunityItem, settled, subscribe } from "@/lib/community-store"
-import { likedIds, mineRows, noteLike, syncMine } from "@/lib/mine-store"
+import { createFolder, fileItem } from "@/lib/like-folders"
+import { likeFolders, likedIds, mineRows, noteLike, syncMine } from "@/lib/mine-store"
 import { isFailing, retryNow } from "@/lib/net"
 import { stockEffects } from "@/lib/stock"
 
@@ -50,11 +51,12 @@ const stock = stockEffects()[0]
 let publicRows = [row("p1", "Theirs"), row("p2", "Mine, public"), row(stock.id, stock.name)]
 const ownRows = [{ ...row("p2", "Mine, public"), mine: true }, { ...row("v1", "Mine, private", { visibility: "private" }), mine: true }]
 const liked = ["p1"]
+const folders = [{ id: "f1", kind: "effect" as const, name: "Skin", items: ["p1"] }]
 let down = false
 globalThis.fetch = (async (url: string) => {
   if (down) throw new TypeError("Failed to fetch")
   const body =
-    url === "/api/library/mine" ? { items: ownRows, liked } : url === "/api/library" ? { items: publicRows } : null
+    url === "/api/library/mine" ? { items: ownRows, stockIds: [], liked, folders } : url === "/api/library" ? { items: publicRows } : null
   return new Response(JSON.stringify(body), { status: body ? 200 : 404 })
 }) as typeof fetch
 const ids = () => (cache ?? []).map((i) => i.id).sort()
@@ -102,10 +104,22 @@ await test("a like is reflected in your hearts", () => {
   assert.equal(likedIds().has("p3"), false)
 })
 
+await test("folders come with your hearts; a change shows at once, and a refused one is undone", async () => {
+  assert.deepEqual(likeFolders(), folders)
+  const made = createFolder("effect", "  New   one ", "p3")
+  const filed = fileItem("f1", "p3", true)
+  assert.deepEqual(likeFolders().map((f) => [f.name, f.items]), [["Skin", ["p1", "p3"]], ["New one", ["p3"]]])
+  // The fake server knows no folder route, so both are refused.
+  assert.deepEqual(await Promise.all([made.done, filed]), [false, false])
+  await tick()
+  assert.deepEqual(likeFolders(), folders)
+})
+
 await test("signing out takes your private rows and hearts away", () => {
   syncMine(null)
   assert.equal(ids().includes("v1"), false)
   assert.equal(likedIds().size, 0)
+  assert.equal(likeFolders().length, 0)
 })
 
 await test("subscribers hear every change", async () => {

@@ -39,6 +39,7 @@ import {
 } from "@/lib/community-store"
 import { useDrafts } from "@/hooks/use-drafts"
 import { noteItemPublished, useLibraryStats } from "@/hooks/use-library-stats"
+import { useLibraryFolders } from "@/components/editor/library-folders"
 import { useZOrder } from "@/hooks/use-z-order"
 import { PublishButton } from "@/components/editor/publish-button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
@@ -113,7 +114,8 @@ function LibraryContent({ onOpenChange, initialFacet, grade, onApplyPreset, onRe
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const displayName = useCallback((g: GradeItem) => nameOf(g), [locale])
   const searchText = useCallback((g: GradeItem) => stockSearchText("grade", g), [])
-  const browse = useLibraryBrowse(all, numbers, { initialFacet, displayName, searchText })
+  const folders = useLibraryFolders("grade", { signedIn, statFor, toggleLike })
+  const browse = useLibraryBrowse(all, numbers, { initialFacet, displayName, searchText, folders: folders.list })
   const [renamingId, setRenamingId] = useState<string | null>(null)
   // A typed name that is already in use — see the graph library's commitRename.
   const [renameError, setRenameError] = useState<string | null>(null)
@@ -226,6 +228,7 @@ function LibraryContent({ onOpenChange, initialFacet, grade, onApplyPreset, onRe
               {inUse(g) ? t.library.deleteInUse : t.library.deleteDraft}
             </ContextMenuItem>
           )}
+          {folders.menu(g)}
           {!isDraft && mine && (
             <VisibilityMenu
               current={g.visibility ?? "public"}
@@ -260,6 +263,7 @@ function LibraryContent({ onOpenChange, initialFacet, grade, onApplyPreset, onRe
     <LibraryDock
       title={t.scene.grade}
       browse={browse}
+      folders={folders}
       onClose={() => onOpenChange(false)}
       onNew={onEdit && startNew}
       z={z}
@@ -272,6 +276,8 @@ function LibraryContent({ onOpenChange, initialFacet, grade, onApplyPreset, onRe
             author={selected.author}
             createdAt={selected.createdAt}
             draft={itemState(selected) === "draft"}
+            tags={selected.tags}
+            browse={browse}
             like={
               itemState(selected) === "draft"
                 ? undefined

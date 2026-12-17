@@ -1,5 +1,5 @@
 // What the library shows only you: your own published presets (private ones
-// among them) and what you liked, from /api/library/mine. Your rows in the
+// among them), what you liked and the folders you keep it in, from /api/library/mine. Your rows in the
 // stock come as ids alone (`stockIds`): lib/stock already holds them.
 //
 // React-free, like lib/community-store, which merges these rows into the
@@ -9,11 +9,12 @@
 // bad connection still shows your private items and your hearts.
 
 import type { LibraryItem } from "@/lib/library"
+import type { LikeFolder } from "@/lib/like-folders"
 import { fetchJson, retryLater, retrySettled } from "@/lib/net"
 import { clearSaved, readSaved, writeSaved } from "@/lib/saved"
 
 export type MineRow = LibraryItem & { mine: true; authorImage?: string | null; authorVerified?: boolean }
-type Mine = { items: MineRow[]; stockIds: string[]; liked: string[]; admin?: boolean }
+type Mine = { items: MineRow[]; stockIds: string[]; liked: string[]; folders?: LikeFolder[]; admin?: boolean }
 type SavedMine = Mine & { userId: string }
 
 const SAVED = "mine.v2"
@@ -23,17 +24,24 @@ let userId: string | null = null
 let rows: MineRow[] = []
 let stockIds: string[] = []
 let liked = new Set<string>()
+let folders: LikeFolder[] = []
 let admin = false
 let generation = 0
 const listeners = new Set<() => void>()
 const notify = () => {
   for (const l of listeners) l()
 }
+/** Keep this account's copy, as it stands now. */
+const save = () => {
+  if (userId) writeSaved(SAVED, { userId, items: rows, stockIds, liked: [...liked], folders } satisfies SavedMine)
+}
 
 export const mineRows = () => rows
 /** Your rows that are in the stock, by id. */
 export const mineStockIds = () => stockIds
 export const likedIds = () => liked
+/** Every folder of yours, all libraries (lib/like-folders). */
+export const likeFolders = () => folders
 export const mineUser = () => userId
 /** Signed in as an admin: may bake any public graph's picture. */
 export const mineAdmin = () => admin
@@ -61,6 +69,7 @@ export function syncMine(nextUser: string | null, force = false): void {
     rows = []
     stockIds = []
     liked = new Set()
+    folders = []
     admin = false
     notify()
     if (!nextUser) clearSaved(SAVED)
@@ -70,6 +79,7 @@ export function syncMine(nextUser: string | null, force = false): void {
         rows = saved.items
         stockIds = saved.stockIds
         liked = new Set(saved.liked)
+        folders = saved.folders ?? []
         notify()
       })
   }
@@ -81,8 +91,9 @@ export function syncMine(nextUser: string | null, force = false): void {
       rows = d.items
       stockIds = d.stockIds
       liked = new Set(d.liked)
+      folders = d.folders ?? []
       admin = d.admin === true
-      writeSaved(SAVED, { userId: nextUser, items: d.items, stockIds: d.stockIds, liked: d.liked } satisfies SavedMine)
+      save()
       retrySettled("mine")
       notify()
     })
@@ -96,7 +107,14 @@ export function syncMine(nextUser: string | null, force = false): void {
  *  rename, a visibility change, a delete), without waiting for a refetch. */
 export function editMine(edit: (rows: MineRow[]) => MineRow[]): void {
   rows = edit(rows)
-  if (userId) writeSaved(SAVED, { userId, items: rows, stockIds, liked: [...liked] } satisfies SavedMine)
+  save()
+  notify()
+}
+
+/** Change your folders, ahead of the server (lib/like-folders). */
+export function editFolders(edit: (folders: LikeFolder[]) => LikeFolder[]): void {
+  folders = edit(folders)
+  save()
   notify()
 }
 
@@ -106,6 +124,6 @@ export function noteLike(id: string, on: boolean): void {
   liked = new Set(liked)
   if (on) liked.add(id)
   else liked.delete(id)
-  if (userId) writeSaved(SAVED, { userId, items: rows, stockIds, liked: [...liked] } satisfies SavedMine)
+  save()
   notify()
 }

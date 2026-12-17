@@ -36,6 +36,7 @@ import {
 } from "@/lib/community-store"
 import { useDrafts } from "@/hooks/use-drafts"
 import { noteItemPublished, useLibraryStats } from "@/hooks/use-library-stats"
+import { useLibraryFolders } from "@/components/editor/library-folders"
 import { useZOrder } from "@/hooks/use-z-order"
 import { PublishButton } from "@/components/editor/publish-button"
 import { stockDescription, stockName, stockSearchText } from "@/lib/stock-text"
@@ -157,7 +158,8 @@ function LibraryContent({ targetId, targetLabel, currentGraphName, usedNames = [
   // searches and sorts on what the reader sees, and answers to either language.
   const displayName = useCallback((r: (typeof ROWS)[number]) => stockName("graph", r, locale), [locale])
   const searchText = useCallback((r: (typeof ROWS)[number]) => stockSearchText("graph", r), [])
-  const browse = useLibraryBrowse(ROWS, numbers, { initialFacet, displayName, searchText })
+  const folders = useLibraryFolders("graph", { signedIn, statFor, toggleLike })
+  const browse = useLibraryBrowse(ROWS, numbers, { initialFacet, displayName, searchText, folders: folders.list })
   // The rendering styles, by the tag their graphs carry.
   const quickTags = useMemo(() => lookPacks().map((p) => ({ tag: p.tag, label: lookPackName(p, locale) })), [locale])
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -276,6 +278,7 @@ function LibraryContent({ targetId, targetLabel, currentGraphName, usedNames = [
               {inUse(r) ? t.library.deleteInUse : t.library.deleteDraft}
             </ContextMenuItem>
           )}
+          {folders.menu(r)}
           {!isDraft && mine && (
             <VisibilityMenu
               current={r.visibility ?? "public"}
@@ -318,6 +321,7 @@ function LibraryContent({ targetId, targetLabel, currentGraphName, usedNames = [
     <LibraryDock
       title={t.library.title}
       browse={browse}
+      folders={folders}
       quickTags={quickTags}
       onClose={onClose}
       // What a pick lands on, or where to choose it: the Materials pane.
@@ -342,6 +346,8 @@ function LibraryContent({ targetId, targetLabel, currentGraphName, usedNames = [
             author={selected.author}
             createdAt={selected.createdAt}
             draft={itemState(selected) === "draft"}
+            tags={selected.tags}
+            browse={browse}
             like={
               itemState(selected) === "draft"
                 ? undefined

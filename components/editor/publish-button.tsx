@@ -17,6 +17,7 @@ import { PublishSwitches } from "@/components/editor/publish-switch"
 import { toast } from "sonner"
 import { usePublish } from "@/hooks/use-publish"
 import { publishClash } from "@/lib/names"
+import { descriptionSaysEnough, nameSaysEnough, tagSaysEnough } from "@/lib/publish-rules"
 import { normalizeName, type LibraryItem, type LibraryKind } from "@/lib/library"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -82,7 +83,7 @@ export function PublishButton({
   const [open, setOpen] = useState(false)
   const [name, setName] = useState(defaultName)
   const [description, setDescription] = useState(defaultDescription)
-  const [tags, setTags] = useState<string[]>(defaultTags)
+  const [tags, setTags] = useState<string[]>(() => defaultTags.filter(tagSaysEnough))
   // Publishing is a public act by default; the other two are deliberate choices.
   const [visibility, setVisibility] = useState<Visibility>("public")
 
@@ -92,8 +93,14 @@ export function PublishButton({
   // looked like it was working.
   const clash = publishClash(kind, name, itemId)
 
+  // What is still too short to tell anyone what this is, each said on its
+  // field's own label row, so nothing moves as it is met.
+  const named = nameSaysEnough(name)
+  const described = descriptionSaysEnough(description)
+  const ready = !clash && named && described && tags.length > 0
+
   const submit = async () => {
-    if (clash) return
+    if (!ready) return
     const item = await publish(normalizeName(name) || defaultName, payload(), {
       id: itemId,
       forkedFromId,
@@ -154,7 +161,10 @@ export function PublishButton({
         >
           <div className={PUBLISH_BODY}>
             <label className="block">
-              <span className="text-xs text-muted-foreground">{t.library.publishName}</span>
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="text-xs text-muted-foreground">{t.library.publishName}</span>
+                {!named && <span className="text-2xs text-muted-foreground">{t.library.publishNameMin}</span>}
+              </span>
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -164,7 +174,10 @@ export function PublishButton({
               {clash && <Notice tone="error" className="mt-1 text-2xs select-text">{t.library.nameTakenBy(clash)}</Notice>}
             </label>
             <label className="block">
-              <span className="text-xs text-muted-foreground">{t.library.publishDescription}</span>
+              <span className="flex items-baseline justify-between gap-2">
+                <span className="text-xs text-muted-foreground">{t.library.publishDescription}</span>
+                {!described && <span className="text-2xs text-muted-foreground">{t.library.publishDescriptionMin}</span>}
+              </span>
               <Textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -178,10 +191,10 @@ export function PublishButton({
               <span className="flex items-baseline justify-between gap-2">
                 <span className="text-xs text-muted-foreground">{t.library.publishTags}</span>
                 <span className="text-2xs tabular-nums text-muted-foreground">
-                  {tags.length}/{MAX_TAGS}
+                  {tags.length ? `${tags.length}/${MAX_TAGS}` : t.library.publishTagsMin}
                 </span>
               </span>
-              <TagsInput value={tags} onChange={setTags} max={MAX_TAGS} placeholder={t.library.publishTagsHint} />
+              <TagsInput value={tags} onChange={setTags} max={MAX_TAGS} accept={tagSaysEnough} placeholder={t.library.publishTagsHint} />
             </label>
             <div>
               <PublishSwitches>
@@ -197,7 +210,7 @@ export function PublishButton({
             {nameTaken && <Notice tone="error" className="text-2xs select-text">{t.library.nameTaken}</Notice>}
             <Button
               type="submit"
-              disabled={publishing || !!clash || !name.trim() || !description.trim() || tags.length === 0}
+              disabled={publishing || !ready}
               className="h-9 w-full bg-blue-400 text-xs font-medium text-on-accent hover:bg-blue-400/90 disabled:opacity-50"
             >
               {publishing ? t.account.working : t.gradeLibrary.publish}
