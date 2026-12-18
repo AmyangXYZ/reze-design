@@ -81,6 +81,7 @@ export const NODE_CATALOG: CatalogGroup[] = [
       // to the surface instead of to the frame, which is what water needs and
       // what skin does not.
       { type: "bump/world", label: "Bump · World" },
+      { type: "bump/distance", label: "Bump · Distance" },
       { type: "normal_map", label: "Normal Map" },
       { type: "normal_map/packed", label: "Normal Map · Packed" },
       { type: "separate_xyz", label: "Separate XYZ" },
@@ -206,6 +207,7 @@ export const NODE_CATALOG: CatalogGroup[] = [
       // toon look ramps.
       { type: "lambert", label: "Lambert" },
       { type: "subsurface", label: "Subsurface Scattering" },
+      { type: "ambient_occlusion", label: "Ambient Occlusion" },
       { type: "fresnel", label: "Fresnel" },
       { type: "layer_weight/fresnel", label: "Layer Weight · Fresnel" },
       { type: "layer_weight/facing", label: "Layer Weight · Facing" },
