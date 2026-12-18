@@ -1224,19 +1224,12 @@ export const RenderPanel = memo(function RenderPanel({
               </div>
               {/* A finished video is the one that gets posted: offer the line for its 借物表. */}
               {!result.frames && !result.script && !result.still && (
+                // Words in the ink, Reze's violet as the mark before them (AGENTS.md, "Three accents").
                 <div className="mt-1 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-reze" />
                   <span>
                     {t.render.creditHint} <span className="text-foreground select-text">{t.render.credit}</span>
                   </span>
-                  <Button
-                    variant="bare"
-                    className="cursor-pointer underline-offset-2 hover:text-foreground hover:underline"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(t.render.creditText).then(() => toast.success(t.render.creditCopied))
-                    }}
-                  >
-                    {t.render.creditCopy}
-                  </Button>
                 </div>
               )}
             </>
