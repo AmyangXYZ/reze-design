@@ -736,10 +736,9 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   // phone keeps the spotlight and its rows.
   const tv = home && !phone
   /** The scene on the stage and the row it was picked from; none picked yet,
-   *  the stage turns through today's spotlight draw. */
+   *  the first of today's spotlight draw. It stays until another is picked:
+   *  the stage never steps on by itself. */
   const [staged, setStaged] = useState<{ id: string; row: string | null; picked?: boolean } | null>(null)
-  /** A pointer over the lanes or the stage's words holds the turn. */
-  const [stageHeld, setStageHeld] = useState(false)
   const stageWait = useRef(0)
   /** Puts a card's scene on the stage; `picked` when a click chose it, which
    *  a second click then opens. */
@@ -843,28 +842,26 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
     if (!home || !laid) return []
     return laid.shelves.map((sh) => ({ ...sh, rows: sh.ids.flatMap((id) => byId.get(id) ?? []) }))
   }, [home, laid, byId])
-  // The stage: the scene picked, or today's draw in turn until one is.
-  const stagedRow = staged?.row ? shelves.find((sh) => sh.key === staged.row) : undefined
+  // The stage: the scene picked, or the first of today's draw until one is.
   const onStage = (staged && byId.get(staged.id)) || feat[0]
-  // Left alone, the stage steps on: along the row its scene was picked from,
-  // the card it shows kept in view, or through the draw. A pointer over the
-  // lanes or the stage's words holds it.
-  useEffect(() => {
-    if (!tv || stageHeld || !onStage) return
-    const ids = stagedRow ? stagedRow.ids : feat.map((f) => f.id)
-    if (ids.length < 2) return
-    const timer = window.setTimeout(() => {
-      // A card the keys are on holds the stage as a pointer does.
-      if (document.activeElement?.closest("[data-row]")) return
-      const next = ids[(ids.indexOf(onStage.id) + 1) % ids.length]
-      setStaged({ id: next, row: stagedRow?.key ?? null })
-      if (stagedRow)
-        scrollRef.current
-          ?.querySelector(`[data-row="${CSS.escape(stagedRow.key)}"] [data-card="${CSS.escape(next)}"]`)
-          ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" })
-    }, SPOT_MS)
-    return () => clearTimeout(timer)
-  }, [tv, stageHeld, onStage, stagedRow, feat])
+  // A wheel over the stage turns the lane a row, one row a gesture, as a wheel
+  // over the lane does: the lane takes the gesture's first notch, then waits
+  // for the wheel to rest.
+  const wheelRest = useRef(0)
+  const wheelLocked = useRef(false)
+  const wheelStage = (e: React.WheelEvent) => {
+    const lane = scrollRef.current
+    if (!lane || lane.contains(e.target as Node) || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return
+    clearTimeout(wheelRest.current)
+    wheelRest.current = window.setTimeout(() => (wheelLocked.current = false), 200)
+    if (wheelLocked.current || e.deltaY === 0) return
+    wheelLocked.current = true
+    const laneRows = [...lane.querySelectorAll<HTMLElement>("[data-row]")]
+    if (!laneRows.length) return
+    const at = laneRows.reduce((best, r, i) => (Math.abs(r.offsetTop - lane.scrollTop) < Math.abs(laneRows[best].offsetTop - lane.scrollTop) ? i : best), 0)
+    const next = laneRows[Math.max(0, Math.min(laneRows.length - 1, at + Math.sign(e.deltaY)))]
+    lane.scrollTo({ top: next.offsetTop, behavior: "smooth" })
+  }
   const byDate = (a: GalleryRow, b: GalleryRow) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)
   const gridRows = narrowed
     ? rows
@@ -1161,7 +1158,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
               onEdit={editScene}
               onRemove={remove}
               onTag={(tag) => go(`tag:${tag}`)}
-              onHold={setStageHeld}
+              onWheel={wheelStage}
               href={sceneHref}
             />
           ) : (
@@ -1173,8 +1170,6 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
         <div
           ref={scrollRef}
           onScroll={tv ? undefined : onPageScroll}
-          onMouseEnter={tv ? () => setStageHeld(true) : undefined}
-          onMouseLeave={tv ? () => setStageHeld(false) : undefined}
           className={cn(
             "no-scrollbar overflow-x-hidden overflow-y-auto",
             // On the stage, a lane at the foot of the screen: one row at a
@@ -1793,11 +1788,10 @@ function Billboard({
   onRemove,
   onTag,
   href,
-  onHold,
-}: SceneActions & { s: GalleryRow; className?: string; onHold?: (held: boolean) => void }) {
+}: SceneActions & { s: GalleryRow; className?: string }) {
   const t = useT()
   return (
-    <div className={className} onMouseEnter={onHold && (() => onHold(true))} onMouseLeave={onHold && (() => onHold(false))}>
+    <div className={className}>
       <h2 className="font-display text-billboard text-foreground italic select-text compact:text-display">{s.name}</h2>
       <div className="mt-4 flex min-w-0 items-center gap-2 font-mono text-xs tracking-wide text-muted-foreground compact:text-2xs">
         <AuthorAvatar name={s.author} image={s.authorImage} className="size-5 compact:size-4" />
@@ -1853,13 +1847,13 @@ function Billboard({
  * are resting on, crossfading in over the last. Its words sit above the lane,
  * on the side the dark falls to.
  */
-function Stage({ s, onHold, ...actions }: SceneActions & { s: GalleryRow; onHold: (held: boolean) => void }) {
+function Stage({ s, onWheel, ...actions }: SceneActions & { s: GalleryRow; onWheel: (e: React.WheelEvent) => void }) {
   // The last few scenes stay laid under the new one, so each crossfades in
   // over the one before rather than over black.
   const [shown, setShown] = useState<GalleryRow[]>([s])
   if (shown[0]?.id !== s.id) setShown([s, ...shown.filter((x) => x.id !== s.id)].slice(0, 3))
   return (
-    <section className="absolute inset-0 overflow-hidden">
+    <section className="absolute inset-0 overflow-hidden" onWheel={onWheel}>
       {shown.map((f) => (
         <div key={f.id} data-on={f.id === s.id || undefined} className="gallery-slide absolute inset-0">
           {f.poster && (
@@ -1874,7 +1868,6 @@ function Stage({ s, onHold, ...actions }: SceneActions & { s: GalleryRow; onHold
       <Billboard
         key={s.id}
         s={s}
-        onHold={onHold}
         className="cover-enter absolute bottom-[calc(17.5rem+9rem)] left-12 flex w-[min(68rem,72vw)] flex-col [text-shadow:var(--white-ink-shadow)]"
         {...actions}
       />
