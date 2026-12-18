@@ -56,7 +56,7 @@ const TAGS: Record<string, string> = {
   skeleton: "骨架", skin: "皮肤", smoke: "烟雾", sniper: "狙击", snow: "雪花", social: "社交", socks: "袜子", space: "星空",
   sparkle: "闪耀", speed: "速度线", spiderman: "蜘蛛侠", splash: "泼彩", split: "分割", spotlight: "聚光灯", stardust: "星尘",
   starlight: "星光", sticker: "贴纸", storybook: "绘本", stream: "推流", studio: "摄影棚", symbol: "符号", texture: "纹理",
-  tracking: "追踪", tree: "圣诞树", ui: "界面", vertical: "竖屏", violet: "紫色", void: "虚空", "warning light": "警示灯", wings: "翅膀",
+  tracking: "追踪", tree: "树", summer: "夏天", ui: "界面", vertical: "竖屏", violet: "紫色", void: "虚空", "warning light": "警示灯", wings: "翅膀",
   xray: "X 光",
 }
 
