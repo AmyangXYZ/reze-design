@@ -1213,14 +1213,33 @@ export const RenderPanel = memo(function RenderPanel({
           </div>
         ) : result ? (
           result.ok ? (
-            <div className="mt-2 text-center text-xs text-muted-foreground">
-              {result.frames
-                ? t.render.seqDone(result.frames, result.file ?? "", result.size ?? "")
-                : (result.script ? t.render.scriptDone : result.still ? t.render.stillDone : t.render.done)(
-                    result.file ?? "",
-                    result.size ?? "",
-                  )}
-            </div>
+            <>
+              <div className="mt-2 text-center text-xs text-muted-foreground">
+                {result.frames
+                  ? t.render.seqDone(result.frames, result.file ?? "", result.size ?? "")
+                  : (result.script ? t.render.scriptDone : result.still ? t.render.stillDone : t.render.done)(
+                      result.file ?? "",
+                      result.size ?? "",
+                    )}
+              </div>
+              {/* A finished video is the one that gets posted: offer the line for its 借物表. */}
+              {!result.frames && !result.script && !result.still && (
+                <div className="mt-1 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+                  <span>
+                    {t.render.creditHint} <span className="text-foreground select-text">{t.render.credit}</span>
+                  </span>
+                  <Button
+                    variant="bare"
+                    className="cursor-pointer underline-offset-2 hover:text-foreground hover:underline"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(t.render.creditText).then(() => toast.success(t.render.creditCopied))
+                    }}
+                  >
+                    {t.render.creditCopy}
+                  </Button>
+                </div>
+              )}
+            </>
           ) : (
             <Notice tone="error" className="mt-2 text-xs select-text">
               {t.render.failed(result.message ?? "")}
