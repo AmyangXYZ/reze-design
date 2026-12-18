@@ -1,10 +1,13 @@
 "use client"
 
-// Published scenes, as a streaming service sets its home: a spotlight of what
-// is trending, then rows of covers that scroll sideways; a pause or a click
-// on a cover grows it into a preview in place (open, fork, like, who and
-// what), whose Open opens the scene. A section, a row, a tag or a maker seen whole is a
-// grid of the same covers.
+// Published scenes, as a TV streamer sets its home. On a computer the whole
+// screen is one scene (the stage), the one whose card the pointer rests on or
+// the keys reach, over a lane of rows that scroll a row at a time: Trending,
+// Latest, #reze and the other top tags, then the top makers. On a phone,
+// a spotlight of what is trending over the rows. Off the home, a pause or a
+// click on a cover grows it into a preview in place (open, fork, like, who
+// and what), whose Open opens the scene. A section, a row, a tag or a maker
+// seen whole is a grid of the same covers.
 //
 // Opening one IS a navigation — a scene is a whole document, and the address
 // bar should say which one you are looking at.
@@ -198,6 +201,9 @@ async function firstPage(v: Key): Promise<Page> {
   if (isFacet(v)) params.set("facet", v)
   if (v.startsWith("tag:")) params.set("tag", v.slice(4))
   if (v.startsWith("maker:")) params.set("maker", v.slice(6))
+  // A home row reads its list's first page whole: the server's most, so a
+  // row runs on past the screen rather than stopping at a handful.
+  if (v === "newest" || v.startsWith("tag:") || v.startsWith("maker:")) params.set("limit", String(ROW_FETCH))
   return fetchJson<Page>(`/api/library?${params}`)
 }
 
@@ -724,6 +730,23 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   const searchOpen = searching || browse.query.trim() !== ""
   const narrowed = browse.facet !== "all" || browse.tag !== null || browse.maker !== null || browse.query.trim() !== ""
   const home = !narrowed && rank === null
+  // A computer's home is a stage, as a TV streamer's: the whole screen is one
+  // scene, the one whose card the pointer rests on or the keys reach, over a
+  // lane of rows. No card grows a preview there: the stage is the preview. A
+  // phone keeps the spotlight and its rows.
+  const tv = home && !phone
+  /** The scene on the stage and the row it was picked from; none picked yet,
+   *  the stage turns through today's spotlight draw. */
+  const [staged, setStaged] = useState<{ id: string; row: string | null; picked?: boolean } | null>(null)
+  /** A pointer over the lanes or the stage's words holds the turn. */
+  const [stageHeld, setStageHeld] = useState(false)
+  const stageWait = useRef(0)
+  /** Puts a card's scene on the stage; `picked` when a click chose it, which
+   *  a second click then opens. */
+  const stage = (s: GalleryRow, card: HTMLElement, picked = false) => {
+    clearTimeout(stageWait.current)
+    setStaged({ id: s.id, row: card.closest<HTMLElement>("[data-row]")?.dataset.row ?? null, picked })
+  }
   // A different list starts at its top.
   const viewKey = `${browse.facet}|${browse.tag ?? ""}|${browse.maker ?? ""}|${browse.query.trim()}|${rank ?? ""}`
   useEffect(() => {
@@ -751,11 +774,17 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [featKey],
   )
+  // The home's tag and maker rows: #reze first, then the most used tags, then
+  // the makers with the most scenes.
+  const homeTags = [HOME_TAG, ...browse.tags.map(([x]) => x).filter((x) => x.toLowerCase() !== HOME_TAG)].slice(0, TAG_ROWS)
+  const homeMakers = browse.makers.map(([x]) => x).slice(0, MAKER_ROWS)
+  const homeLists: Key[] = [...homeTags.map((x) => `tag:${x}` as const), ...homeMakers.map((x) => `maker:${x}` as const)]
   const layShelves = (): Laid => {
-    // The spotlight's five are on the page already: Trending does not repeat them.
-    const used = new Set<string>(home ? feat.map((r) => r.id) : [])
+    // A phone's spotlight five are on the page already: Trending does not
+    // repeat them. The stage has no five of its own, so Trending is whole.
+    const used = new Set<string>(home && phone ? feat.map((r) => r.id) : [])
     const out: Laid = []
-    const CAP = 18
+    const CAP = ROW_CAP
     const shelf = (key: string, title: string, from: GalleryRow[], ranked: boolean) => {
       const fresh = (ranked ? from.filter((r) => !used.has(r.id)) : from).slice(0, CAP)
       if (fresh.length < 3) return
@@ -770,8 +799,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
     const list = (k: Key) => unique((k === "newest" ? newest : (lists[k] ?? [])).flatMap((s) => byId.get(s.id) ?? []))
     shelf("hot", t.rail.sortHot, rows, true)
     shelf("new", t.rail.sortNew, list("newest"), false)
-    for (const [tag] of browse.tags.slice(0, TAG_ROWS)) shelf(`tag:${tag}`, `#${tag}`, list(`tag:${tag}`), false)
-    for (const [maker] of browse.makers.slice(0, MAKER_ROWS)) shelf(`maker:${maker}`, `@${maker}`, list(`maker:${maker}`), false)
+    for (const k of homeLists) shelf(k, k.startsWith("tag:") ? `#${k.slice(4)}` : `@${k.slice(6)}`, list(k), false)
     return out
   }
   // The lists the page draws from beyond the ranked window: a shelf for each of
@@ -785,7 +813,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
           ? [`maker:${browse.maker}`]
           : narrowed
             ? []
-            : [...browse.tags.slice(0, TAG_ROWS).map(([x]) => `tag:${x}` as const), ...browse.makers.slice(0, MAKER_ROWS).map(([x]) => `maker:${x}` as const)]
+            : homeLists
   const wantedKey = wanted.join("|")
   useEffect(() => {
     if (!wantedKey) return
@@ -815,6 +843,28 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
     if (!home || !laid) return []
     return laid.shelves.map((sh) => ({ ...sh, rows: sh.ids.flatMap((id) => byId.get(id) ?? []) }))
   }, [home, laid, byId])
+  // The stage: the scene picked, or today's draw in turn until one is.
+  const stagedRow = staged?.row ? shelves.find((sh) => sh.key === staged.row) : undefined
+  const onStage = (staged && byId.get(staged.id)) || feat[0]
+  // Left alone, the stage steps on: along the row its scene was picked from,
+  // the card it shows kept in view, or through the draw. A pointer over the
+  // lanes or the stage's words holds it.
+  useEffect(() => {
+    if (!tv || stageHeld || !onStage) return
+    const ids = stagedRow ? stagedRow.ids : feat.map((f) => f.id)
+    if (ids.length < 2) return
+    const timer = window.setTimeout(() => {
+      // A card the keys are on holds the stage as a pointer does.
+      if (document.activeElement?.closest("[data-row]")) return
+      const next = ids[(ids.indexOf(onStage.id) + 1) % ids.length]
+      setStaged({ id: next, row: stagedRow?.key ?? null })
+      if (stagedRow)
+        scrollRef.current
+          ?.querySelector(`[data-row="${CSS.escape(stagedRow.key)}"] [data-card="${CSS.escape(next)}"]`)
+          ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" })
+    }, SPOT_MS)
+    return () => clearTimeout(timer)
+  }, [tv, stageHeld, onStage, stagedRow, feat])
   const byDate = (a: GalleryRow, b: GalleryRow) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)
   const gridRows = narrowed
     ? rows
@@ -862,7 +912,8 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   // page's hundred covers.
   const previewApi = useRef<PreviewApi | null>(null)
   const showPreview = (s: GalleryRow, card: HTMLElement) => {
-    if (!phone) previewApi.current?.show(s, card)
+    if (tv) stage(s, card)
+    else if (!phone) previewApi.current?.show(s, card)
   }
   // Moving by the arrows, the pointer is not the one choosing: each move
   // scrolls covers under a pointer resting on the page, and their hover took
@@ -918,7 +969,11 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
       e.preventDefault()
       keyNav.current = true
       const cards = [...(contentRef.current?.querySelectorAll<HTMLElement>("[data-card]") ?? [])]
-      const cur = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-card]")
+      // From the card in focus, or else the one whose scene is on the stage: a
+      // click lets go of focus, and the keys go on from what it picked.
+      const cur =
+        (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-card]") ??
+        contentRef.current?.querySelector<HTMLElement>("[data-card][data-staged]")
       if (!cur) return cards[0]?.focus()
       const r = cur.getBoundingClientRect()
       const cx = r.left + r.width / 2
@@ -935,6 +990,10 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
         .sort((a, b) => Math.hypot(a.dx, a.dy * 2) - Math.hypot(b.dx, b.dy * 2))[0]
       if (!pick) return
       pick.c.focus({ preventScroll: true })
+      // On the stage's lane a row comes to the lane's top, where it snaps; the
+      // card then into its row.
+      const lane = pick.c.closest<HTMLElement>("[data-row]")
+      if (lane && lane !== cur.closest("[data-row]")) lane.scrollIntoView({ block: "start" })
       pick.c.scrollIntoView({ block: "nearest", inline: "nearest" })
       clearTimeout(settle)
       settle = window.setTimeout(() => reshow.current(pick.c), SETTLE_MS + 50)
@@ -951,15 +1010,26 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
    *  click, or arriving on it from the keyboard grows the preview, whose Open
    *  opens the scene; Enter opens it from the keyboard. The cover is neither
    *  dragged nor right-clicked: the preview holds everything it offers. */
-  const card = (s: GalleryRow, wide?: boolean) => (
+  const card = (s: GalleryRow, wide?: boolean, row?: string) => (
       <div key={s.id} className={cn("flex shrink-0 flex-col gap-2", wide ? "w-full" : "w-[calc((100vw-10.75rem)/6.3)] compact:w-[44vw]")}>
         <Link
           href={sceneHref(s)}
           data-card={s.id}
+          // The card whose scene is on the stage, in the ink.
+          data-staged={(tv && staged?.id === s.id && (staged.row ?? "hot") === row) || undefined}
           draggable={false}
           onContextMenu={(e) => e.preventDefault()}
-          onMouseEnter={(e) => !keyNav.current && showPreview(s, e.currentTarget)}
-          onMouseLeave={() => !keyNav.current && hidePreview()}
+          onMouseEnter={(e) => {
+            if (keyNav.current) return
+            if (!tv) return showPreview(s, e.currentTarget)
+            const el = e.currentTarget
+            clearTimeout(stageWait.current)
+            stageWait.current = window.setTimeout(() => stage(s, el), STAGE_REST_MS)
+          }}
+          onMouseLeave={() => {
+            if (tv) clearTimeout(stageWait.current)
+            else if (!keyNav.current) hidePreview()
+          }}
           onFocus={(e) => {
             if (e.currentTarget.matches(":focus-visible")) showPreview(s, e.currentTarget)
           }}
@@ -967,12 +1037,20 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
           // The cover is a picture, not a door: a click grows the preview at
           // once, before its pause is up, and its Open opens. Enter still
           // opens, and a modified click still opens a new tab.
+          // On the stage a first click picks the scene; a second click on the
+          // card it picked opens it. Resting on a card shows it but picks nothing.
           onClick={(e) => {
             if (e.detail === 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+            if (tv) {
+              const row = e.currentTarget.closest<HTMLElement>("[data-row]")?.dataset.row ?? null
+              if (staged?.picked && staged.id === s.id && staged.row === row) return
+              e.preventDefault()
+              return stage(s, e.currentTarget, true)
+            }
             e.preventDefault()
             previewApi.current?.show(s, e.currentTarget, true)
           }}
-          className="block aspect-video w-full overflow-hidden rounded-interior bg-white/5 outline-none focus-visible:ring-2 focus-visible:ring-foreground"
+          className="block aspect-video w-full overflow-hidden rounded-interior bg-white/5 outline-none focus-visible:ring-2 focus-visible:ring-foreground transition-transform data-staged:scale-[1.04] data-staged:outline-solid data-staged:outline-[3px] data-staged:outline-offset-2 data-staged:outline-foreground"
         >
           {s.poster && <CardCover src={s.poster} root={scrollRef} />}
         </Link>
@@ -1069,9 +1147,58 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
           </label>
         </div>
 
-        <div ref={scrollRef} onScroll={onPageScroll} className="no-scrollbar h-full overflow-x-hidden overflow-y-auto">
-          <div ref={contentRef} className="relative pb-20">
-            {home ? (
+        {/* The stage: the whole screen, behind the bar and the lanes. */}
+        {tv &&
+          (onStage ? (
+            <Stage
+              s={onStage}
+              phone={phone}
+              likesOf={likesOf}
+              liked={(id) => statFor(id).liked}
+              canLike={signedIn}
+              onLike={(id) => void toggleLike(id)}
+              onFork={requestFork}
+              onEdit={editScene}
+              onRemove={remove}
+              onTag={(tag) => go(`tag:${tag}`)}
+              onHold={setStageHeld}
+              href={sceneHref}
+            />
+          ) : (
+            <div className="absolute inset-x-0 top-0 bottom-[17.5rem] flex items-center justify-center text-xs text-muted-foreground">
+              {failed ? t.gallery.failed : loading ? t.gallery.loading : t.gallery.empty}
+            </div>
+          ))}
+
+        <div
+          ref={scrollRef}
+          onScroll={tv ? undefined : onPageScroll}
+          onMouseEnter={tv ? () => setStageHeld(true) : undefined}
+          onMouseLeave={tv ? () => setStageHeld(false) : undefined}
+          className={cn(
+            "no-scrollbar overflow-x-hidden overflow-y-auto",
+            // On the stage, a lane at the foot of the screen: one row at a
+            // time, the next one's title under it, each scroll a row.
+            tv ? "absolute inset-x-0 top-[calc(100dvh-17.5rem)] bottom-0 z-10 snap-y snap-mandatory" : "h-full",
+          )}
+        >
+          <div ref={contentRef} className={cn("relative", tv ? "pb-48" : "pb-20")}>
+            {tv ? (
+              shelves.map((shelf) => (
+                <div key={shelf.key} data-row={shelf.key} className="snap-start">
+                  <Row
+                    title={shelf.title}
+                    className="mt-0 pt-1"
+                    onMore={() =>
+                      go(shelf.key === "hot" ? "hot" : shelf.key === "new" ? "new" : (shelf.key as `tag:${string}` | `maker:${string}`))
+                    }
+                    onScroll={() => {}}
+                  >
+                    {shelf.rows.map((s) => card(s, false, shelf.key))}
+                  </Row>
+                </div>
+              ))
+            ) : home ? (
               <>
                 {feat.length > 0 ? (
                   <Spotlight
@@ -1515,10 +1642,18 @@ function CardCover({ src, root }: { src: string; root: React.RefObject<HTMLDivEl
 
 /** How long each scene holds the spotlight. */
 const SPOT_MS = 8000
+/** How long a pointer rests on a card before its scene takes the stage: a
+ *  pointer passing over the row on its way somewhere changes nothing. */
+const STAGE_REST_MS = 300
 /** The home's rows beyond Trending and Latest: the most used tags and the
- *  most prolific makers, a few of each. */
-const TAG_ROWS = 3
-const MAKER_ROWS = 2
+ *  most prolific makers, tags first, #reze always the first of them. */
+const TAG_ROWS = 6
+const MAKER_ROWS = 4
+/** The tag every home leads its tags with, used or not. */
+const HOME_TAG = "reze"
+/** How many scenes a home row asks for (the server's most) and shows. */
+const ROW_FETCH = 48
+const ROW_CAP = 40
 
 /**
  * The top of the page: the five trending scenes in turn, each crossfading in
@@ -1550,7 +1685,6 @@ function Spotlight({
   onTag: (tag: string) => void
   href: (s: GalleryScene) => string
 }) {
-  const t = useT()
   const [at, setAt] = useState(0)
   const [held, setHeld] = useState(false)
   const swipe = useRef<{ x: number; y: number } | null>(null)
@@ -1590,57 +1724,21 @@ function Spotlight({
       {/* The side the type stands on, and the foot the rows rise over. */}
       <div aria-hidden className="absolute inset-0 bg-linear-to-r from-black/80 via-black/35 via-40% to-transparent to-65%" />
       <div aria-hidden className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-black via-black/50 via-20% to-transparent" />
-      <div
+      <Billboard
         key={s.id}
+        s={s}
         className="cover-enter absolute top-[42%] left-12 flex w-[min(68rem,72vw)] -translate-y-1/2 flex-col [text-shadow:var(--white-ink-shadow)] compact:top-auto compact:bottom-[26%] compact:left-4 compact:w-[calc(100%-2rem)] compact:translate-y-0"
-      >
-        <h2 className="font-display text-billboard text-foreground italic select-text compact:text-display">{s.name}</h2>
-        <div className="mt-4 flex min-w-0 items-center gap-2 font-mono text-xs tracking-wide text-muted-foreground compact:text-2xs">
-          <AuthorAvatar name={s.author} image={s.authorImage} className="size-5 compact:size-4" />
-          <AuthorLink name={s.author} at className="truncate text-foreground select-text" />
-          <span>·</span>
-          <Stamp iso={s.createdAt} show="words" />
-        </div>
-        {s.description && <p className="mt-3 line-clamp-2 max-w-[34rem] text-xs leading-relaxed text-foreground select-text">{s.description}</p>}
-        {s.tags.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {[...new Set(s.tags)].map((tag) => (
-              <Button
-                key={tag}
-                variant="bare"
-                onClick={() => onTag(tag)}
-                className="rounded-full border border-line-strong px-2 py-0.5 text-2xs text-foreground hover:bg-white/10"
-              >
-                {tag}
-              </Button>
-            ))}
-          </div>
-        )}
-        {/* The maker's own render, on a line of its own above the actions. */}
-        <VideoLink url={s.video} className="mt-4 w-fit" />
-        <div className="mt-6 flex flex-wrap items-center gap-2.5 [text-shadow:none]">
-          <Button asChild size="sm" className="h-9 gap-2 rounded-interior bg-foreground px-5 text-xs font-medium text-background hover:bg-foreground/85">
-            {/* A real link: cmd-click still gets a new tab. */}
-            <Link href={href(s)}>{t.gallery.open}</Link>
-          </Button>
-          {!s.displayOnly && !phone && (
-            <Button variant="bare" onClick={() => onFork(s)} className="h-9 rounded-interior border border-foreground/50 px-5 text-xs font-medium text-foreground hover:bg-white/10">
-              {t.share.fork}
-            </Button>
-          )}
-          <LibraryLike large likeCount={likesOf(s)} liked={liked(s.id)} canLike={canLike} onToggle={() => onLike(s.id)} />
-          {s.mine && (
-            <>
-              <Button variant="bare" onClick={() => onEdit(s)} className="h-9 text-xs text-muted-foreground hover:text-foreground">
-                {t.gallery.editPublished}
-              </Button>
-              <Button variant="bare" onClick={() => onRemove(s)} className="h-9 text-xs text-muted-foreground hover:text-red-400">
-                {t.library.deletePublished}
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
+        phone={phone}
+        likesOf={likesOf}
+        liked={liked}
+        canLike={canLike}
+        onLike={onLike}
+        onFork={onFork}
+        onEdit={onEdit}
+        onRemove={onRemove}
+        onTag={onTag}
+        href={href}
+      />
       {feat.length > 1 && (
         <div className="absolute right-12 bottom-14 z-10 flex gap-2 compact:right-4 compact:bottom-12 compact:gap-1.5">
           {feat.map((f, i) => (
@@ -1666,10 +1764,140 @@ function Spotlight({
   )
 }
 
+type SceneActions = {
+  phone: boolean
+  likesOf: (s: GalleryScene) => number
+  liked: (id: string) => boolean
+  canLike: boolean
+  onLike: (id: string) => void
+  onFork: (s: GalleryScene) => void
+  onEdit: (s: GalleryScene) => void
+  onRemove: (s: GalleryScene) => void
+  onTag: (tag: string) => void
+  href: (s: GalleryScene) => string
+}
+
+/** A scene's words over its picture: its name in the cover's serif, who made
+ *  it and when, what it is, its tags, the maker's own render and what to do
+ *  with it. The spotlight and the stage say a scene the same way. */
+function Billboard({
+  s,
+  className,
+  phone,
+  likesOf,
+  liked,
+  canLike,
+  onLike,
+  onFork,
+  onEdit,
+  onRemove,
+  onTag,
+  href,
+  onHold,
+}: SceneActions & { s: GalleryRow; className?: string; onHold?: (held: boolean) => void }) {
+  const t = useT()
+  return (
+    <div className={className} onMouseEnter={onHold && (() => onHold(true))} onMouseLeave={onHold && (() => onHold(false))}>
+      <h2 className="font-display text-billboard text-foreground italic select-text compact:text-display">{s.name}</h2>
+      <div className="mt-4 flex min-w-0 items-center gap-2 font-mono text-xs tracking-wide text-muted-foreground compact:text-2xs">
+        <AuthorAvatar name={s.author} image={s.authorImage} className="size-5 compact:size-4" />
+        <AuthorLink name={s.author} at className="truncate text-foreground select-text" />
+        <span>·</span>
+        <Stamp iso={s.createdAt} show="words" />
+      </div>
+      {s.description && <p className="mt-3 line-clamp-2 max-w-[34rem] text-xs leading-relaxed text-foreground select-text">{s.description}</p>}
+      {s.tags.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {[...new Set(s.tags)].map((tag) => (
+            <Button
+              key={tag}
+              variant="bare"
+              onClick={() => onTag(tag)}
+              className="rounded-full border border-line-strong px-2 py-0.5 text-2xs text-foreground hover:bg-white/10"
+            >
+              {tag}
+            </Button>
+          ))}
+        </div>
+      )}
+      {/* The maker's own render, on a line of its own above the actions. */}
+      <VideoLink url={s.video} className="mt-4 w-fit" />
+      <div className="mt-6 flex flex-wrap items-center gap-2.5 [text-shadow:none]">
+        <Button asChild size="sm" className="h-9 gap-2 rounded-interior bg-foreground px-5 text-xs font-medium text-background hover:bg-foreground/85">
+          {/* A real link: cmd-click still gets a new tab. */}
+          <Link href={href(s)}>{t.gallery.open}</Link>
+        </Button>
+        {!s.displayOnly && !phone && (
+          <Button variant="bare" onClick={() => onFork(s)} className="h-9 rounded-interior border border-foreground/50 px-5 text-xs font-medium text-foreground hover:bg-white/10">
+            {t.share.fork}
+          </Button>
+        )}
+        <LibraryLike large likeCount={likesOf(s)} liked={liked(s.id)} canLike={canLike} onToggle={() => onLike(s.id)} />
+        {s.mine && (
+          <>
+            <Button variant="bare" onClick={() => onEdit(s)} className="h-9 text-xs text-muted-foreground hover:text-foreground">
+              {t.gallery.editPublished}
+            </Button>
+            <Button variant="bare" onClick={() => onRemove(s)} className="h-9 text-xs text-muted-foreground hover:text-red-400">
+              {t.library.deletePublished}
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * A computer's home: one scene over the whole screen, the one the lanes below
+ * are resting on, crossfading in over the last. Its words sit above the lane,
+ * on the side the dark falls to.
+ */
+function Stage({ s, onHold, ...actions }: SceneActions & { s: GalleryRow; onHold: (held: boolean) => void }) {
+  // The last few scenes stay laid under the new one, so each crossfades in
+  // over the one before rather than over black.
+  const [shown, setShown] = useState<GalleryRow[]>([s])
+  if (shown[0]?.id !== s.id) setShown([s, ...shown.filter((x) => x.id !== s.id)].slice(0, 3))
+  return (
+    <section className="absolute inset-0 overflow-hidden">
+      {shown.map((f) => (
+        <div key={f.id} data-on={f.id === s.id || undefined} className="gallery-slide absolute inset-0">
+          {f.poster && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={f.poster} alt="" decoding="async" className="size-full object-cover object-[50%_20%]" />
+          )}
+        </div>
+      ))}
+      {/* The side the words stand on, and the foot the lane sits over. */}
+      <div aria-hidden className="absolute inset-0 bg-linear-to-r from-black/80 via-black/35 via-40% to-transparent to-65%" />
+      <div aria-hidden className="absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-t from-black via-black/85 via-35% to-transparent" />
+      <Billboard
+        key={s.id}
+        s={s}
+        onHold={onHold}
+        className="cover-enter absolute bottom-[calc(17.5rem+9rem)] left-12 flex w-[min(68rem,72vw)] flex-col [text-shadow:var(--white-ink-shadow)]"
+        {...actions}
+      />
+    </section>
+  )
+}
+
 /** A row of covers that scrolls sideways under its title. The title opens the
  *  row whole; two small chevrons at the end of its line page it, shown only
  *  when it runs past the screen. */
-function Row({ title, onMore, onScroll, children }: { title: string; onMore: () => void; onScroll: () => void; children: React.ReactNode }) {
+function Row({
+  title,
+  onMore,
+  onScroll,
+  className,
+  children,
+}: {
+  title: string
+  onMore: () => void
+  onScroll: () => void
+  className?: string
+  children: React.ReactNode
+}) {
   const ref = useRef<HTMLDivElement>(null)
   const [more, setMore] = useState({ back: false, on: false })
   useEffect(() => {
@@ -1693,8 +1921,9 @@ function Row({ title, onMore, onScroll, children }: { title: string; onMore: () 
     if (el) el.scrollBy({ left: dir * el.clientWidth * 0.9, behavior: "smooth" })
   }
   return (
-    <section className="mt-8">
-      <div className="flex items-center justify-between px-12 compact:px-4">
+    <section className={cn("mt-8", className)}>
+      {/* The arrows end where the bar's search does, 24px in. */}
+      <div className="flex items-center justify-between pr-6 pl-12 compact:px-4">
         <h2>
           <Button variant="bare" onClick={onMore} className="text-base font-semibold text-foreground underline-offset-4 hover:underline">
             {title}

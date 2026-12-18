@@ -866,8 +866,9 @@ body:has([data-paper-at="page"][data-paper="dark"]) [data-paper-scrim] {
 [data-paper] :is(button, [role="menuitem"], [role="option"]):hover:not(:disabled, [class*="text-red-400"]) {
   color: var(--foreground);
 }
-/* Focus on paper is a breath of ink, as hover is — not a ring. */
-[data-paper] :focus-visible {
+/* Focus on paper is a breath of ink, as hover is — not a ring. The gallery's
+   card on the stage keeps its bound: it marks the pick, keys or no keys. */
+[data-paper] :focus-visible:not([data-staged]) {
   outline: none !important;
   box-shadow: none !important;
 }
