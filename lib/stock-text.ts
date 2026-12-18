@@ -14,13 +14,13 @@ import { stockEffects, stockGrades, stockGraphs, styleGraphs } from "@/lib/stock
 // The stock's tags. Abbreviations (AG, NPR, PBR, MIDI…) stay as they are;
 // a tag already in Chinese is its own label.
 const TAGS: Record<string, string> = {
-  "aether-gazer": "深空之眼", "wuthering-waves": "鸣潮", "zenless-zone-zero": "绝区零", "honkai-star-rail": "星穹铁道", "arknights-endfield": "终末地", "anime-cel": "赛璐璐", cel: "赛璐璐",
-  ag: "AG", wuwa: "WuWa", zzz: "ZZZ", hsr: "HSR", endfield: "终末地", npr: "NPR", pbr: "PBR", midi: "MIDI",
+  "aether-gazer": "深空之眼", "wuthering-waves": "鸣潮", "zenless-zone-zero": "绝区零", "honkai-star-rail": "星穹铁道", "arknights-endfield": "终末地", "anime-cel": "赛璐璐", cel: "赛璐璐风",
+  ag: "AG", wuwa: "WuWa", zzz: "ZZZ", hsr: "HSR", endfield: "Endfield", npr: "NPR", pbr: "PBR", midi: "MIDI",
   anime: "二次元", soft: "柔和",
-  body: "身体", face: "脸部", hair: "头发", eye: "眼睛", eyes: "眼睛", metal: "金属",
+  body: "身体", face: "脸部", hair: "头发", eye: "眼睛", eyes: "双眼", metal: "金属",
   cloth_smooth: "光滑布料", cloth_rough: "粗糙布料", stockings: "丝袜",
-  stage: "场景", maps: "贴图", wood: "木材", tile: "瓷砖", brick: "砖", stone: "石材", concrete: "混凝土",
-  plaster: "灰泥", wall: "墙面", lacquer: "漆面", plastic: "塑料", fabric: "织物", emission: "发光",
+  stage: "舞台", maps: "贴图", wood: "木材", tile: "瓷砖", brick: "砖", stone: "石材", concrete: "混凝土",
+  plaster: "灰泥", wall: "墙面", lacquer: "漆面", plastic: "塑料", fabric: "织物", emission: "自发光",
   glass: "玻璃", church: "教堂", bottle: "瓶子", water: "水", plant: "植物", terrain: "地形",
   nature: "自然", rain: "雨", mood: "氛围", overlay: "叠加", abstract: "抽象", neon: "霓虹", text: "文字",
   sky: "天空", night: "夜晚", calm: "宁静", particles: "粒子", glow: "发光", scene: "场景", magic: "魔法",
@@ -33,8 +33,31 @@ const TAGS: Record<string, string> = {
   reflection: "反射", lineart: "线稿", toon: "卡通", manga: "漫画", glitch: "故障", transition: "转场",
   trail: "拖尾", grass: "草", hand: "手", flowers: "花", gesture: "手势", dance: "舞蹈", stars: "星星",
   "stop-motion": "定格动画", neutral: "中性", clean: "干净", red: "红色", crimson: "深红", horror: "恐怖",
-  saturated: "高饱和", contrast: "对比度", warm: "暖色", divine: "神圣", cool: "冷色", blue: "蓝色", cyan: "青色", pink: "粉色",
+  saturated: "高饱和", contrast: "对比度", warm: "暖色", divine: "神性", cool: "冷色", blue: "蓝色", cyan: "青色", pink: "粉色",
   romantic: "浪漫",
+  accessory: "配饰", afterimage: "残影", animated: "动态", arc: "光弧", aura: "光环", backdrop: "背景板", backlight: "逆光",
+  baroque: "巴洛克", bars: "横条", beacon: "警灯", "bead-light": "珠光", beat: "卡点", black: "黑色", blur: "模糊", bokeh: "光斑",
+  bomb: "炸弹", border: "边框线", boss: "Boss", breathing: "呼吸", bubble: "泡泡", bubbles: "气泡", camera: "镜头", canvas: "画布",
+  chain: "锁链", "chainsaw man": "电锯人", "chainsaw-man": "链锯人", chicken: "小鸡", christmas: "圣诞", circle: "法阵",
+  clapperboard: "场记板", clone: "分身", cloth: "布料", clothes: "衣服", collage: "拼贴", colourful: "彩色", comic: "分镜",
+  crack: "碎裂", cross: "十字", curtain: "幕布", cute: "可爱", cutout: "黑影", cyberpunk: "赛博朋克", dissolve: "消散",
+  doll: "娃娃", double: "双影", echo: "拖影", explosion: "爆炸", falling: "飘落", film: "胶片", filmstrip: "胶卷", filter: "滤镜",
+  flame: "火焰", flash: "闪烁", focus: "对焦", follow: "跟随", fps: "FPS", frame: "边框", frosted: "磨砂", fun: "趣味",
+  galaxy: "银河", game: "游戏", ghost: "幽灵", glitter: "闪光", gore: "血腥", gothic: "哥特", gradient: "渐变", grain: "颗粒",
+  grid: "网格", halftone: "网点", halloween: "万圣节", halo: "光晕", hands: "双手", hat: "帽子", haze: "薄雾", head: "头饰",
+  hearts: "爱心", hologram: "全息", holographic: "镭射", hud: "HUD", injury: "伤", ink: "墨", intro: "片头", iridescent: "幻彩",
+  kawaii: "卡哇伊", lens: "镜头光学", lights: "灯光", lines: "线条", liquid: "液体", live: "直播", lyrics: "歌词", makima: "玛奇玛",
+  meme: "梗", mocap: "动捕", monitor: "显示器", moonlight: "月光", movie: "电影", museum: "美术馆", mv: "MV",
+  "needs-stage-bones": "需舞台骨骼", opening: "开场", orb: "光球", paint: "颜料", painting: "油画", panels: "漫画格", pattern: "图案",
+  pet: "宠物", petal: "落花", phone: "手机", photo: "照片", physics: "物理", player: "播放器", pochita: "波奇塔", podium: "圆台",
+  polaroid: "拍立得", pop: "波普风", "pop art": "波普", poster: "海报", print: "印刷", pumpkin: "南瓜", rainbow: "彩虹", reel: "胶片盘",
+  reveal: "揭幕", ribbon: "丝带", ring: "灯环", room: "房间", rose: "玫瑰", santa: "圣诞老人", scan: "扫描", scanlines: "扫描线",
+  sea: "海", "see-through": "透视", selfie: "自拍", shadow: "影子", shake: "震动", shards: "碎片", shatter: "破碎", silhouette: "剪影",
+  skeleton: "骨架", skin: "皮肤", smoke: "烟雾", sniper: "狙击", snow: "雪花", social: "社交", socks: "袜子", space: "星空",
+  sparkle: "闪耀", speed: "速度线", spiderman: "蜘蛛侠", splash: "泼彩", split: "分割", spotlight: "聚光灯", stardust: "星尘",
+  starlight: "星光", sticker: "贴纸", storybook: "绘本", stream: "推流", studio: "摄影棚", symbol: "符号", texture: "纹理",
+  tracking: "追踪", tree: "圣诞树", ui: "界面", vertical: "竖屏", violet: "紫色", void: "虚空", "warning light": "警示灯", wings: "翅膀",
+  xray: "X 光",
 }
 
 // A character's default groups (lib/auto-style CHARACTER_GROUPS), by their
@@ -88,9 +111,20 @@ export function stockDescription(kind: StockKind, item: Item & { description?: s
   return (locale === "zh" && zhOf(kind, item).description) || item.description || ""
 }
 
-/** A tag's label: a stock tag in Chinese; any other tag as written. */
+// The same tags from their Chinese: no two share a label, so each has one way back.
+const TAG_OF = new Map(Object.entries(TAGS).map(([tag, zh]) => [zh, tag]))
+
+/** What a tag is, whichever language it was written in: 背景 and background
+ *  are one tag. Any other tag is itself. */
+export function tagKey(tag: string): string {
+  return TAG_OF.get(tag) ?? tag
+}
+
+/** A tag's label in the reader's language, where the tag is one of TAGS in
+ *  either; any other tag as written. */
 export function tagLabel(tag: string, locale: Locale): string {
-  return (locale === "zh" && TAGS[tag]) || tag
+  const key = tagKey(tag)
+  return locale === "zh" ? (TAGS[key] ?? tag) : key
 }
 
 /** A group's label: a default group's in Chinese until the user renames it. */
@@ -102,5 +136,5 @@ export function localGroupLabel(label: string, locale: Locale): string {
 export function stockSearchText(kind: StockKind, item: Item & { tags?: string[] }): string {
   if (!fromStock(item)) return ""
   const zh = zhOf(kind, item)
-  return [zh.name, zh.description, ...(item.tags ?? []).map((t) => TAGS[t])].filter(Boolean).join(" ")
+  return [zh.name, zh.description, ...(item.tags ?? []).map((t) => TAGS[tagKey(t)])].filter(Boolean).join(" ")
 }

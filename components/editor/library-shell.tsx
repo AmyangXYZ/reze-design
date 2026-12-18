@@ -29,7 +29,8 @@ import { ContextMenuItem } from "@/components/ui/context-menu"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { storageKey } from "@/lib/storage"
 import { Stamp } from "@/components/stamp"
-import { useT } from "@/lib/i18n"
+import { useI18n, useT } from "@/lib/i18n"
+import { tagKey, tagLabel } from "@/lib/stock-text"
 import { cn } from "@/lib/utils"
 import { failingVersion, isFailing, retryNow, watchFailing } from "@/lib/net"
 import { useLibraryWidth } from "@/hooks/use-library-width"
@@ -242,7 +243,7 @@ export function useLibraryBrowse<T extends BrowseItem>(
     const kept = items.filter(
       (i) =>
         matchesFacet(i) &&
-        (!tag || i.tags.includes(tag)) &&
+        (!tag || i.tags.some((x) => tagKey(x) === tagKey(tag))) &&
         (!maker || i.author === maker) &&
         matchesQuery(i, query, displayName?.(i), searchText?.(i)),
     )
@@ -604,6 +605,7 @@ export function LibraryDock<T extends BrowseItem>({
 }) {
   const t = useT()
   const { facet, setFacet, filtered, clear, query, setQuery, sort, chooseSort, tag, setTag, counts } = browse
+  const { locale } = useI18n()
   const filing = facet === "liked" && !!folders?.signedIn
   const chips = filing ? undefined : quickTags
   const [width, setWidth] = useLibraryWidth()
@@ -680,7 +682,7 @@ export function LibraryDock<T extends BrowseItem>({
             aria-label={t.library.clearTag}
             className="flex max-w-[50%] shrink-0 items-center gap-1 font-mono text-2xs text-foreground"
           >
-            <span className="truncate">{quickTags?.find((q) => q.tag === tag)?.label ?? `#${tag}`}</span>
+            <span className="truncate">{quickTags?.find((q) => q.tag === tag)?.label ?? `#${tagLabel(tag, locale)}`}</span>
             <X className="size-3 shrink-0" />
           </Button>
         )}
@@ -724,9 +726,12 @@ type TagPick = { tag: string | null; setTag: (tag: string | null) => void }
  * and again lets it go.
  */
 function DetailTags({ tags, browse }: { tags: string[]; browse: TagPick }) {
-  const t = useT()
+  const { t, locale } = useI18n()
+  // One of each, whichever language it was written in (lib/stock-text).
+  const keys = useMemo(() => [...new Set(tags.map(tagKey))], [tags])
   const [open, setOpen] = useState(false)
   const [cut, setCut] = useState(false)
+  const on = (x: string) => browse.tag !== null && tagKey(browse.tag) === x
   const line = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = line.current
@@ -738,18 +743,18 @@ function DetailTags({ tags, browse }: { tags: string[]; browse: TagPick }) {
   return (
     <div className="mt-1 flex min-h-5 min-w-0 items-start gap-1 font-mono text-2xs text-muted-foreground">
       <div ref={line} className={cn("flex min-w-0 flex-wrap gap-x-2", !open && "h-5 overflow-hidden")}>
-        {tags.map((x) => (
+        {keys.map((x) => (
           <Button
             key={x}
             variant="bare"
-            aria-pressed={browse.tag === x}
-            onClick={() => browse.setTag(browse.tag === x ? null : x)}
+            aria-pressed={on(x)}
+            onClick={() => browse.setTag(on(x) ? null : x)}
             className={cn(
               "h-5 max-w-full truncate hover:text-foreground hover:underline",
-              browse.tag === x && "underline decoration-blue-400 decoration-[1.5px] underline-offset-3",
+              on(x) && "underline decoration-blue-400 decoration-[1.5px] underline-offset-3",
             )}
           >
-            #{x}
+            #{tagLabel(x, locale)}
           </Button>
         ))}
       </div>
