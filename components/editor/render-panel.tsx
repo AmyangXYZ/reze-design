@@ -1225,10 +1225,10 @@ export const RenderPanel = memo(function RenderPanel({
               {/* A finished video is the one that gets posted: offer the line for its 借物表. */}
               {!result.frames && !result.script && !result.still && (
                 // In Reze's violet, the brand's own colour, so it does not read as one more line of the render's log.
-                <div className="mt-1 flex items-center justify-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
+                <div className="mt-1 flex items-center justify-center gap-1.5 text-xs whitespace-nowrap text-reze">
                   <span>{t.render.creditHint}</span>
                   <span>·</span>
-                  <span className="text-reze select-text">{t.render.credit}</span>
+                  <span className="select-text">{t.render.credit}</span>
                 </div>
               )}
             </>
