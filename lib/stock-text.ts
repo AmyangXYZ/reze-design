@@ -58,6 +58,7 @@ const TAGS: Record<string, string> = {
   starlight: "星光", sticker: "贴纸", storybook: "绘本", stream: "推流", studio: "摄影棚", symbol: "符号", texture: "纹理",
   tracking: "追踪", tree: "树", summer: "夏天", ui: "界面", vertical: "竖屏", violet: "紫色", void: "虚空", "warning light": "警示灯", wings: "翅膀",
   xray: "X 光",
+  burn: "燃烧", costume: "衣装", transform: "变身", glossy: "光泽", sheer: "薄透",
 }
 
 // A character's default groups (lib/auto-style CHARACTER_GROUPS), by their
