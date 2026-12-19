@@ -11,7 +11,7 @@
 // the generic line instead of showing a reader a machine token.
 
 /** Error codes the library routes return. */
-export type ApiErrorCode = "name-taken" | "cannot-unpublish" | "private-uses" | "unknown"
+export type ApiErrorCode = "name-taken" | "cannot-unpublish" | "private-uses" | "too-many-dials" | "unknown"
 
 export type ApiError = {
   code: ApiErrorCode
@@ -33,7 +33,7 @@ export async function apiError(res: Response): Promise<ApiError> {
   const code = typeof body?.error === "string" ? body.error : ""
   const uses = Array.isArray(body?.uses) ? body.uses.filter((u): u is string => typeof u === "string") : []
   const taken = typeof body?.taken === "string" ? body.taken : undefined
-  const known: ApiErrorCode[] = ["name-taken", "cannot-unpublish", "private-uses"]
+  const known: ApiErrorCode[] = ["name-taken", "cannot-unpublish", "private-uses", "too-many-dials"]
   return {
     code: (known as string[]).includes(code) ? (code as ApiErrorCode) : "unknown",
     detail: uses.length ? uses.join(", ") : taken,

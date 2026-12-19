@@ -20,3 +20,21 @@ export const nameSaysEnough = (name: string) => /\p{L}/u.test(name) && weigh(nam
 export const descriptionSaysEnough = (text: string) => weigh(text, /\p{L}/u) >= 10
 /** Two letters or digits (one Chinese character: 脸 is a tag). */
 export const tagSaysEnough = (tag: string) => weigh(tag, /[\p{L}\p{N}]/u) >= 2
+
+// A public effect is one somebody else can use, and a panel of thirty sliders
+// is not: the maker picks the few dials that change the look and tunes the rest
+// into constants. Sixteen leaves room for placement (a position and a rotation
+// are six by themselves). Private effects are not counted; nobody else sees
+// those.
+
+/** The most `#param` dials an effect may carry into the public library. */
+export const MAX_EFFECT_DIALS = 16
+
+/** How many dials an effect's WGSL declares: its `#param` lines. */
+export const effectDialCount = (wgsl: string) => wgsl.split("\n").filter((line) => /^\s*#param\s/.test(line)).length
+
+/** An effect payload's dial count; 0 for anything that is not one. */
+export function payloadDialCount(payload: unknown): number {
+  const wgsl = (payload as { wgsl?: unknown } | null)?.wgsl
+  return typeof wgsl === "string" ? effectDialCount(wgsl) : 0
+}

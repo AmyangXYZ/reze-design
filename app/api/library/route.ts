@@ -20,7 +20,7 @@ import { facetCounts, personal } from "@/lib/personal-rows"
 import { publicJson, stampedJson } from "@/lib/cdn"
 import { parseVideoLink } from "@/lib/video-link"
 import { SCENE_FORMAT_VERSION } from "@/lib/scene"
-import { descriptionSaysEnough, nameSaysEnough, tagSaysEnough } from "@/lib/publish-rules"
+import { MAX_EFFECT_DIALS, descriptionSaysEnough, nameSaysEnough, payloadDialCount, tagSaysEnough } from "@/lib/publish-rules"
 
 const KINDS: LibraryKind[] = ["grade", "graph", "effect", "scene"]
 const MAX_NAME = 60
@@ -394,6 +394,11 @@ export async function POST(request: Request) {
     common.tags = common.tags.filter(tagSaysEnough)
     if (!nameSaysEnough(wanted) || !descriptionSaysEnough(common.description) || common.tags.length === 0) {
       return NextResponse.json({ error: "say what it is: a name, a description and a tag" }, { status: 400 })
+    }
+    // A public effect keeps to a few dials (lib/publish-rules). A private one
+    // is its maker's alone, and is counted when it goes public ([id] PATCH).
+    if (kind === "effect" && wantVisibility === "public" && payloadDialCount(payload) > MAX_EFFECT_DIALS) {
+      return NextResponse.json({ error: "too-many-dials", max: MAX_EFFECT_DIALS }, { status: 400 })
     }
   }
 

@@ -532,6 +532,9 @@ const en = {
     errNameTaken: "That name is already taken",
     errCannotUnpublish: "Published items cannot be made private again",
     errPrivateUses: "This scene uses private items",
+    errTooManyDials: (max: number) => `A public effect has at most ${max} dials`,
+    publishDialsOver: (count: number, max: number) =>
+      `This effect has ${count} dials, and a public one has at most ${max}. Turn the rest into constants, or publish it as private.`,
     errUnknown: "That didn't work",
     deleteConfirmLabel: "Delete",
     cancel: "Cancel",
@@ -1850,6 +1853,9 @@ const zh: Dictionary = {
     errNameTaken: "这个名字已被占用",
     errCannotUnpublish: "已发布的内容不能再改回私有",
     errPrivateUses: "这个场景用到了私有内容",
+    errTooManyDials: (max: number) => `公开的特效最多 ${max} 个参数`,
+    publishDialsOver: (count: number, max: number) =>
+      `这个特效有 ${count} 个参数，公开的特效最多 ${max} 个。请把其余的改为常量，或以私有方式发布。`,
     errUnknown: "操作失败",
     deleteConfirmLabel: "删除",
     cancel: "取消",

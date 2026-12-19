@@ -677,6 +677,14 @@ await test("write_effect refuses a runaway loop before it reaches the GPU", asyn
   assert.equal(call(calls, "authorEffect").length, 0)
 })
 
+await test("write_effect refuses more dials than an effect may publish with", async () => {
+  const { h, calls } = fake()
+  const wgsl = [...Array.from({ length: 17 }, (_, i) => `#param float D${i} 1 0 4`), "fn foreground(ray: vec3f, uv: vec2f, time: f32, depth: f32) -> vec4f { return vec4f(0.0); }"].join("\n")
+  const r = await runSceneTool("write_effect", { name: "Knobs", wgsl }, h)
+  assert.match((r.data as { error: string }).error, /too many dials/)
+  assert.equal(call(calls, "authorEffect").length, 0)
+})
+
 await test("write_effect hands compiler errors back, and a good one is saved", async () => {
   const { h } = fake()
   const bad = await runSceneTool("write_effect", { name: "Glow", wgsl: "fn foreground(ray: vec3f, uv: vec2f, time: f32, depth: f32) -> vec4f { return BROKEN; }" }, h)

@@ -453,12 +453,21 @@ is a note.
   dial, and keep longer explanations in a `//` line below it.
 - **`#param`** values are read as `params.<name>`. The app builds the controls, so
   what the panel offers and what the shader reads never come apart.
-- **Three to five dials, no more.** Each one is a choice the person has to
-  understand. Pick the few that change the look (how much, a colour, a
-  speed); fold the rest into constants tuned to look right. One `enum` covers
-  a set of on/off parts better than a switch for each. Placement is the
-  exception: an effect drawn on parts of her (a censor bar, a wound) gives each
-  part its switch, height and side, as *Censor Bars* does, on top of those few.
+- **Three to five dials is the range to aim for.** Each one is a choice the
+  person has to understand. Pick the few that change the look (how much, a
+  colour, a speed); fold the rest into constants tuned to look right. One `enum`
+  covers a set of on/off parts better than a switch for each. It is a
+  recommendation, not a rule: add a dial when someone asks for one. The hard
+  limit is 16, past which an effect cannot be published publicly. Placement is
+  the exception: an effect drawn on parts of her (a censor bar, a wound) gives
+  each part its switch, height and side, as *Censor Bars* does, on top of those
+  few.
+- **One tint for one thing.** Colours that belong together (a glow, its core
+  and its edge) come from a single `color` dial: the others are constants, or
+  worked out from the tint (lighter, darker, a shifted hue). Things that are
+  really different (paper and ink, a ribbon and the sky behind it) may each
+  have their own. What to avoid is a colour dial for every detail, which hands
+  the person the art direction.
 - **`#dissolve`** timings come from `const DISSOLVE_APART/GONE/BACK/WHOLE` or
   `#param` dials of those names.
 - **`#mirror`** places its plane from dials named `POS_X/Y/Z`, `ROT_X/Y/Z`,

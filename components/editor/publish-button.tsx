@@ -17,7 +17,7 @@ import { PublishSwitches } from "@/components/editor/publish-switch"
 import { toast } from "sonner"
 import { usePublish } from "@/hooks/use-publish"
 import { publishClash } from "@/lib/names"
-import { descriptionSaysEnough, nameSaysEnough, tagSaysEnough } from "@/lib/publish-rules"
+import { MAX_EFFECT_DIALS, descriptionSaysEnough, nameSaysEnough, payloadDialCount, tagSaysEnough } from "@/lib/publish-rules"
 import { normalizeName, type LibraryItem, type LibraryKind } from "@/lib/library"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -97,7 +97,11 @@ export function PublishButton({
   // field's own label row, so nothing moves as it is met.
   const named = nameSaysEnough(name)
   const described = descriptionSaysEnough(description)
-  const ready = !clash && named && described && tags.length > 0
+  // A public effect keeps to a few dials; a private one is not counted. Read
+  // while the dialog is open, so it is the effect as it stands now.
+  const dials = open && kind === "effect" ? payloadDialCount(payload()) : 0
+  const dialsOver = visibility === "public" && dials > MAX_EFFECT_DIALS
+  const ready = !clash && named && described && tags.length > 0 && !dialsOver
 
   const submit = async () => {
     if (!ready) return
@@ -206,6 +210,9 @@ export function PublishButton({
             </div>
           </div>
           <div className={PUBLISH_FOOT}>
+            {dialsOver && (
+              <Notice tone="error" className="text-2xs select-text">{t.library.publishDialsOver(dials, MAX_EFFECT_DIALS)}</Notice>
+            )}
             {failed && <Notice tone="error" className="text-2xs select-text">{t.gradeLibrary.publishFailed}</Notice>}
             {nameTaken && <Notice tone="error" className="text-2xs select-text">{t.library.nameTaken}</Notice>}
             <Button

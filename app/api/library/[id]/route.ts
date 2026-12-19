@@ -14,6 +14,7 @@ import { nameClash } from "@/lib/db/names"
 import { normalizeName, withGraphName, type ScenePayload } from "@/lib/library"
 import type { Visibility } from "@/lib/db/schema"
 import { sceneRefs } from "@/lib/scene"
+import { MAX_EFFECT_DIALS, payloadDialCount } from "@/lib/publish-rules"
 
 const VISIBILITIES: Visibility[] = ["public", "private"]
 /** The item id if this request may act on it, otherwise null. */
@@ -192,6 +193,12 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
         return NextResponse.json({ error: "private-uses", uses: stillPrivate }, { status: 409 })
       }
     }
+  }
+
+  // The dial limit on public effects (lib/publish-rules), at the second door
+  // into public: a private effect was never counted when it was published.
+  if (wantVisibility === "public" && row.visibility === "private" && row.kind === "effect" && payloadDialCount(row.payload) > MAX_EFFECT_DIALS) {
+    return NextResponse.json({ error: "too-many-dials", max: MAX_EFFECT_DIALS }, { status: 409 })
   }
 
   const renaming = name !== undefined

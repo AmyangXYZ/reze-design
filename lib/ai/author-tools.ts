@@ -20,6 +20,7 @@
 import { compileGraph, parseDirectives, type ShaderGraph } from "reze-engine"
 import type { SceneTool, SceneToolHandles } from "@/lib/ai/scene-tools"
 import { guardLoops } from "@/lib/ai/wgsl-guard"
+import { MAX_EFFECT_DIALS, effectDialCount } from "@/lib/publish-rules"
 import { libraryEffect } from "@/lib/ai/timeline-tools"
 import { EFFECTS_GUIDE, GRAPHS_GUIDE } from "@/lib/ai/authoring-guides"
 
@@ -96,6 +97,16 @@ export const AUTHOR_TOOLS: SceneTool[] = [
       if (!wgsl.trim()) return { data: { error: "wgsl is empty" } }
       const guard = guardLoops(wgsl)
       if (guard.length) return { data: { error: "refused before compiling", problems: guard } }
+      // What could never be published is not worth saving (lib/publish-rules).
+      const dials = effectDialCount(wgsl)
+      if (dials > MAX_EFFECT_DIALS) {
+        return {
+          data: {
+            error: "too many dials",
+            problems: [`${dials} #param lines; an effect has at most ${MAX_EFFECT_DIALS}, and three to five is the aim. Keep the few that change the look and make the rest constants.`],
+          },
+        }
+      }
       const { errors } = parseDirectives(wgsl)
       if (errors.length) return { data: { error: "directive errors", problems: errors } }
       const r = await h.authorEffect(name, wgsl, typeof args.replace === "string" ? args.replace : undefined)

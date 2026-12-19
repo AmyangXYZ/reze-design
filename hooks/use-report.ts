@@ -17,6 +17,7 @@ import { useCallback } from "react"
 import { toast } from "sonner"
 import { apiError, type ApiErrorCode } from "@/lib/api-error"
 import { useT } from "@/lib/i18n"
+import { MAX_EFFECT_DIALS } from "@/lib/publish-rules"
 
 export function useReport() {
   const t = useT()
@@ -27,6 +28,7 @@ export function useReport() {
         "name-taken": t.library.errNameTaken,
         "cannot-unpublish": t.library.errCannotUnpublish,
         "private-uses": t.library.errPrivateUses,
+        "too-many-dials": t.library.errTooManyDials(MAX_EFFECT_DIALS),
         unknown: t.library.errUnknown,
       }
       let res: Response
