@@ -156,13 +156,14 @@ export type SceneSettings = {
   /**
    * Ambient occlusion over the whole scene: surfaces darken where they close
    * each other in (a collar on a shirt, an arm against the body, inside the
-   * hair), so joins stop reading as one flat tone. Every model surface takes
-   * it, as in Blender.
-   * `strength` 0–1 runs from nothing through Blender's soft answer (0.25) to
-   * the full measure, reaching a metre as Blender's does. On by default, and a
-   * scene saved before it existed takes the default too.
+   * hair), so joins stop reading as one flat tone. Measured before the scene
+   * is drawn and applied by the materials to the light they gather, so under
+   * a toon ramp a crease takes the ramp's shadow colour. `strength` 0–1 is how
+   * dark; `direct` 0–1 is how much of it lit surfaces take (0: ambient light
+   * alone, as Blender and Unreal; 1: lit and shadowed alike). Reaches a metre.
+   * On by default, and a scene saved before it existed takes the default too.
    */
-  ao: { enabled: boolean; strength: number }
+  ao: { enabled: boolean; strength: number; direct: number }
   /** Post-tonemap color grade. */
   grade: GradeSettings
   /**
@@ -378,8 +379,7 @@ export const DEFAULT_GRAIN: SceneSettings["grain"] = { amount: 0 }
  *  usual rim, white all round, bright enough to bloom into a halo. */
 export const DEFAULT_RIM: SceneSettings["rim"] = { enabled: false, intensity: 2, width: 2 / 3, color: "#ffffff" }
 
-/** 0.25 is what Blender's Ambient Occlusion node gives over the same metre. */
-export const DEFAULT_AO: SceneSettings["ao"] = { enabled: true, strength: 0.25 }
+export const DEFAULT_AO: SceneSettings["ao"] = { enabled: true, strength: 0.5, direct: 0.5 }
 
 /** The rim's falloff exponent from its width: 0 is 16 (a thin line of light),
  *  2/3 is 4 (the usual rim), 1 is 2 (a broad sheen). Exponential, so equal

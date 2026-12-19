@@ -109,10 +109,11 @@ export const SETTINGS_FIELDS: Record<string, { about: string; fields: Record<str
     },
   },
   ao: {
-    about: "Ambient occlusion, scene-wide: surfaces darken where they close each other in (collar on shirt, arm against body, inside the hair), on every model surface. On by default.",
+    about: "Ambient occlusion, scene-wide: surfaces darken where they close each other in (collar on shirt, arm against body, inside the hair), on every model surface. Applied to the light a material gathers, so under a toon ramp a crease takes the shadow colour. On by default.",
     fields: {
       enabled: { kind: "boolean", about: "Ambient occlusion on or off." },
-      strength: { kind: "number", min: 0, max: 1, about: "How dark the creases go: 0.25 is the default and matches Blender's Ambient Occlusion node, 1 the strongest." },
+      strength: { kind: "number", min: 0, max: 1, about: "How dark the creases go: 0.5 is the default, 1 the strongest." },
+      direct: { kind: "number", min: 0, max: 1, about: "How much of it lit surfaces take: 0 darkens ambient light only, 0.5 is the default, 1 darkens lit and shadowed surfaces alike." },
     },
   },
   outline: {

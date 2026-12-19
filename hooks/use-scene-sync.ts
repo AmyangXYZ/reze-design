@@ -301,7 +301,7 @@ export function useSceneSync({
     }
     if (!p || p.settings.ao !== settings.ao) {
       const ao = settings.ao ?? DEFAULT_AO
-      engine.setAmbientOcclusion({ enabled: ao.enabled, strength: ao.strength })
+      engine.setAmbientOcclusion({ enabled: ao.enabled, strength: ao.strength, direct: ao.direct ?? DEFAULT_AO.direct })
     }
     // Before the grade, which is what the engine applies it to.
     if (!p || p.settings.view !== view) {

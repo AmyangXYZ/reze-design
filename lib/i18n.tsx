@@ -1023,6 +1023,8 @@ const en = {
       rim: "Rim light",
       /** The ambient occlusion switch. */
       ao: "Ambient occlusion",
+      /** How much of the occlusion lit surfaces take. */
+      aoDirect: "Direct light",
       color: "Color",
       /** The plane itself, on or off. Not the same control as Opacity: a
        *  transparent ground still catches shadow and still writes depth. */
@@ -2270,6 +2272,7 @@ const zh: Dictionary = {
       rimWidth: "宽度",
       rim: "边缘光",
       ao: "环境光遮蔽",
+      aoDirect: "直接光",
       color: "颜色",
       showGround: "显示地面",
       eyesOnCamera: "看镜头",

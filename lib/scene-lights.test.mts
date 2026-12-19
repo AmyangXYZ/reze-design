@@ -336,19 +336,23 @@ const read = (doc: SceneDoc) => parseSceneDoc(doc, stockEffect, libraryGraph).st
     ...empty(),
     name: "t",
     camera: base.state.camera,
-    settings: { ...base.state.settings, ao: { enabled: false, strength: 0.7 } },
+    settings: { ...base.state.settings, ao: { enabled: false, strength: 0.7, direct: 0.2 } },
     backgroundEffects: [],
     groups: {},
     hidden: {},
     lights: [spot],
   })
   const back = parseSceneDoc(JSON.parse(JSON.stringify(doc)), stockEffect, libraryGraph).state
-  assert.deepEqual(back.settings.ao, { enabled: false, strength: 0.7 }, "the occlusion setting is stored and read back")
+  assert.deepEqual(back.settings.ao, { enabled: false, strength: 0.7, direct: 0.2 }, "the occlusion setting is stored and read back")
   assert.equal(back.lights.find((l) => l.id === "s")?.shadow, true, "a spot keeps its shadow")
-  // A document saved before the setting existed takes the default: on, at Blender's 0.25.
+  // A document saved before the setting existed takes the default, and one
+  // saved before the direct dial takes that dial's.
   const old = JSON.parse(JSON.stringify(doc))
   delete old.settings.ao
-  assert.deepEqual(parseSceneDoc(old, stockEffect, libraryGraph).state.settings.ao, { enabled: true, strength: 0.25 })
+  assert.deepEqual(parseSceneDoc(old, stockEffect, libraryGraph).state.settings.ao, { enabled: true, strength: 0.5, direct: 0.5 })
+  const early = JSON.parse(JSON.stringify(doc))
+  early.settings.ao = { enabled: true, strength: 0.25 }
+  assert.deepEqual(parseSceneDoc(early, stockEffect, libraryGraph).state.settings.ao, { enabled: true, strength: 0.25, direct: 0.5 })
 }
 
 console.log("scene-lights: ok")

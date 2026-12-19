@@ -793,6 +793,7 @@ const DOCK_CONTROLS: {
   { id: "rim-color", en: "Rim color", zh: "边缘光颜色", row: "post", postTab: "rim", keywords: ["rim", "tint", "颜色"], value: (v) => v.settings.rim.color },
   { id: "ao-toggle", en: "Ambient occlusion", zh: "环境光遮蔽", row: "post", postTab: "ao", keywords: ["ao", "ssao", "occlusion", "contact shadow", "crease", "depth", "遮蔽", "接触阴影", "凹凸"], value: (v) => sw(v.settings.ao.enabled, v.t) },
   { id: "ao-strength", en: "Ambient occlusion strength", zh: "环境光遮蔽强度", row: "post", postTab: "ao", keywords: ["ao", "occlusion", "strength", "强度"], value: (v) => dec2(v.settings.ao.strength) },
+  { id: "ao-direct", en: "Ambient occlusion on direct light", zh: "环境光遮蔽 直接光", row: "post", postTab: "ao", keywords: ["ao", "occlusion", "direct", "lit", "直接光"], value: (v) => dec2(v.settings.ao.direct) },
   { id: "outline-toggle", en: "Outline", zh: "描边", row: "post", postTab: "outline", keywords: ["edge", "rim", "线稿", "轮廓"], value: (v) => sw(v.settings.outline.enabled, v.t) },
   { id: "outline-width", en: "Outline width", zh: "描边粗细", row: "post", postTab: "outline", keywords: ["edge", "thickness", "size", "line", "线宽", "宽度"], value: (v) => `${dec2(v.settings.outline.width)}×` },
   { id: "outline-color", en: "Outline color", zh: "描边颜色", row: "post", postTab: "outline", keywords: ["edge", "line", "ink", "override", "线稿", "颜色"], value: (v) => (v.settings.outline.recolor ? v.settings.outline.color : sw(false, v.t)) },
@@ -12093,6 +12094,16 @@ function Lab() {
                           step={0.01}
                           disabled={!settings.ao.enabled}
                           onChange={(v) => patch("ao", { strength: v })}
+                          fmt={(v) => v.toFixed(2)}
+                        />
+                        <SliderRow
+                          label={t.lab.ctl.aoDirect}
+                          value={settings.ao.direct}
+                          min={0}
+                          max={1}
+                          step={0.01}
+                          disabled={!settings.ao.enabled}
+                          onChange={(v) => patch("ao", { direct: v })}
                           fmt={(v) => v.toFixed(2)}
                         />
                       </TabsContent>
