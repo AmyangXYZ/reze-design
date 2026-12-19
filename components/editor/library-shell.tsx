@@ -309,8 +309,6 @@ export function useLibraryBrowse<T extends BrowseItem>(
     rows, counts, makers, tags, filtered, clear,
     query, setQuery, facet, setFacet, tag, setTag, maker, setMaker,
     group, setGroup,
-    /** Likes and usage by id, as the shelf ranks by them: the cards show the likes. */
-    numbers,
     folder: folder?.id ?? null, setFolder,
     sort, dir, setSort, chooseSort,
   }
@@ -1048,14 +1046,6 @@ export function LibraryCards<T extends BrowseItem>({
               </div>
               <div className="-mt-2 flex h-4 min-w-0 items-center gap-1.5 font-mono text-2xs text-muted-foreground">
                 {st !== "draft" && <AuthorLink name={item.author} at className="min-w-0 truncate" />}
-                {/* Its likes, at the line's end: only what is public can be
-                    liked. Yours liked, the heart is red; the count is ink. */}
-                {st === "public" && (
-                  <span className="ml-auto flex shrink-0 items-center gap-0.5 tabular-nums">
-                    <Heart className={cn("size-2.5", browse.numbers(item.id).liked && "fill-red-400 text-red-400")} />
-                    {browse.numbers(item.id).likes}
-                  </span>
-                )}
               </div>
             </div>
           )
