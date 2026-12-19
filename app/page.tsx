@@ -278,6 +278,8 @@ import {
   followsCharacter,
   mergeSetCopies,
   readsXray,
+  readsParts,
+  partsDefaultCut,
   xrayDefaultCut,
   XRAY_UNGROUPED,
   type DialKey,
@@ -6640,6 +6642,30 @@ function Lab() {
     }
   }, [bgEffects, groupsByModel, cast, ready, engineRef])
 
+  // Her parts (#dissolve parts): for each character, the materials an effect
+  // aimed at her takes apart — her cloth groups unless its list says otherwise.
+  // The list is the window's own field, a group id each.
+  useEffect(() => {
+    const engine = engineRef.current
+    if (!engine || !ready) return
+    for (const m of cast) {
+      const takers = bgEffects.filter((e) => readsParts(e.wgsl) && (!e.models || e.models.includes(m.id)))
+      if (takers.length === 0) {
+        engine.setEffectParts(m.id, null)
+        continue
+      }
+      const groups = groupsByModel[m.id] ?? []
+      const grouped = new Set(groups.flatMap((g) => g.materials))
+      const parts = new Set<string>()
+      for (const e of takers) {
+        const ids = e.xrayCut ?? partsDefaultCut(groups)
+        for (const g of groups) if (ids.includes(g.id)) for (const n of g.materials) parts.add(n)
+        if (ids.includes(XRAY_UNGROUPED)) for (const x of m.materials) if (!grouped.has(x.name)) parts.add(x.name)
+      }
+      engine.setEffectParts(m.id, parts.size ? [...parts] : null)
+    }
+  }, [bgEffects, groupsByModel, cast, ready, engineRef])
+
   // ── Lamps on the timeline ──
   // A lane each for when it is lit, and its fields keyed on the effect dials'
   // curves, as an object's are. The picked lamp is the panel's.
@@ -11066,7 +11092,8 @@ function Lab() {
                                   models.find((m) => m.id === (id ?? effectFx.models?.[0] ?? cast[0]?.id))?.bones ?? []
                                 }
                               />
-                              {readsXray(effectFx.wgsl) && (() => {
+                              {(readsXray(effectFx.wgsl) || readsParts(effectFx.wgsl)) && (() => {
+                                const parts = !readsXray(effectFx.wgsl)
                                 // Every group the characters it is aimed at have,
                                 // once a group id, in their order.
                                 const aimed = cast.filter((m) => !effectFx.models || effectFx.models.includes(m.id))
@@ -11079,7 +11106,8 @@ function Lab() {
                                   <div className="mt-2 border-t border-line pt-2">
                                     <XrayGroups
                                       groups={groups}
-                                      cut={effectFx.xrayCut ?? xrayDefaultCut(groups)}
+                                      title={parts ? t.lab.ctl.partsCut : undefined}
+                                      cut={effectFx.xrayCut ?? (parts ? partsDefaultCut(groups) : xrayDefaultCut(groups))}
                                       onCut={(xrayCut) => patchEffect(effectFxUid, { xrayCut })}
                                     />
                                   </div>
@@ -12457,7 +12485,7 @@ function Lab() {
                                     <SelectValue placeholder={t.lab.ctl.none} />
                                   </SelectTrigger>
                                   <SelectContent>
-                                    {followBones.map((b) => (
+                                    {[...new Set(followBones)].map((b) => (
                                       <SelectItem key={b} value={b}>
                                         {b}
                                       </SelectItem>

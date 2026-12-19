@@ -293,6 +293,10 @@ struct RzSubject {
    *  the real cast and failed here, which reads as the EFFECT being broken. */
   gaze: vec3f,
   looking: bool,
+  /** Her parts being taken apart (#dissolve parts): how much is left, where the
+   *  edge stands along its sweep, the side it started from. Swept from the top
+   *  on the card's own cycle, so what leaves the edge has an edge to leave. */
+  parts: vec3f,
   valid: bool,
 }
 struct RzAnchor {
@@ -332,6 +336,7 @@ fn rzSubject(i: i32) -> RzSubject {
   // the head, which is the whole reason an effect reads the gaze at all.
   s.gaze = normalize(vec3f(sin(u.time * 0.35) * 0.35, -0.05, -1.0));
   s.looking = true;
+  s.parts = vec3f(pvDissolve(), mix(3.0, 17.0, pvDissolve()), 1.0);
   return s;
 }
 fn rzSubjectHip(i: i32) -> vec3f { return rzSubject(i).center; }

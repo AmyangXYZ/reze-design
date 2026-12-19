@@ -51,6 +51,18 @@ export type DialKey = {
 /** Whether an effect holds a see-through window (#xray). */
 export const readsXray = (wgsl: string): boolean => /^[ \t]*#xray\b/m.test(wgsl)
 
+/** Whether an effect takes apart only her parts (#dissolve parts): her clothes. */
+export const readsParts = (wgsl: string): boolean => /^[ \t]*#dissolve[ \t]+parts\b/m.test(wgsl)
+
+/** What such an effect takes when nobody has said: her cloth groups. Stockings
+ *  and socks are left on: on many models they ARE the leg, with no skin under
+ *  them. A model with no cloth group gives everything a window would cut but those. */
+export function partsDefaultCut(groups: readonly { id: string; renderClass?: string }[]): string[] {
+  const cloth = groups.filter((g) => /cloth/i.test(g.id)).map((g) => g.id)
+  if (cloth.length) return cloth
+  return xrayDefaultCut(groups).filter((id) => !/stocking|sock/i.test(id) && id !== XRAY_UNGROUPED)
+}
+
 /** The materials in no group, as one entry in a window's list. */
 export const XRAY_UNGROUPED = "__ungrouped"
 

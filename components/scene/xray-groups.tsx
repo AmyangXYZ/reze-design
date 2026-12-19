@@ -15,7 +15,10 @@ export function XrayGroups({
   groups,
   cut,
   onCut,
+  title,
 }: {
+  /** The list's caption, where it is not a window's ("Cut through"). */
+  title?: string
   /** The aimed characters' groups, one row a group id, in their order. */
   groups: { id: string; label: string }[]
   /** The ids the window cuts. */
@@ -27,7 +30,7 @@ export function XrayGroups({
   const on = (id: string) => cut.includes(id)
   return (
     <>
-      <div className="mb-1 truncate pl-1.5 text-2xs text-muted-foreground">{t.lab.ctl.xrayCut}</div>
+      <div className="mb-1 truncate pl-1.5 text-2xs text-muted-foreground">{title ?? t.lab.ctl.xrayCut}</div>
       <div className="flex flex-col">
         {rows.map((g) => (
           <Button

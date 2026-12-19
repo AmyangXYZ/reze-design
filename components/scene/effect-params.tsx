@@ -281,7 +281,7 @@ export function EffectParams({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="max-h-72">
-                {list.map((b) => (
+                {[...new Set(list)].map((b) => (
                   <SelectItem key={b} value={b}>
                     {b}
                   </SelectItem>

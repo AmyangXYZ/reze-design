@@ -1754,7 +1754,7 @@ function ParentSection({ object }: { object: ObjectEditing }) {
                 <SelectValue placeholder={t.lab.ctl.none} />
               </SelectTrigger>
               <SelectContent>
-                {bonesOf(hold.model).map((b) => (
+                {[...new Set(bonesOf(hold.model))].map((b) => (
                   <SelectItem key={b} value={b}>
                     {b}
                   </SelectItem>
@@ -1854,7 +1854,7 @@ function ParentSection({ object }: { object: ObjectEditing }) {
                   <SelectValue placeholder={t.lab.ctl.none} />
                 </SelectTrigger>
                 <SelectContent>
-                  {toBones.map((b) => (
+                  {[...new Set(toBones)].map((b) => (
                     <SelectItem key={b} value={b}>
                       {b}
                     </SelectItem>

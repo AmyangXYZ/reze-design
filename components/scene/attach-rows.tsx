@@ -66,7 +66,7 @@ export function AttachRows({
             <SelectValue placeholder={t.lab.ctl.none} />
           </SelectTrigger>
           <SelectContent>
-            {bones.map((b) => (
+            {[...new Set(bones)].map((b) => (
               <SelectItem key={b} value={b}>
                 {b}
               </SelectItem>
