@@ -26,6 +26,7 @@ function servedOf(assetsJson: string): Served[] {
   for (const m of (a.models as Record<string, unknown>[] | undefined) ?? []) {
     add(m.stage ? "stage" : "model", m.model)
     add("motion", m.animation)
+    add("motion", m.morph)
   }
   add("motion", a.cameraAnimation)
   add("music", a.audio)

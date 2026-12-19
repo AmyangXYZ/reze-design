@@ -35,6 +35,11 @@ export const sceneFiles = {
   normals: new Map<string, File>(),
 }
 
+/** The camera's .vmd, kept for the repack (or none). */
+export function keepCameraFile(file: File | null): void {
+  sceneFiles.camera = file
+}
+
 /** Drop the retained models and the track and its companions: a reset to the demo. */
 export function clearSceneFiles(): void {
   sceneFiles.models.clear()

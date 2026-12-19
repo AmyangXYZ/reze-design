@@ -289,7 +289,7 @@ import { BACKDROP_VIDEO_RE, probeBackdrop } from "@/lib/backdrop"
 import { useMediaBackdrop } from "@/hooks/use-media-backdrop"
 import { isCompositingBackground } from "@/lib/export-background"
 import { captureStill, type ExportProgress } from "@/lib/video-export"
-import { clearSceneFiles, relFilePath, sceneFiles } from "@/lib/scene-files"
+import { clearSceneFiles, keepCameraFile, relFilePath, sceneFiles } from "@/lib/scene-files"
 import { cancelDraftWrites, createDraft, isDraft, loadDrafts, updateDraft, updateDraftSoon } from "@/lib/drafts"
 import { DEFAULT_LOOK, loadLookPref, saveLookPref } from "@/lib/look-pref"
 import { clearForkTarget, forkTarget } from "@/lib/fork"
@@ -2697,6 +2697,8 @@ function Lab() {
   }, [])
   // The motion loader as of the last render, for the picker's callback below.
   const loadMotionFileRef = useRef<(id: string, file: File) => void>(() => {})
+  // The same for a morph.
+  const wearMorphFileRef = useRef<(id: string, file: File) => void>(() => {})
   // Which model the next .vmd pick lands on, set before the dialog opens.
   const animTarget = useRef<string | null>(null)
   // A callback, not a plain function: it writes a ref, which only a handler may.
@@ -2761,10 +2763,20 @@ function Lab() {
     if (worn) void (typeof worn.src === "string" ? loadMorphUrl(id, worn.name, worn.src) : loadMorphFile(id, worn.src))
   }
   const morphTarget = useRef<string | null>(null)
-  const pickMorph = (id: string) => {
-    morphTarget.current = id
-    morphInput.current?.click()
-  }
+  /** A morph .vmd onto a model: your stored motions first, as the motion slot
+   *  offers them (a face track is a .vmd under motions/ like any other). */
+  // A callback, as pickAnimation is: it writes a ref.
+  const pickMorph = useCallback(
+    (id: string) => {
+      morphTarget.current = id
+      choose(
+        "motion",
+        () => morphInput.current?.click(),
+        (files) => files[0] && wearMorphFileRef.current(id, files[0]),
+      )
+    },
+    [choose],
+  )
   /** A morph .vmd onto a model — from its picker or dropped on its row. */
   const wearMorphFile = (id: string, file: File) => {
     void loadMorphFile(id, file).then((name) => {
@@ -3390,7 +3402,7 @@ function Lab() {
   /** A camera .vmd into the scene's camera slot. */
   const loadCameraFile = (file: File) => {
     // Kept for the persist/publish repack, like every other upload.
-    sceneFiles.camera = file
+    keepCameraFile(file)
     void file.arrayBuffer().then((buf) => {
       engineRef.current?.loadCameraVmdFromBuffer(buf)
       setCameraClip(file.name)
@@ -5561,6 +5573,7 @@ function Lab() {
 
   useEffect(() => {
     loadMotionFileRef.current = loadMotionFile
+    wearMorphFileRef.current = wearMorphFile
   })
   /** A model, stage or prop slot's upload: your files first, when you have any. */
   const pickModel = (target: ModelTarget) => {
@@ -8620,6 +8633,9 @@ function Lab() {
   // long-lived, the functions are not.
   /** The music slot's upload: your tracks first, when you have any. */
   const pickMusic = () => choose("music", () => musicInput.current?.click(), (files) => files[0] && setMusicFile(files[0]))
+  /** The camera slot's upload: your stored .vmd files first (a camera's is
+   *  kept under camera/, listed with the motions). */
+  const pickCamera = () => choose("motion", () => cameraInput.current?.click(), (files) => files[0] && loadCameraFile(files[0]))
   const cmdRef = useRef({
     newScene,
     resetSceneDefaults,
@@ -8628,6 +8644,8 @@ function Lab() {
     pickModel,
     pickMusic,
     pickAnimation,
+    pickMorph,
+    pickCamera,
   })
   useEffect(() => {
     cmdRef.current = {
@@ -8638,6 +8656,8 @@ function Lab() {
       pickModel,
       pickMusic,
       pickAnimation,
+      pickMorph,
+      pickCamera,
     }
   })
 
@@ -8663,7 +8683,7 @@ function Lab() {
         // The refs directly, not pickModel: a plain function in the dep
         // array is something the compiler cannot keep memoized.
         cmdRef.current.pickModel({ mode: "add" })
-      } else if (item.id === "upload-camera") cameraInput.current?.click()
+      } else if (item.id === "upload-camera") cmdRef.current.pickCamera()
       else if (item.id === "upload-music") cmdRef.current.pickMusic()
       else if (item.id === "upload-midi") midiInput.current?.click()
       else if (item.id === "upload-lyrics") lyricsInput.current?.click()
@@ -8703,10 +8723,7 @@ function Lab() {
         // The primary model, by the same rule as the motion above: an
         // expression has to land on someone and the palette cannot ask which.
         const target = primaryId
-        if (target) {
-          morphTarget.current = target
-          morphInput.current?.click()
-        }
+        if (target) cmdRef.current.pickMorph(target)
       } else if (item.id === "ground") gotoSection("stage", { stage: "ground" })
       else if (item.id === "background") gotoSection("background")
       else if (item.id === "effect") gotoSection("effect")
@@ -12387,7 +12404,7 @@ function Lab() {
                       clip={cameraClip}
                       empty={t.lab.uploadCameraMotion}
                       kind={t.lab.kinds.cameraMotion}
-                      onPick={() => cameraInput.current?.click()}
+                      onPick={pickCamera}
                       onDropFile={loadCameraFile}
                       accept={VMD_FILE}
                       onRemove={removeCamera}
