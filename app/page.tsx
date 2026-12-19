@@ -168,6 +168,7 @@ import { BRIGHTNESS_RANGE, DIM_RANGE, mediaGain, mediaLightOf } from "@/lib/medi
 import { planeDecls, planeFields, recordAll, withKeys, type PlaneField } from "@/lib/planes"
 import { isAnimated, lampAt, lampDecls, lampFields, lampPatchAt, recordLamp, withLampKeys, type LampField } from "@/lib/lamp-keys"
 import { SceneBackdrop } from "@/components/scene/scene-backdrop"
+import { backdropBlur } from "@/lib/lens-blur"
 import { ShowUiButton, useHideUi } from "@/components/scene/hide-ui"
 import { useBrowseSurface } from "@/hooks/use-browse-surface"
 import { useStoredRect } from "@/hooks/use-stored-rect"
@@ -9061,6 +9062,7 @@ function Lab() {
         moving={mediaBackdrop.moving}
         canvasRef={mediaBackdrop.canvasRef}
         videoRef={bgVideoRef}
+        blur={backdropBlur(settings.dof)}
         className={cn("frame-layer absolute object-cover", !frameRect && "inset-0 h-full w-full")}
         style={frameStyle}
       />

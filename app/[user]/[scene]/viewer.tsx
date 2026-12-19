@@ -25,6 +25,7 @@ import { useAudioClock, useTrackAudio } from "@/hooks/use-audio-clock"
 import { useFootstepSource, useFootsteps } from "@/hooks/use-footsteps"
 import { useMediaBackdrop } from "@/hooks/use-media-backdrop"
 import { SceneBackdrop } from "@/components/scene/scene-backdrop"
+import { backdropBlur } from "@/lib/lens-blur"
 import { ShowUiButton, useHideUi } from "@/components/scene/hide-ui"
 import { specOf } from "@/lib/grade"
 import { libraryGraph } from "@/lib/materials"
@@ -702,6 +703,7 @@ function SceneStage({
         moving={drawnBackdrop.moving}
         canvasRef={drawnBackdrop.canvasRef}
         videoRef={bgVideoRef}
+        blur={backdropBlur(scene.state.settings.dof)}
         className="frame-layer absolute inset-0 h-full w-full object-cover"
       />
       <canvas data-keep ref={canvasRef} className="frame-layer absolute inset-0 h-full w-full touch-none object-contain" />
