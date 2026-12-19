@@ -1,7 +1,7 @@
 "use client"
 
 // Published scenes, as a TV streamer sets its home. On a computer the whole
-// screen is one scene (the stage), the one whose card the pointer rests on or
+// screen is one scene (the stage), the one whose card was clicked or
 // the keys reach, over a lane of rows that scroll a row at a time: Trending,
 // Latest, #reze and the other top tags, then the top makers. On a phone,
 // a spotlight of what is trending over the rows. Off the home, a pause or a
@@ -731,7 +731,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   const narrowed = browse.facet !== "all" || browse.tag !== null || browse.maker !== null || browse.query.trim() !== ""
   const home = !narrowed && rank === null
   // A computer's home is a stage, as a TV streamer's: the whole screen is one
-  // scene, the one whose card the pointer rests on or the keys reach, over a
+  // scene, the one whose card was clicked or the keys reach, over a
   // lane of rows. No card grows a preview there: the stage is the preview. A
   // phone keeps the spotlight and its rows.
   const tv = home && !phone
@@ -740,10 +740,8 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
    *  lane. The first pick ends the play for the visit: from then on the stage
    *  stays on what was picked. */
   const [staged, setStaged] = useState<{ id: string; row: string | null } | null>(null)
-  const stageWait = useRef(0)
   /** Puts a card's scene on the stage. */
   const stage = (s: GalleryRow, card: HTMLElement) => {
-    clearTimeout(stageWait.current)
     setStaged({ id: s.id, row: card.closest<HTMLElement>("[data-row]")?.dataset.row ?? null })
   }
   // A different list starts at its top.
@@ -1027,16 +1025,14 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
           data-staged={(tv && staged?.id === s.id && (staged.row ?? "hot") === row) || undefined}
           draggable={false}
           onContextMenu={(e) => e.preventDefault()}
+          // On the stage a pointer passing over changes nothing: a click
+          // picks. Off it, a rest grows the preview.
           onMouseEnter={(e) => {
-            if (keyNav.current) return
-            if (!tv) return showPreview(s, e.currentTarget)
-            const el = e.currentTarget
-            clearTimeout(stageWait.current)
-            stageWait.current = window.setTimeout(() => stage(s, el), STAGE_REST_MS)
+            if (keyNav.current || tv) return
+            showPreview(s, e.currentTarget)
           }}
           onMouseLeave={() => {
-            if (tv) clearTimeout(stageWait.current)
-            else if (!keyNav.current) hidePreview()
+            if (!tv && !keyNav.current) hidePreview()
           }}
           onFocus={(e) => {
             if (e.currentTarget.matches(":focus-visible")) showPreview(s, e.currentTarget)
@@ -1649,9 +1645,6 @@ function CardCover({ src, root }: { src: string; root: React.RefObject<HTMLDivEl
 
 /** How long each scene holds the spotlight. */
 const SPOT_MS = 8000
-/** How long a pointer rests on a card before its scene takes the stage: a
- *  pointer passing over the row on its way somewhere changes nothing. */
-const STAGE_REST_MS = 300
 /** The home's rows beyond Trending and Latest: the most used tags and the
  *  most prolific makers, tags first, #reze always the first of them. */
 const TAG_ROWS = 6
@@ -1855,8 +1848,9 @@ function Billboard({
 }
 
 /**
- * A computer's home: one scene over the whole screen, the one the lanes below
- * are resting on, crossfading in over the last. Its words sit above the lane,
+ * A computer's home: one scene over the whole screen, the one last clicked
+ * in the lanes below or reached by the keys, crossfading in over the last. Its
+ * words sit above the lane,
  * on the side the dark falls to.
  */
 function Stage({
@@ -1880,8 +1874,10 @@ function Stage({
   if (shown[0]?.id !== s.id) setShown([s, ...shown.filter((x) => x.id !== s.id)].slice(0, 3))
   return (
     <section className="absolute inset-0 overflow-hidden" onWheel={onWheel}>
+      {/* The whole picture, lifted: its foot rises above the lane's cards, and
+          what it gives up is a strip at the top, behind the bar. */}
       {shown.map((f) => (
-        <div key={f.id} data-on={f.id === s.id || undefined} className="gallery-slide absolute inset-0">
+        <div key={f.id} data-on={f.id === s.id || undefined} className="gallery-slide absolute inset-x-0 -top-24 h-dvh">
           {f.poster && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={f.poster} alt="" decoding="async" className="size-full object-cover object-[50%_20%]" />
