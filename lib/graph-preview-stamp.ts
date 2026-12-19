@@ -8,7 +8,7 @@ import { compileGraph, type ShaderGraph } from "reze-engine"
 
 /** Bump when the preview's own set-up (light, camera, size) changes: the WGSL
  *  key cannot see those. */
-export const GRAPH_PREVIEW_VERSION = 4
+export const GRAPH_PREVIEW_VERSION = 5
 /** Pixels square: a card's thumbnail is about 64 CSS px tall, twice that on a
  *  dense screen. */
 export const GRAPH_PREVIEW_SIZE = 128

@@ -110,6 +110,11 @@ try {
       const ctx = c.getContext("2d")
       return imgs.map((img) => {
         if (!img) return null
+        // A sphere that drew nothing is a failed render (a GPU validation
+        // error leaves the target clear), never a picture to store.
+        let lit = 0
+        for (let i = 0; i < img.data.length; i += 4) if (img.data[i + 3] > 0) lit++
+        if (lit < S * S * 0.2) return null
         ctx.clearRect(0, 0, S, S)
         ctx.putImageData(img, 0, 0)
         return c.toDataURL("image/png")
