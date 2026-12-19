@@ -355,13 +355,15 @@ export type SceneCamera = {
   /**
    * The scene's adjustment to a loaded camera MOTION, added to every pose it
    * plays: `target` slides the shot (world units), `distance` pulls it back
-   * along its own line of sight, `fov` widens the lens (radians). The angle is
-   * never touched — that is the motion's choreography.
+   * along its own line of sight, `fov` widens the lens (radians). `alpha`,
+   * `beta` and `roll` turn it (radians, the orbit's angles in the orbit's
+   * sense, added to the motion's): round its target, up or down, and tilted.
+   * The motion keeps its moves; these are a constant laid on them.
    *
    * Separate from the orbit fields above, so removing the motion brings back
    * the scene's own shot exactly. Absent = no adjustment.
    */
-  trackOffset?: { target: [number, number, number]; distance: number; fov: number }
+  trackOffset?: { target: [number, number, number]; distance: number; fov: number; alpha?: number; beta?: number; roll?: number }
 }
 
 /**

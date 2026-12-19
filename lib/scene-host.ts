@@ -221,7 +221,9 @@ export function applyCamera(engine: Engine, camera: SceneCamera, model: Model | 
   // Read only while a camera motion drives; harmless to hold otherwise.
   const o = camera.trackOffset
   engine.setCameraTrackOffset(
-    o ? { target: { x: o.target[0], y: o.target[1], z: o.target[2] }, distance: o.distance, fov: o.fov } : null,
+    o
+      ? { target: { x: o.target[0], y: o.target[1], z: o.target[2] }, distance: o.distance, fov: o.fov, alpha: o.alpha, beta: o.beta, roll: o.roll }
+      : null,
   )
 }
 

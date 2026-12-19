@@ -12429,11 +12429,11 @@ function Lab() {
                             out under a one-line note instead of fighting it. */}
                         {cameraClip && <p className="mb-2 text-xs">{t.lab.cameraDrivesView}</p>}
                         {/* ONE PANE, TWO MEANINGS, NO ROW MOVES. While a camera
-                            motion drives, FOV, Distance and the three target
-                            rows edit its OFFSET (camera.trackOffset) — added to
-                            every pose it plays — and the rows that would change
-                            its angle, or what it follows, sit disabled in
-                            place. Disabled per row, not by a fieldset: a
+                            motion drives, FOV, Distance, the three angles and
+                            the three target rows edit its OFFSET
+                            (camera.trackOffset) — added to every pose it plays —
+                            and the rows that would change what it follows sit
+                            disabled in place. Disabled per row, not by a fieldset: a
                             SliderRow first in a fieldset drops its top margin. */}
                         {/* Three tabs, one size: the panes stack in one grid cell and the
                             inactive ones are hidden, not removed, so switching never moves
@@ -12591,47 +12591,81 @@ function Lab() {
                                   numbers are a bird's-eye view — the reverse of what
                                   "elevation" says. Converted at the boundary, so the
                                   slider reads 0 at the horizon and + from above. */}
-                              <SliderRow
-                                label={t.lab.ctl.azimuth}
-                                disabled={!!cameraClip}
-                                value={Math.round((camera.alpha * 180) / Math.PI)}
-                                min={-180}
-                                max={180}
-                                step={1}
-                                onChange={(v) =>
-                                  changeCamera({
-                                    ...camera,
-                                    alpha: (v * Math.PI) / 180,
-                                  })
-                                }
-                                fmt={(v) => `${v}°`}
-                              />
-                              <SliderRow
-                                label={t.lab.ctl.elevation}
-                                disabled={!!cameraClip}
-                                value={Math.round(90 - (camera.beta * 180) / Math.PI)}
-                                min={-85}
-                                max={85}
-                                step={1}
-                                onChange={(v) =>
-                                  changeCamera({
-                                    ...camera,
-                                    beta: ((90 - v) * Math.PI) / 180,
-                                  })
-                                }
-                                fmt={(v) => `${v}°`}
-                              />
-                              {/* The one channel the orbit cannot hold. */}
-                              <SliderRow
-                                label={t.lab.ctl.roll}
-                                disabled={!!cameraClip}
-                                value={((camera.roll ?? 0) * 180) / Math.PI}
-                                min={-45}
-                                max={45}
-                                step={0.5}
-                                onChange={(v) => changeCamera({ ...camera, roll: (v * Math.PI) / 180 })}
-                                fmt={(v) => `${v.toFixed(1)}°`}
-                              />
+                              {/* While a camera motion drives, the same three rows turn
+                                  it (trackOffset): added to every angle it plays, in
+                                  the orbit's own sense, signed as the other offsets. */}
+                              {cameraClip ? (
+                                <>
+                                  <SliderRow
+                                    label={t.lab.ctl.azimuth}
+                                    value={Math.round(((trackOffset.alpha ?? 0) * 180) / Math.PI)}
+                                    min={-180}
+                                    max={180}
+                                    step={1}
+                                    onChange={(v) => changeTrackOffset({ alpha: (v * Math.PI) / 180 })}
+                                    fmt={(v) => `${v > 0 ? "+" : ""}${v}°`}
+                                  />
+                                  <SliderRow
+                                    label={t.lab.ctl.elevation}
+                                    value={Math.round((-(trackOffset.beta ?? 0) * 180) / Math.PI)}
+                                    min={-85}
+                                    max={85}
+                                    step={1}
+                                    onChange={(v) => changeTrackOffset({ beta: (-v * Math.PI) / 180 })}
+                                    fmt={(v) => `${v > 0 ? "+" : ""}${v}°`}
+                                  />
+                                  <SliderRow
+                                    label={t.lab.ctl.roll}
+                                    value={((trackOffset.roll ?? 0) * 180) / Math.PI}
+                                    min={-45}
+                                    max={45}
+                                    step={0.5}
+                                    onChange={(v) => changeTrackOffset({ roll: (v * Math.PI) / 180 })}
+                                    fmt={(v) => `${v > 0 ? "+" : ""}${v.toFixed(1)}°`}
+                                  />
+                                </>
+                              ) : (
+                                <>
+                                  <SliderRow
+                                    label={t.lab.ctl.azimuth}
+                                    value={Math.round((camera.alpha * 180) / Math.PI)}
+                                    min={-180}
+                                    max={180}
+                                    step={1}
+                                    onChange={(v) =>
+                                      changeCamera({
+                                        ...camera,
+                                        alpha: (v * Math.PI) / 180,
+                                      })
+                                    }
+                                    fmt={(v) => `${v}°`}
+                                  />
+                                  <SliderRow
+                                    label={t.lab.ctl.elevation}
+                                    value={Math.round(90 - (camera.beta * 180) / Math.PI)}
+                                    min={-85}
+                                    max={85}
+                                    step={1}
+                                    onChange={(v) =>
+                                      changeCamera({
+                                        ...camera,
+                                        beta: ((90 - v) * Math.PI) / 180,
+                                      })
+                                    }
+                                    fmt={(v) => `${v}°`}
+                                  />
+                                  {/* The one channel the orbit cannot hold. */}
+                                  <SliderRow
+                                    label={t.lab.ctl.roll}
+                                    value={((camera.roll ?? 0) * 180) / Math.PI}
+                                    min={-45}
+                                    max={45}
+                                    step={0.5}
+                                    onChange={(v) => changeCamera({ ...camera, roll: (v * Math.PI) / 180 })}
+                                    fmt={(v) => `${v.toFixed(1)}°`}
+                                  />
+                                </>
+                              )}
                               {(["X", "Y", "Z"] as const).map((axis, i) =>
                                 cameraClip ? (
                                   <SliderRow

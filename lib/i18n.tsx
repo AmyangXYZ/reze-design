@@ -616,7 +616,7 @@ const en = {
     emptyVmd: "That .vmd has no motion in it.",
     stageOverridesGround: "The stage overrides the ground while it is loaded.",
     stageLighting: (name: string) => `Lighting comes from ${name}, the first stage.`,
-    cameraDrivesView: "The camera motion drives the view. FOV, distance and target shift it.",
+    cameraDrivesView: "The camera motion drives the view. FOV, distance, angles and target shift it.",
     /** The colour dialog (components/color-picker.tsx). */
     colorPicker: {
       title: "Pick a color",
@@ -1930,7 +1930,7 @@ const zh: Dictionary = {
     emptyVmd: "该 .vmd 中没有动作数据。",
     stageOverridesGround: "舞台加载后会覆盖地面。",
     stageLighting: (name: string) => `灯光来自第一个舞台 ${name}。`,
-    cameraDrivesView: "相机动作驱动视角，视场角、距离和目标可在其上偏移。",
+    cameraDrivesView: "相机动作驱动视角，视场角、距离、角度和目标可在其上偏移。",
     colorPicker: {
       title: "选择颜色",
       open: "选择颜色",
