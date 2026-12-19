@@ -736,8 +736,9 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   // phone keeps the spotlight and its rows.
   const tv = home && !phone
   /** The scene on the stage and the row it was picked from; none picked yet,
-   *  the first of today's spotlight draw. It stays until another is picked:
-   *  the stage never steps on by itself. */
+   *  the stage plays today's spotlight draw, the five shown small above the
+   *  lane. The first pick ends the play for the visit: from then on the stage
+   *  stays on what was picked. */
   const [staged, setStaged] = useState<{ id: string; row: string | null } | null>(null)
   const stageWait = useRef(0)
   /** Puts a card's scene on the stage. */
@@ -841,8 +842,19 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
     if (!home || !laid) return []
     return laid.shelves.map((sh) => ({ ...sh, rows: sh.ids.flatMap((id) => byId.get(id) ?? []) }))
   }, [home, laid, byId])
-  // The stage: the scene picked, or the first of today's draw until one is.
-  const onStage = (staged && byId.get(staged.id)) || feat[0]
+  // The stage: the scene picked, or today's draw in turn until one is.
+  const [spotAt, setSpotAt] = useState(0)
+  const [spotHeld, setSpotHeld] = useState(false)
+  const onStage = (staged && byId.get(staged.id)) || feat[Math.min(spotAt, feat.length - 1)]
+  useEffect(() => {
+    if (!tv || staged || spotHeld || feat.length < 2) return
+    const timer = window.setTimeout(() => {
+      // A card the keys are on holds the play as a pointer does.
+      if (document.activeElement?.closest("[data-row]")) return
+      setSpotAt((i) => (i + 1) % feat.length)
+    }, SPOT_MS)
+    return () => clearTimeout(timer)
+  }, [tv, staged, spotHeld, feat.length, spotAt])
   // A wheel over the stage turns the lane a row, one row a gesture, as a wheel
   // over the lane does: the lane takes the gesture's first notch, then waits
   // for the wheel to rest.
@@ -1157,6 +1169,9 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
               onTag={(tag) => go(`tag:${tag}`)}
               onWheel={wheelStage}
               href={sceneHref}
+              feat={feat}
+              onSpot={(id) => setStaged({ id, row: "spot" })}
+              onSpotHold={setSpotHeld}
             />
           ) : (
             <div className="absolute inset-x-0 top-0 bottom-[17.5rem] flex items-center justify-center text-xs text-muted-foreground">
@@ -1844,7 +1859,21 @@ function Billboard({
  * are resting on, crossfading in over the last. Its words sit above the lane,
  * on the side the dark falls to.
  */
-function Stage({ s, onWheel, ...actions }: SceneActions & { s: GalleryRow; onWheel: (e: React.WheelEvent) => void }) {
+function Stage({
+  s,
+  onWheel,
+  feat,
+  onSpot,
+  onSpotHold,
+  ...actions
+}: SceneActions & {
+  s: GalleryRow
+  onWheel: (e: React.WheelEvent) => void
+  /** Today's spotlight draw, small above the lane's first row at the right. */
+  feat: GalleryRow[]
+  onSpot: (id: string) => void
+  onSpotHold: (held: boolean) => void
+}) {
   // The last few scenes stay laid under the new one, so each crossfades in
   // over the one before rather than over black.
   const [shown, setShown] = useState<GalleryRow[]>([s])
@@ -1868,6 +1897,36 @@ function Stage({ s, onWheel, ...actions }: SceneActions & { s: GalleryRow; onWhe
         className="cover-enter absolute bottom-[calc(17.5rem+9rem)] left-12 flex w-[min(68rem,72vw)] flex-col [text-shadow:var(--white-ink-shadow)]"
         {...actions}
       />
+      {/* Today's five, the one on the stage lifted and outlined; a pointer
+          over them holds the turn, a click picks one. */}
+      {feat.length > 1 && (
+        <div
+          onMouseEnter={() => onSpotHold(true)}
+          onMouseLeave={() => onSpotHold(false)}
+          className="absolute right-12 bottom-[calc(17.5rem+1.5rem)] z-10 flex gap-2"
+        >
+          {feat.map((f) => (
+            <Button
+              key={f.id}
+              variant="bare"
+              aria-label={f.name}
+              onClick={() => onSpot(f.id)}
+              className={cn(
+                // Dimmed by brightness, not opacity: a see-through cover runs
+                // into the scene behind it. Each is bounded by the hairline;
+                // the one on the stage is lit, lifted and in the ink.
+                "block aspect-video w-24 overflow-hidden rounded-chip border border-line-strong outline-offset-2 transition-[filter,outline-color,translate] duration-233",
+                f.id === s.id ? "-translate-y-0.5 outline-[1.5px] outline-foreground" : "outline-transparent brightness-45 hover:brightness-80",
+              )}
+            >
+              {f.poster && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={f.poster} alt="" decoding="async" className="size-full object-cover object-[50%_20%]" />
+              )}
+            </Button>
+          ))}
+        </div>
+      )}
     </section>
   )
 }
