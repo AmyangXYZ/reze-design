@@ -738,13 +738,12 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   /** The scene on the stage and the row it was picked from; none picked yet,
    *  the first of today's spotlight draw. It stays until another is picked:
    *  the stage never steps on by itself. */
-  const [staged, setStaged] = useState<{ id: string; row: string | null; picked?: boolean } | null>(null)
+  const [staged, setStaged] = useState<{ id: string; row: string | null } | null>(null)
   const stageWait = useRef(0)
-  /** Puts a card's scene on the stage; `picked` when a click chose it, which
-   *  a second click then opens. */
-  const stage = (s: GalleryRow, card: HTMLElement, picked = false) => {
+  /** Puts a card's scene on the stage. */
+  const stage = (s: GalleryRow, card: HTMLElement) => {
     clearTimeout(stageWait.current)
-    setStaged({ id: s.id, row: card.closest<HTMLElement>("[data-row]")?.dataset.row ?? null, picked })
+    setStaged({ id: s.id, row: card.closest<HTMLElement>("[data-row]")?.dataset.row ?? null })
   }
   // A different list starts at its top.
   const viewKey = `${browse.facet}|${browse.tag ?? ""}|${browse.maker ?? ""}|${browse.query.trim()}|${rank ?? ""}`
@@ -1034,15 +1033,13 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
           // The cover is a picture, not a door: a click grows the preview at
           // once, before its pause is up, and its Open opens. Enter still
           // opens, and a modified click still opens a new tab.
-          // On the stage a first click picks the scene; a second click on the
-          // card it picked opens it. Resting on a card shows it but picks nothing.
+          // On the stage a click only picks the scene, however many times: the
+          // stage's Open and Fork are the ways in.
           onClick={(e) => {
             if (e.detail === 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
             if (tv) {
-              const row = e.currentTarget.closest<HTMLElement>("[data-row]")?.dataset.row ?? null
-              if (staged?.picked && staged.id === s.id && staged.row === row) return
               e.preventDefault()
-              return stage(s, e.currentTarget, true)
+              return stage(s, e.currentTarget)
             }
             e.preventDefault()
             previewApi.current?.show(s, e.currentTarget, true)
