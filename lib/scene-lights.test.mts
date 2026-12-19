@@ -329,4 +329,26 @@ const read = (doc: SceneDoc) => parseSceneDoc(doc, stockEffect, libraryGraph).st
   assert.equal(writes.length, 4, "an unkeyed rig is written once and never per frame")
 }
 
+// ── Ambient occlusion and a spot's shadow make the trip too ──
+{
+  const spot: SceneLight = { id: "s", name: "s", position: [0, 20, 0], aim: [0, 0, 0], color: "#ffffff", intensity: 1, radius: 30, shadow: true }
+  const doc = serializeSceneDoc({
+    ...empty(),
+    name: "t",
+    camera: base.state.camera,
+    settings: { ...base.state.settings, ao: { enabled: false, strength: 0.7 } },
+    backgroundEffects: [],
+    groups: {},
+    hidden: {},
+    lights: [spot],
+  })
+  const back = parseSceneDoc(JSON.parse(JSON.stringify(doc)), stockEffect, libraryGraph).state
+  assert.deepEqual(back.settings.ao, { enabled: false, strength: 0.7 }, "the occlusion setting is stored and read back")
+  assert.equal(back.lights.find((l) => l.id === "s")?.shadow, true, "a spot keeps its shadow")
+  // A document saved before the setting existed takes the default: on, at Blender's 0.25.
+  const old = JSON.parse(JSON.stringify(doc))
+  delete old.settings.ao
+  assert.deepEqual(parseSceneDoc(old, stockEffect, libraryGraph).state.settings.ao, { enabled: true, strength: 0.25 })
+}
+
 console.log("scene-lights: ok")

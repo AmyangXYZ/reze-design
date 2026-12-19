@@ -202,6 +202,7 @@ import {
   type SceneStageTransform,
   type SceneState,
   type SceneAttach,
+  LAMP_SHADOWS,
 } from "@/lib/scene"
 import { collectSceneSlots as collectSlots, type CollectedAnim, type SceneSlots } from "@/lib/scene-collect"
 import { setStageTint } from "@/lib/timeline/stage-tint"
@@ -738,7 +739,7 @@ const DOCK_CONTROLS: {
   row: string
   stageTab?: "stage" | "ground"
   lightTab?: "world" | "sun"
-  postTab?: "grade" | "tone" | "bloom" | "outline" | "rim"
+  postTab?: "grade" | "tone" | "bloom" | "ao" | "outline" | "rim"
   objectTab?: "plane" | "prop" | "overlay"
   keywords?: string[]
   /** What this control is set to, for the right end of its palette row. Omitted
@@ -790,6 +791,8 @@ const DOCK_CONTROLS: {
   { id: "rim-intensity", en: "Rim intensity", zh: "边缘光强度", row: "post", postTab: "rim", keywords: ["rim", "strength", "brightness", "强度"], value: (v) => dec2(v.settings.rim.intensity) },
   { id: "rim-width", en: "Rim width", zh: "边缘光宽度", row: "post", postTab: "rim", keywords: ["rim", "falloff", "power", "thickness", "fresnel", "宽度"], value: (v) => dec2(v.settings.rim.width) },
   { id: "rim-color", en: "Rim color", zh: "边缘光颜色", row: "post", postTab: "rim", keywords: ["rim", "tint", "颜色"], value: (v) => v.settings.rim.color },
+  { id: "ao-toggle", en: "Ambient occlusion", zh: "环境光遮蔽", row: "post", postTab: "ao", keywords: ["ao", "ssao", "occlusion", "contact shadow", "crease", "depth", "遮蔽", "接触阴影", "凹凸"], value: (v) => sw(v.settings.ao.enabled, v.t) },
+  { id: "ao-strength", en: "Ambient occlusion strength", zh: "环境光遮蔽强度", row: "post", postTab: "ao", keywords: ["ao", "occlusion", "strength", "强度"], value: (v) => dec2(v.settings.ao.strength) },
   { id: "outline-toggle", en: "Outline", zh: "描边", row: "post", postTab: "outline", keywords: ["edge", "rim", "线稿", "轮廓"], value: (v) => sw(v.settings.outline.enabled, v.t) },
   { id: "outline-width", en: "Outline width", zh: "描边粗细", row: "post", postTab: "outline", keywords: ["edge", "thickness", "size", "line", "线宽", "宽度"], value: (v) => `${dec2(v.settings.outline.width)}×` },
   { id: "outline-color", en: "Outline color", zh: "描边颜色", row: "post", postTab: "outline", keywords: ["edge", "line", "ink", "override", "线稿", "颜色"], value: (v) => (v.settings.outline.recolor ? v.settings.outline.color : sw(false, v.t)) },
@@ -3620,7 +3623,7 @@ function Lab() {
   // "Ground" opens this row on its ground tab. Where you left each one
   // is UI state, so it comes back from the same store the stack's own shape does.
   const [stageTab, setStageTab] = useState<"stage" | "ground">("ground")
-  const [postTab, setPostTab] = useState<"grade" | "tone" | "bloom" | "outline" | "rim">("grade")
+  const [postTab, setPostTab] = useState<"grade" | "tone" | "bloom" | "ao" | "outline" | "rim">("grade")
   const [cameraTab, setCameraTab] = useState<"orbit" | "body" | "focus">("orbit")
   const [lightTab, setLightTab] = useState<"world" | "sun" | "lamps">("world")
   const [objectTab, setObjectTab] = useState<"plane" | "prop" | "overlay">("overlay")
@@ -7080,7 +7083,7 @@ function Lab() {
       tabs?: {
         stage?: "stage" | "ground"
         light?: "world" | "sun"
-        post?: "grade" | "tone" | "bloom" | "outline" | "rim"
+        post?: "grade" | "tone" | "bloom" | "ao" | "outline" | "rim"
         object?: "plane" | "prop" | "overlay"
       },
     ) => {
@@ -8466,6 +8469,20 @@ function Lab() {
     await deleteDraftRecord(id)
     await clearLocalBundle(id)
     setPublishedAs(id, null)
+    void refreshManager()
+  }
+  /** Every scene stored in this browser goes, the open one too: a new empty
+   *  scene takes its place. Published scenes stay online. */
+  const deleteAllScenes = async () => {
+    const ids = new Set([scene.state.id, ...draftRecs.map((r) => r.id)])
+    setOpenCover(null)
+    setUpdatesSceneId(undefined)
+    newScene()
+    for (const id of ids) {
+      await deleteDraftRecord(id)
+      await clearLocalBundle(id)
+      setPublishedAs(id, null)
+    }
     void refreshManager()
   }
   const exportDraft = async (id: string) => {
@@ -11675,7 +11692,7 @@ function Lab() {
                                     <Select
                                       value={l.aim ? "spot" : "point"}
                                       onValueChange={(v) => {
-                                        if (v === "point") return patchLight(l.id, { aim: undefined, cookie: undefined })
+                                        if (v === "point") return patchLight(l.id, { aim: undefined, cookie: undefined, shadow: undefined })
                                         const to = castHips() ?? camera.target
                                         patchLight(l.id, { aim: aimLampAt(l, to), angle: l.angle ?? SPOT_ANGLE })
                                       }}
@@ -11717,6 +11734,18 @@ function Lab() {
                                               ))}
                                             </SelectContent>
                                           </Select>
+                                        </div>
+                                        {/* A spot's own shadow, off unless asked for:
+                                            each one is a map drawn through its cone
+                                            every frame, and the engine keeps so many. */}
+                                        <div className="mt-2.5 flex items-center justify-between">
+                                          <span className="text-xs">{t.lab.ctl.shadow}</span>
+                                          <Switch
+                                            size="sm"
+                                            checked={!!l.shadow}
+                                            disabled={!l.shadow && lights.filter((x) => x.shadow && x.aim).length >= LAMP_SHADOWS}
+                                            onCheckedChange={(v) => patchLight(l.id, { shadow: v ? true : undefined })}
+                                          />
                                         </div>
                                         {/* Spot Size: the whole cone. The
                                             inner angle keeps its share of
@@ -11865,6 +11894,9 @@ function Lab() {
                         </TabsTrigger>
                         <TabsTrigger value="bloom" className="flex-1">
                           {t.lab.tabs.bloom}
+                        </TabsTrigger>
+                        <TabsTrigger value="ao" className="flex-1">
+                          {t.lab.tabs.ao}
                         </TabsTrigger>
                         <TabsTrigger value="outline" className="flex-1">
                           {t.lab.tabs.outline}
@@ -12044,6 +12076,24 @@ function Lab() {
                           value={settings.rim.color}
                           disabled={!settings.rim.enabled}
                           onChange={(hex) => patch("rim", { color: hex })}
+                        />
+                      </TabsContent>
+                      {/* Ambient occlusion: a pass over the whole scene, so a
+                          switch and how dark its creases go. */}
+                      <TabsContent value="ao">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs">{t.lab.ctl.ao}</span>
+                          <Switch size="sm" checked={settings.ao.enabled} onCheckedChange={(v) => patch("ao", { enabled: v })} />
+                        </div>
+                        <SliderRow
+                          label={t.lab.ctl.strength}
+                          value={settings.ao.strength}
+                          min={0}
+                          max={1}
+                          step={0.01}
+                          disabled={!settings.ao.enabled}
+                          onChange={(v) => patch("ao", { strength: v })}
+                          fmt={(v) => v.toFixed(2)}
                         />
                       </TabsContent>
                       {/* One switch, and a pane of its own — outline is a third
@@ -12803,6 +12853,7 @@ function Lab() {
           onRename={(id, name) => void renameDraft(id, name)}
           onCopy={copyScene}
           onDelete={(id) => void deleteScene(id)}
+          onDeleteAll={() => void deleteAllScenes()}
           onExport={(id) => void exportDraft(id)}
           onNewEmpty={() => void startNew(newScene)}
           onNewDemo={() => void startNew(() => resetSceneDefaults(newSceneId()))}

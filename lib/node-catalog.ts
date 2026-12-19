@@ -207,7 +207,6 @@ export const NODE_CATALOG: CatalogGroup[] = [
       // toon look ramps.
       { type: "lambert", label: "Lambert" },
       { type: "subsurface", label: "Subsurface Scattering" },
-      { type: "ambient_occlusion", label: "Ambient Occlusion" },
       { type: "fresnel", label: "Fresnel" },
       { type: "layer_weight/fresnel", label: "Layer Weight · Fresnel" },
       { type: "layer_weight/facing", label: "Layer Weight · Facing" },

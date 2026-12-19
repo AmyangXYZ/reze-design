@@ -58,6 +58,9 @@ const en = {
     deleteTitle: (name: string) => `Delete “${name}”?`,
     deleteBody: "Its scene and its files are removed from this browser. This can't be undone.",
     deleteBodyPublished: "Its local copy and files are removed from this browser. The published scene stays online. This can't be undone.",
+    deleteAll: "Delete all",
+    deleteAllTitle: (n: number) => `Delete all ${n} scenes?`,
+    deleteAllBody: "Every scene stored in this browser and its files are removed, the open one too. Published scenes stay online. This can't be undone.",
     saveFailed: "Couldn't save the scene you were on, so it stays open.",
   },
   sceneFile: {
@@ -818,6 +821,8 @@ const en = {
       grade: "Grade",
       tone: "Tone",
       bloom: "Bloom",
+      /** Ambient occlusion. */
+      ao: "AO",
       outline: "Outline",
       /** The cast's rim light. */
       rim: "Rim",
@@ -1016,6 +1021,8 @@ const en = {
       rimWidth: "Width",
       /** The rim light's switch. */
       rim: "Rim light",
+      /** The ambient occlusion switch. */
+      ao: "Ambient occlusion",
       color: "Color",
       /** The plane itself, on or off. Not the same control as Opacity: a
        *  transparent ground still catches shadow and still writes depth. */
@@ -1282,7 +1289,6 @@ const en = {
     lit: "Lit",
     lambert: "Lambert",
     subsurface: "Subsurface Scattering",
-    ambient_occlusion: "Ambient Occlusion",
     fresnel: "Fresnel",
     "layer_weight/fresnel": "Layer Weight · Fresnel",
     "layer_weight/facing": "Layer Weight · Facing",
@@ -1412,6 +1418,9 @@ const zh: Dictionary = {
     deleteTitle: (name: string) => `删除「${name}」？`,
     deleteBody: "场景和它的文件将从本浏览器中移除，无法撤销。",
     deleteBodyPublished: "本地副本和文件将从本浏览器中移除，已发布的场景仍在线上。无法撤销。",
+    deleteAll: "全部删除",
+    deleteAllTitle: (n: number) => `删除全部 ${n} 个场景？`,
+    deleteAllBody: "本浏览器中保存的所有场景及其文件都将移除，包括当前打开的。已发布的场景仍在线上。无法撤销。",
     saveFailed: "当前场景没能保存，所以没有切换。",
   },
   sceneFile: {
@@ -2101,6 +2110,7 @@ const zh: Dictionary = {
       grade: "调色",
       tone: "色调",
       bloom: "泛光",
+      ao: "AO",
       outline: "描边",
       rim: "边缘光",
     },
@@ -2259,6 +2269,7 @@ const zh: Dictionary = {
       outlineRecolor: "统一颜色",
       rimWidth: "宽度",
       rim: "边缘光",
+      ao: "环境光遮蔽",
       color: "颜色",
       showGround: "显示地面",
       eyesOnCamera: "看镜头",
@@ -2490,7 +2501,6 @@ const zh: Dictionary = {
     lit: "Lit 光照",
     lambert: "Lambert 漫反射",
     subsurface: "次表面散射",
-    ambient_occlusion: "环境光遮蔽",
     fresnel: "菲涅尔",
     "layer_weight/fresnel": "层权重 · 菲涅尔",
     "layer_weight/facing": "层权重 · 朝向",

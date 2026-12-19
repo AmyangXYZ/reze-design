@@ -108,6 +108,13 @@ export const SETTINGS_FIELDS: Record<string, { about: string; fields: Record<str
       aperture: { kind: "number", min: 0.2, max: 3, about: "How much the background blurs." },
     },
   },
+  ao: {
+    about: "Ambient occlusion, scene-wide: surfaces darken where they close each other in (collar on shirt, arm against body, inside the hair), on every model surface. On by default.",
+    fields: {
+      enabled: { kind: "boolean", about: "Ambient occlusion on or off." },
+      strength: { kind: "number", min: 0, max: 1, about: "How dark the creases go: 0.25 is the default and matches Blender's Ambient Occlusion node, 1 the strongest." },
+    },
+  },
   outline: {
     about: "Character outlines (inverted hull), scene-wide.",
     fields: {

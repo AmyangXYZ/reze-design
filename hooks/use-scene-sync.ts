@@ -42,6 +42,7 @@ import {
   DEFAULT_BLINK,
   DEFAULT_EYES,
   DEFAULT_JELLY,
+  DEFAULT_AO,
   DEFAULT_RIM,
   rimPower,
   type CastBlink,
@@ -297,6 +298,10 @@ export function useSceneSync({
         power: rimPower(rim.width),
         color: hexToLinearVec3(rim.color),
       })
+    }
+    if (!p || p.settings.ao !== settings.ao) {
+      const ao = settings.ao ?? DEFAULT_AO
+      engine.setAmbientOcclusion({ enabled: ao.enabled, strength: ao.strength })
     }
     // Before the grade, which is what the engine applies it to.
     if (!p || p.settings.view !== view) {
@@ -902,6 +907,7 @@ export function useSceneSync({
           ...(l.near !== undefined ? { near: l.near } : {}),
           ...(l.cookie && l.aim ? { cookie: l.cookie } : {}),
           ...(l.specular === false ? { specular: false } : {}),
+          ...(l.shadow && l.aim ? { shadow: true } : {}),
           ...(l.tube ? { tube: { x: l.tube[0], y: l.tube[1], z: l.tube[2] } } : {}),
           ...(l.attach ? { attach: { model: l.attach.model, bone: l.attach.bone } } : {}),
         }

@@ -9,6 +9,7 @@ import {
   DEFAULT_AUDIO,
   DEFAULT_DOF,
   DEFAULT_GRAIN,
+  DEFAULT_AO,
   DEFAULT_RIM,
   DEFAULT_OUTLINE,
   DEFAULT_EYES, DEFAULT_JELLY, DEFAULT_BLINK, DEFAULT_MOTION_BLUR, DEFAULT_PLAYBACK, playbackSpeedFrom, markersFrom, DEFAULT_PHYSICS,
@@ -380,6 +381,10 @@ export type SceneCamera = {
  * The colour is a hex string like the world's and the sun's, converted to
  * linear where those are — a document holds what the picker shows.
  */
+/** How many spots the engine gives a shadow map (its LAMP_SHADOWS): the
+ *  first that ask. The Lamps panel stops offering the switch past it. */
+export const LAMP_SHADOWS = 11
+
 export type SceneLight = {
   /** Machine-minted; the name is the human key. */
   id: string
@@ -405,6 +410,9 @@ export type SceneLight = {
   layers?: number
   /** A spot's gobo: one of the built-in patterns (lib/light-cookies). */
   cookie?: LightCookie
+  /** true: a spot casts shadows, from a map the engine draws through its
+   *  cone each frame. Absent casts none; a point never does. */
+  shadow?: true
   /** false: diffuse only, no highlight — a Blender light with glossy
    *  visibility off. Absent lights both. There is no control for it. */
   specular?: false
@@ -1283,6 +1291,7 @@ export function parseSceneDoc(
         outline: { ...DEFAULT_OUTLINE, ...settings.outline },
         grain: { ...DEFAULT_GRAIN, ...settings.grain },
         rim: { ...DEFAULT_RIM, ...settings.rim },
+        ao: { ...DEFAULT_AO, ...settings.ao },
         // Likewise for the view transform: absent means the scene was authored
         // under the engine's old Filmic default, which is ACES today
         // (LEGACY_VIEW). Old transform names read as today's.
@@ -1356,9 +1365,10 @@ function lightsFromDoc(lights: SceneLight[] | null | undefined): SceneLight[] {
       // The optional parts pass the same door: a bulb or mask that is not a
       // number is dropped, and so is any key that would put a NaN on screen —
       // a track is sampled every frame, so one bad key is a bad frame forever.
-      const { near, layers, track, keys, lit, cookie, specular, tube, attach, ...rest } = l as SceneLight & { track?: unknown }
+      const { near, layers, track, keys, lit, cookie, specular, shadow, tube, attach, ...rest } = l as SceneLight & { track?: unknown }
       const out: SceneLight = { ...rest, ...attachFieldOf(attach) }
       if (specular === false) out.specular = false
+      if (shadow === true) out.shadow = true
       if (xyz(tube) && tube.some((v) => v !== 0)) out.tube = tube
       if (typeof near === "number" && Number.isFinite(near) && near > 0) out.near = near
       if (isLightCookie(cookie)) out.cookie = cookie
@@ -2081,6 +2091,7 @@ function restored(base: Scene): Scene {
         audio: { ...base.state.settings.audio, ...audioFrom(settingsBase.audio) },
         grain: { ...base.state.settings.grain, ...settingsBase.grain },
         rim: { ...DEFAULT_RIM, ...base.state.settings.rim, ...settingsBase.rim },
+        ao: { ...DEFAULT_AO, ...base.state.settings.ao, ...settingsBase.ao },
         background: { ...base.state.settings.background, ...settingsBase.background },
         grade: { ...base.state.settings.grade, ...settingsBase.grade },
         ground: { ...base.state.settings.ground, ...settingsBase.ground },

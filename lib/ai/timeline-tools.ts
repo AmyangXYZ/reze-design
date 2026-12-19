@@ -164,6 +164,7 @@ const LAMP_FIELDS = {
   yaw: { type: "number", description: "Spot direction, degrees: 0 points along +Z (toward her back; she faces -Z), 90 along +X." },
   angle: { type: "number", description: "Spot Size: the whole cone, degrees 1–180." },
   blend: { type: "number", description: "How much of the cone's edge is soft, 0 hard – 1 all falloff; 0.2 by default." },
+  shadow: { type: "boolean", description: "A spot only: true makes it cast shadows. Off by default; each one costs a shadow map per frame, and at most 11 lamps cast." },
   on: { type: "boolean" },
 }
 
@@ -174,7 +175,7 @@ const LAMP_FIELDS = {
  * the lamp stands. Returns only what the arguments change.
  */
 function spotIn(args: Record<string, unknown>, h: SceneToolHandles, l: SceneLight): Partial<SceneLight> {
-  if (args.type === "point") return { aim: undefined, cookie: undefined }
+  if (args.type === "point") return { aim: undefined, cookie: undefined, shadow: undefined }
   let aim: [number, number, number] | undefined
   const part = args.aim_at
   if (part === "head" || part === "chest" || part === "hips" || part === "feet") {
@@ -191,7 +192,7 @@ function spotIn(args: Record<string, unknown>, h: SceneToolHandles, l: SceneLigh
   if (!spot) return {}
   const angle = clamp(num(args.angle) ?? l.angle ?? SPOT_ANGLE, 1, 180)
   const blend = clamp(num(args.blend) ?? blendOf(l.angle ?? SPOT_ANGLE, l.innerAngle), 0, 1)
-  return { aim: spot, angle, innerAngle: innerOf(angle, blend) }
+  return { aim: spot, angle, innerAngle: innerOf(angle, blend), ...(typeof args.shadow === "boolean" ? { shadow: args.shadow ? (true as const) : undefined } : {}) }
 }
 
 /** A character's part in the world now, or where the camera looks without one. */
@@ -253,7 +254,7 @@ function lampOut(l: SceneLight) {
       ? (() => {
           const { pitch, yaw } = pitchYawOf(l.aim)
           const angle = l.angle ?? SPOT_ANGLE
-          return { angle, blend: +blendOf(angle, l.innerAngle).toFixed(2), pitch: Math.round(pitch), yaw: Math.round(yaw), ...(l.cookie ? { pattern: l.cookie } : {}) }
+          return { angle, blend: +blendOf(angle, l.innerAngle).toFixed(2), pitch: Math.round(pitch), yaw: Math.round(yaw), ...(l.cookie ? { pattern: l.cookie } : {}), shadow: !!l.shadow }
         })()
       : {}),
     on: l.on !== false,
@@ -438,7 +439,7 @@ export const TIMELINE_TOOLS: SceneTool[] = [
   {
     name: "add_lamp",
     description:
-      "Add a lamp, a point or a spot as Blender has them. Lamps light by distance and cast no shadow — the sun is the only shadow. A point is for practical lights and soft accents; a spot (type spot, aimed with aim_at, aim or pitch/yaw) is a stage spotlight: a pool of light on her, a hard key, or a rim from behind and above, lighting only inside its cone. Use `keys` for a light that pulses through the timeline.",
+      "Add a lamp, a point or a spot as Blender has them. Lamps light by distance; the sun casts the scene's shadow, and a spot casts its own only with shadow: true. A point is for practical lights and soft accents; a spot (type spot, aimed with aim_at, aim or pitch/yaw) is a stage spotlight: a pool of light on her, a hard key, or a rim from behind and above, lighting only inside its cone. Use `keys` for a light that pulses through the timeline.",
     parameters: {
       type: "object",
       properties: {

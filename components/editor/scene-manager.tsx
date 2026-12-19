@@ -45,6 +45,7 @@ export function SceneManager({
   onRename,
   onCopy,
   onDelete,
+  onDeleteAll,
   onExport,
   onNewEmpty,
   onNewDemo,
@@ -61,6 +62,8 @@ export function SceneManager({
   /** Resolves to the copy's id, so its name opens for editing. */
   onCopy: (id: string) => Promise<string | null>
   onDelete: (id: string) => void
+  /** Every stored scene, the open one included. */
+  onDeleteAll: () => void
   onExport: (id: string) => void
   onNewEmpty: () => void
   onNewDemo: () => void
@@ -82,6 +85,7 @@ export function SceneManager({
   })
   const [renaming, setRenaming] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<SceneRow | null>(null)
+  const [deletingAll, setDeletingAll] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
   const sceneName = useMemo(() => new Map(scenes.map((r) => [r.id, r.name])), [scenes])
@@ -249,6 +253,11 @@ export function SceneManager({
             <Upload className="size-3.5" />
             {s.importZip}
           </Button>
+          {/* Destructive: in the ink, red only where the pointer is. */}
+          <Button variant="bare" onClick={() => setDeletingAll(true)} className={cn(ACT, "ml-auto hover:text-red-400")}>
+            <Trash2 className="size-3.5" />
+            {s.deleteAll}
+          </Button>
         </div>
         <div className="flex items-center gap-4">
           {word(tab === "scenes", counted(s.tabs.scenes, counts.scenes), () => pick("scenes"))}
@@ -376,6 +385,18 @@ export function SceneManager({
           const target = deleting
           setDeleting(null)
           if (target) onDelete(target.id)
+        }}
+      />
+      <ConfirmDialog
+        open={deletingAll}
+        onOpenChange={(o) => !o && setDeletingAll(false)}
+        title={s.deleteAllTitle(scenes.length)}
+        body={s.deleteAllBody}
+        confirmLabel={s.deleteAll}
+        cancelLabel={t.library.cancel}
+        onConfirm={() => {
+          setDeletingAll(false)
+          onDeleteAll()
         }}
       />
     </DialogContent>
