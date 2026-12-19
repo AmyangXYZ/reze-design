@@ -173,16 +173,17 @@ export function useLibraryFolders(
 
 export type LibraryFolders = ReturnType<typeof useLibraryFolders>
 
-/** The folders as chips, under Liked. Picking one again lets it go; a
- *  right-click renames or deletes it. */
+/** The folders as pills under Liked: round, where the shelf's kinds and
+ *  styles are square-cornered chips, so your own folders read apart from them.
+ *  Picking one again lets it go; a right-click renames or deletes it. */
 export function FolderChips({ folders, folder, onPick }: { folders: LibraryFolders; folder: string | null; onPick: (id: string | null) => void }) {
   const t = useT()
   return (
-    <div className="no-scrollbar -mt-1 -mb-1.5 flex max-h-20 shrink-0 flex-wrap gap-1.5 overflow-y-auto">
+    <div className="no-scrollbar flex max-h-20 shrink-0 flex-wrap gap-1.5 overflow-y-auto">
       {folders.list.map((f) => (
         <ContextMenu key={f.id}>
           <ContextMenuTrigger asChild>
-            <ShelfChip on={folder === f.id} onClick={() => onPick(folder === f.id ? null : f.id)}>
+            <ShelfChip on={folder === f.id} onClick={() => onPick(folder === f.id ? null : f.id)} className="rounded-full px-2.5">
               {f.name}
             </ShelfChip>
           </ContextMenuTrigger>
@@ -193,7 +194,7 @@ export function FolderChips({ folders, folder, onPick }: { folders: LibraryFolde
         </ContextMenu>
       ))}
       {folders.list.length < MAX_FOLDERS && (
-        <ShelfChip onClick={() => folders.askName({ then: onPick })}>
+        <ShelfChip onClick={() => folders.askName({ then: onPick })} className="rounded-full px-2.5">
           <Plus className="size-3" />
           {t.library.newFolder}
         </ShelfChip>

@@ -366,6 +366,8 @@ const en = {
   },
   effectLibrary: {
     title: "Effects",
+    /** The kinds the shelf narrows to (lib/effect-group), in that order. */
+    groups: { character: "Character", background: "Background", foreground: "Foreground", particles: "Particles" },
     applied: "Applied",
     /** The picked effect's word that puts it on the scene. */
     apply: "Apply",
@@ -1701,6 +1703,7 @@ const zh: Dictionary = {
   },
   effectLibrary: {
     title: "特效",
+    groups: { character: "人物", background: "背景", foreground: "前景", particles: "粒子" },
     applied: "已应用",
     apply: "应用",
     remove: "移除特效",

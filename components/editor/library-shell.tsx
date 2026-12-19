@@ -196,6 +196,9 @@ export function useLibraryBrowse<T extends BrowseItem>(
     sort?: SortKey
     /** Your folders over Liked (useLibraryFolders). */
     folders?: LikeFolder[]
+    /** What kind each item is, for a row of groups that narrows every tab:
+     *  the effects' character · background · foreground · particles. */
+    groupOf?: (item: T) => string
   } = {},
 ) {
   const { initialFacet = "all", displayName, searchText, counts: givenCounts, tagCounts, makerCounts, onFacetChange } = opts
@@ -214,6 +217,8 @@ export function useLibraryBrowse<T extends BrowseItem>(
   )
   const [tag, setTag] = useState<string | null>(null)
   const [maker, setMaker] = useState<string | null>(null)
+  const [group, setGroup] = useState<string | null>(null)
+  const { groupOf } = opts
   const shared = useSyncExternalStore(subscribeSort, () => sortValue, () => SORT_SERVER)
   const { key: sort, dir } = opts.sort ? { key: opts.sort, dir: SORT_DIR[opts.sort] } : shared
 
@@ -245,6 +250,7 @@ export function useLibraryBrowse<T extends BrowseItem>(
         matchesFacet(i) &&
         (!tag || i.tags.some((x) => tagKey(x) === tagKey(tag))) &&
         (!maker || i.author === maker) &&
+        (!group || groupOf?.(i) === group) &&
         matchesQuery(i, query, displayName?.(i), searchText?.(i)),
     )
     const value = (i: T): string | number => {
@@ -278,7 +284,7 @@ export function useLibraryBrowse<T extends BrowseItem>(
       const bn = displayName?.(b) ?? b.name
       return an.localeCompare(bn)
     })
-  }, [items, matchesFacet, tag, maker, query, displayName, searchText, sort, dir, numbers])
+  }, [items, matchesFacet, tag, maker, group, groupOf, query, displayName, searchText, sort, dir, numbers])
 
   /** Counts run over the WHOLE library, never the filtered view — a rail whose
    *  numbers shrank as you narrowed it would be a rail you cannot navigate by. */
@@ -295,12 +301,16 @@ export function useLibraryBrowse<T extends BrowseItem>(
   const makers = useMemo(() => makerCounts ?? tally(items, (i) => [i.author]), [makerCounts, items])
   const tags = useMemo(() => tagCounts ?? tally(items, (i) => i.tags), [tagCounts, items])
 
+  // A group is not a filter All lets go of: it narrows every tab, All too.
   const filtered = facet !== "all" || tag !== null || maker !== null
   const clear = useCallback(() => { setFacet("all"); setTag(null); setMaker(null) }, [setFacet])
 
   return {
     rows, counts, makers, tags, filtered, clear,
     query, setQuery, facet, setFacet, tag, setTag, maker, setMaker,
+    group, setGroup,
+    /** Likes and usage by id, as the shelf ranks by them: the cards show the likes. */
+    numbers,
     folder: folder?.id ?? null, setFolder,
     sort, dir, setSort, chooseSort,
   }
@@ -579,6 +589,7 @@ export function LibraryDock<T extends BrowseItem>({
   detail,
   cards,
   quickTags,
+  groups,
   folders,
   children,
 }: {
@@ -598,6 +609,9 @@ export function LibraryDock<T extends BrowseItem>({
   /** A second row of tags to narrow the shelf by in one click: the rendering
    *  styles, for shaders. Picking one again lets it go. */
   quickTags?: { tag: string; label: string }[]
+  /** What kinds the shelf holds (Browse's groupOf), as words under the tabs:
+   *  they narrow every tab, Liked's folders too. Picking one again lets it go. */
+  groups?: { key: string; label: string }[]
   /** Its folders, which take that row while Liked is open. */
   folders?: LibraryFolders
   /** Its dialogs: delete and make-public confirmations. */
@@ -607,7 +621,7 @@ export function LibraryDock<T extends BrowseItem>({
   const { facet, setFacet, filtered, clear, query, setQuery, sort, chooseSort, tag, setTag, counts } = browse
   const { locale } = useI18n()
   const filing = facet === "liked" && !!folders?.signedIn
-  const chips = filing ? undefined : quickTags
+  const chips = quickTags
   const [width, setWidth] = useLibraryWidth()
 
   const word = (on: boolean, label: React.ReactNode, onClick: () => void, key?: string) => (
@@ -700,7 +714,22 @@ export function LibraryDock<T extends BrowseItem>({
           {word(sort === "new", t.rail.sortNew, () => chooseSort("new"))}
         </div>
       </div>
-      {filing && <FolderChips folders={folders} folder={browse.folder} onPick={browse.setFolder} />}
+      {/* The shelf's narrowing rows, one even gap between them: its kinds
+          (chips, under every tab), then under Liked your folders (pills). */}
+      {((groups && groups.length > 0) || filing) && (
+        <div className="-mt-1 -mb-1.5 flex shrink-0 flex-col gap-2">
+          {groups && groups.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {groups.map((g) => (
+                <ShelfChip key={g.key} on={browse.group === g.key} onClick={() => browse.setGroup(browse.group === g.key ? null : g.key)}>
+                  {g.label}
+                </ShelfChip>
+              ))}
+            </div>
+          )}
+          {filing && <FolderChips folders={folders} folder={browse.folder} onPick={browse.setFolder} />}
+        </div>
+      )}
       {chips && chips.length > 0 && (
         <div className="-mt-1 -mb-1.5 flex shrink-0 flex-wrap gap-1.5">
           {chips.map((q) => (
@@ -1019,6 +1048,14 @@ export function LibraryCards<T extends BrowseItem>({
               </div>
               <div className="-mt-2 flex h-4 min-w-0 items-center gap-1.5 font-mono text-2xs text-muted-foreground">
                 {st !== "draft" && <AuthorLink name={item.author} at className="min-w-0 truncate" />}
+                {/* Its likes, at the line's end: only what is public can be
+                    liked. Yours liked, the heart is red; the count is ink. */}
+                {st === "public" && (
+                  <span className="ml-auto flex shrink-0 items-center gap-0.5 tabular-nums">
+                    <Heart className={cn("size-2.5", browse.numbers(item.id).liked && "fill-red-400 text-red-400")} />
+                    {browse.numbers(item.id).likes}
+                  </span>
+                )}
               </div>
             </div>
           )

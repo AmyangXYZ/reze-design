@@ -11,6 +11,7 @@
 
 import { toast } from "sonner"
 import { useCallback, useMemo, useState } from "react"
+import { EFFECT_GROUPS, effectGroup } from "@/lib/effect-group"
 import { Minus, PenLine, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -162,7 +163,11 @@ function LibraryContent({ onOpenChange, initialFacet, applied, onApply, onRemove
   const displayName = useCallback((e: EffectItem) => stockName("effect", e, locale), [locale])
   const searchText = useCallback((e: EffectItem) => stockSearchText("effect", e), [])
   const folders = useLibraryFolders("effect", { signedIn, statFor, toggleLike })
-  const browse = useLibraryBrowse(all, numbers, { initialFacet, displayName, searchText, folders: folders.list })
+  // Each effect's kind, read off its WGSL once per list (lib/effect-group).
+  const groups = useMemo(() => new Map(all.map((e) => [e.id, effectGroup({ name: e.name, wgsl: e.payload.wgsl, stock: e.owner === "stock" })])), [all])
+  const groupOf = useCallback((e: EffectItem) => groups.get(e.id) ?? "foreground", [groups])
+  const groupWords = useMemo(() => EFFECT_GROUPS.map((key) => ({ key, label: t.effectLibrary.groups[key] })), [t])
+  const browse = useLibraryBrowse(all, numbers, { initialFacet, displayName, searchText, folders: folders.list, groupOf })
   const [renamingId, setRenamingId] = useState<string | null>(null)
   // A typed name that is already in use — see the graph library's commitRename.
   const [renameError, setRenameError] = useState<string | null>(null)
@@ -306,6 +311,7 @@ function LibraryContent({ onOpenChange, initialFacet, applied, onApply, onRemove
     <LibraryDock
       title={t.effectLibrary.title}
       browse={browse}
+      groups={groupWords}
       folders={folders}
       onClose={() => onOpenChange(false)}
       onNew={onEdit && startNew}
