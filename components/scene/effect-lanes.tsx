@@ -130,8 +130,13 @@ const keyOf = (uid: string, index: number) => `${uid}#${index}`
 // No window at all is one clip spanning the scene; an EMPTY one is a lane with
 // no clips — an effect whose last clip was cut, kept so one can go back in.
 const blocksOf = (e: LaneRow): LaneWindow[] => (e.window ? e.window : [{ start: 0 }])
-/** Where a block stops. An open end runs to the end of the scene. */
-const endOf = (w: EffectWindow, frameCount: number) => w.end ?? Math.max(frameCount, w.start + 1)
+/** Where a block stops. An open end runs to the end of the scene, and so does
+ *  one stored past it: the scene got shorter (a shorter motion) after the clip
+ *  was set, and an end the timeline cannot scroll to is an end nobody can trim. */
+const endOf = (w: EffectWindow, frameCount: number) => {
+  const sceneEnd = Math.max(frameCount, w.start + 1)
+  return w.end === undefined ? sceneEnd : Math.min(w.end, sceneEnd)
+}
 const spanOf = (w: EffectWindow, frameCount: number): Span => ({ start: w.start, end: endOf(w, frameCount) })
 const sortWindows = (lane: EffectWindow[]) => [...lane].sort((a, b) => a.start - b.start)
 const fadeOf = (w: EffectWindow): Fade => ({ in: Math.max(0, w.blendIn ?? 0), out: Math.max(0, w.blendOut ?? 0) })
