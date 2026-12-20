@@ -4,7 +4,7 @@ import { and, asc, eq, isNull, ne, sql } from "drizzle-orm"
 import { user } from "@/lib/db/auth-schema"
 import { db, hasDatabase, schema } from "@/lib/db"
 import { STOCK_OWNED, presetRows } from "@/lib/library-rows"
-import { LIBRARY_TAG } from "@/lib/public-pages"
+import { STOCK_TAG } from "@/lib/public-pages"
 import { stampOf } from "@/lib/cdn"
 import type { LibraryItem } from "@/lib/library"
 import type { LookStyle } from "@/lib/materials"
@@ -31,7 +31,7 @@ const stockCounts = unstable_cache(
     return Object.fromEntries(rows.map((r) => [r.kind, r.n]))
   },
   ["stock-counts"],
-  { tags: [LIBRARY_TAG] },
+  { tags: [STOCK_TAG] },
 )
 
 /** One slice of one kind, newest first; its arguments are part of its key. */
@@ -39,13 +39,13 @@ const stockChunk = unstable_cache(
   async (kind: string, index: number) =>
     presetRows(and(eq(schema.libraryItems.kind, kind as never), STOCK), { limit: STOCK_CHUNK, offset: index * STOCK_CHUNK }),
   ["stock-chunk"],
-  { tags: [LIBRARY_TAG] },
+  { tags: [STOCK_TAG] },
 )
 
 /**
  * The stock: every public, undeleted grade, graph and effect the stock
  * account (lib/admin STOCK_EMAIL) owns. Cached until a write marks the
- * library stale (lib/public-pages), so the editor's boot never wakes the
+ * shelf stale (lib/public-pages refreshStock), so the editor's boot never wakes the
  * database, in slices (STOCK_CHUNK) because the whole is too big for one
  * cache entry. Empty with no database: a clone boots on the engine's neutral look.
  */
@@ -76,7 +76,7 @@ export const styleRows = unstable_cache(
       .orderBy(asc(s.position), asc(s.createdAt))
   },
   ["styles"],
-  { tags: [LIBRARY_TAG] },
+  { tags: [STOCK_TAG] },
 )
 
 /** Every style's graphs: public, undeleted graphs carrying a style's tag,
@@ -99,7 +99,7 @@ export const styleGraphRows = unstable_cache(
     return rows.reverse().map((r) => ({ ...r, owner: "user" as const }))
   },
   ["style-graphs"],
-  { tags: [LIBRARY_TAG] },
+  { tags: [STOCK_TAG] },
 )
 
 /** What /api/library/stock serves: the stock, the styles, their graphs. */
@@ -112,7 +112,7 @@ export async function stockShelf() {
 export const stockStamp = unstable_cache(
   async (): Promise<string> => stampOf(await stockShelf()),
   ["stock-stamp"],
-  { tags: [LIBRARY_TAG] },
+  { tags: [STOCK_TAG] },
 )
 
 /**

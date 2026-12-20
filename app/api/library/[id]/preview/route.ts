@@ -19,7 +19,7 @@ import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3"
 import { auth } from "@/lib/auth"
 import { requireAdmin } from "@/lib/admin"
 import { db, hasDatabase, schema } from "@/lib/db"
-import { refreshLibrary, refreshPeople } from "@/lib/public-pages"
+import { refreshLibrary, refreshPeople, refreshStock } from "@/lib/public-pages"
 
 const PREVIEW_MAX = 256 * 1024
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
@@ -81,7 +81,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   // replacement waits for the next refresh: until then cards see the old
   // picture as stale (lib/graph-preview-stamp) and draw the look themselves,
   // and a mass re-bake ends with one refresh (scripts/db-bake-graph-previews).
-  if (!row.posterKey) refreshLibrary(id)
+  if (!row.posterKey) {
+    refreshLibrary(id)
+    refreshStock()
+  }
   // The owner's own list (/api/library/mine) is cached per person, which
   // costs nobody else anything.
   refreshPeople(row.ownerId)

@@ -11,7 +11,7 @@ import { hasDatabase, db, schema } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
 import { nameClash } from "@/lib/db/names"
 import { TREND_EPOCH, TREND_HALF_LIFE, TREND_PUBLISH_SCENE } from "@/lib/trend"
-import { LIBRARY_TAG, peopleOf, refreshLibrary, refreshMakerPages, refreshPeople } from "@/lib/public-pages"
+import { LIBRARY_TAG, peopleOf, refreshLibrary, refreshMakerPages, refreshPeople, refreshStock } from "@/lib/public-pages"
 import { normalizeName, withGraphName, type LibraryKind } from "@/lib/library"
 import type { Visibility } from "@/lib/db/schema"
 import { cacheImmutably, deleteReplacedBundle, ownsBundleKey } from "@/lib/bundle-owner"
@@ -627,6 +627,7 @@ export async function POST(request: Request) {
   }
 
   refreshLibrary(itemId)
+  refreshStock()
   refreshPeople(session.user.id, ...(await peopleOf(itemId)))
   if (wantVisibility === "public") refreshMakerPages(author)
   return NextResponse.json({ item: row }, { status: 201 })

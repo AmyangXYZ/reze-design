@@ -9,7 +9,7 @@ import { and, eq, inArray, ne } from "drizzle-orm"
 import { auth } from "@/lib/auth"
 import { requireAdmin } from "@/lib/admin"
 import { hasDatabase, db, schema } from "@/lib/db"
-import { ITEMS_TAG, handleOf, itemTag, peopleOf, refreshLibrary, refreshMakerPages, refreshPeople } from "@/lib/public-pages"
+import { ITEMS_TAG, handleOf, itemTag, peopleOf, refreshLibrary, refreshMakerPages, refreshPeople, refreshStock } from "@/lib/public-pages"
 import { nameClash } from "@/lib/db/names"
 import { normalizeName, withGraphName, type ScenePayload } from "@/lib/library"
 import type { Visibility } from "@/lib/db/schema"
@@ -231,6 +231,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     return NextResponse.json({ error: "name-taken" }, { status: 409 })
   }
   refreshLibrary(id)
+  if (row.kind !== "scene") refreshStock()
   refreshPeople(...(await peopleOf(id)))
   if ((wantVisibility ?? row.visibility) === "public") {
     refreshMakerPages(await handleOf(row.ownerId))
@@ -247,7 +248,7 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
   // 404 rather than 403: a stranger probing ids learns nothing about what exists.
   if (!ok) return NextResponse.json({ error: "not found" }, { status: 404 })
   const [owned] = await db
-    .select({ ownerId: schema.libraryItems.ownerId, visibility: schema.libraryItems.visibility })
+    .select({ ownerId: schema.libraryItems.ownerId, visibility: schema.libraryItems.visibility, kind: schema.libraryItems.kind })
     .from(schema.libraryItems)
     .where(eq(schema.libraryItems.id, id))
     .limit(1)
@@ -255,6 +256,7 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
   const people = await peopleOf(id)
   await db.delete(schema.libraryItems).where(eq(schema.libraryItems.id, id))
   refreshLibrary(id)
+  if (owned && owned.kind !== "scene") refreshStock()
   refreshPeople(...people)
   if (owned?.visibility === "public") {
     refreshMakerPages(await handleOf(owned.ownerId))

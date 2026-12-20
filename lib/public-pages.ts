@@ -21,6 +21,11 @@ import { user } from "@/lib/db/auth-schema"
 
 /** The shared lists and counts: the preset list, stats, the gallery and its counts. */
 export const LIBRARY_TAG = "library"
+/** The editor's stock shelf: the stock, the styles and their graphs
+ *  (lib/stock-rows). Apart from LIBRARY_TAG because likes and scene saves
+ *  clear that one all day and change nothing on the shelf, which carries no
+ *  counts: clearing it with them refetched the whole shelf every few minutes. */
+export const STOCK_TAG = "stock"
 /** Every item's own cached row at once. */
 export const ITEMS_TAG = "items"
 /** /bilibili's videos and counts, which the daily job rewrites. */
@@ -45,11 +50,18 @@ export function refreshLibrary(...ids: string[]) {
   for (const id of new Set(ids)) revalidateTag(itemTag(id), NOW)
 }
 
+/** Mark the stock shelf stale: after a write to a grade, graph or effect,
+ *  whoever's, since a style's graphs are its maker's. */
+export function refreshStock() {
+  revalidateTag(STOCK_TAG, NOW)
+}
+
 /** Mark the shared lists, every item's row and everyone's personal reads stale —
  *  for a write that rewrites all of one maker's items at once (a rename carries
  *  the author onto each). */
 export function refreshEveryItem() {
   revalidateTag(LIBRARY_TAG, NOW)
+  revalidateTag(STOCK_TAG, NOW)
   revalidateTag(ITEMS_TAG, NOW)
   revalidateTag(PEOPLE_TAG, NOW)
 }
