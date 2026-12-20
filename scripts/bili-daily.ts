@@ -39,8 +39,13 @@ try {
 }
 try {
   const videos = await allVideos()
-  await recount(videos.map((v) => v.aid))
-  console.log(at(), `recounted ${videos.length} videos`)
+  const counted = await recount(videos.map((v) => v.aid))
+  // Said as it is: a recount Bilibili answered nothing to writes nothing, and
+  // the page's "updated" stays where the last real one left it.
+  if (counted === 0) {
+    failed = true
+    console.error(at(), `recounted none of ${videos.length} videos: Bilibili returned no counts, run again later`)
+  } else console.log(at(), `recounted ${counted} of ${videos.length} videos`)
 } catch (e) {
   failed = true
   console.error(at(), "recount failed:", e)

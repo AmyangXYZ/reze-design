@@ -65,10 +65,12 @@ export async function publicVideos(): Promise<PublicVideo[]> {
 }
 
 /** Write fresh counts for every video Bilibili still returns, in one
- *  statement, with its cover and avatar (an empty one keeps the last). */
-export async function recount(aids: number[]) {
+ *  statement, with its cover and avatar (an empty one keeps the last). How
+ *  many it wrote: a video Bilibili did not answer for keeps its last counts
+ *  and its last counted time, which is what /bilibili shows as updated. */
+export async function recount(aids: number[]): Promise<number> {
   const counts = await countVideos(aids)
-  if (counts.size === 0) return
+  if (counts.size === 0) return 0
   const rows = [...counts].map(
     ([aid, c]: [number, BiliCounts]) =>
       sql`(${aid}::bigint, ${c.plays}::int, ${c.likes}::int, ${c.coins}::int, ${c.favorites}::int, ${c.shares}::int, ${c.danmaku}::int, ${c.comments}::int, ${c.cover}::text, ${c.face}::text)`,
@@ -80,6 +82,7 @@ export async function recount(aids: number[]) {
       cover = coalesce(nullif(v.cover, ''), ${t.cover}), face = coalesce(nullif(v.face, ''), ${t.face})
     from (values ${sql.join(rows, sql`, `)}) as v(aid, plays, likes, coins, favorites, shares, danmaku, comments, cover, face)
     where ${t.aid} = v.aid`)
+  return counts.size
 }
 
 /** Keep a video not seen before, the moment it is found. True when it was
