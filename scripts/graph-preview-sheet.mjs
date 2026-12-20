@@ -37,7 +37,18 @@ try {
   for (let i = 0; i < 60 && !(await b.evaluate(`!!__eng.device`)); i++) await sleep(1000)
 
   const result = await b.evaluate(`(async () => {
-    const j = await (await fetch("/api/library/stock")).json()
+    // The shelf is sealed (lib/sealed-json): opened here as lib/stock does.
+    const res = await fetch("/api/library/stock")
+    const name = "stock:" + res.headers.get("X-Reze-Stamp")
+    const enc = new TextEncoder()
+    const P = "reze-design/bundle/v1"
+    const raw = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(P + ":key:" + name)))
+    const iv = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(P + ":ctr:" + name)))
+    const counter = new Uint8Array(16)
+    counter.set(iv.subarray(0, 8))
+    const key = await crypto.subtle.importKey("raw", raw, { name: "AES-CTR" }, false, ["decrypt"])
+    const zipped = await crypto.subtle.decrypt({ name: "AES-CTR", counter, length: 64 }, key, await res.arrayBuffer())
+    const j = await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream("gzip"))).json()
     const all = [...j.items, ...(j.styleGraphs ?? [])].filter((x) => x.kind === "graph")
     const want = ${JSON.stringify(E.NAMES ? E.NAMES.split(",").map((s) => s.trim()) : null)}
     const picked = want ? want.map((n) => all.find((x) => x.name === n)).filter(Boolean) : all.slice(0, 32)

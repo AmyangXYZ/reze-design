@@ -48,6 +48,12 @@ export function fetchJson<T>(
   return read(url, init, (res) => res.json() as Promise<T>, attempts, timeoutMs)
 }
 
+/** A body's bytes and its headers, retried like `fetchJson`: a sealed list
+ *  (lib/sealed-json) and the stamp it was sealed under. */
+export function fetchBytes(url: string): Promise<{ bytes: ArrayBuffer; headers: Headers }> {
+  return read(url, undefined, async (res) => ({ bytes: await res.arrayBuffer(), headers: res.headers }), 4, 15_000)
+}
+
 /**
  * A media file's bytes (a track, a picture), retried like `fetchJson`, with a
  * timeout sized for a whole file.

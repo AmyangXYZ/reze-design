@@ -17,8 +17,9 @@
 
 import type { EffectItem, GradeItem, GraphItem, LibraryItem } from "@/lib/library"
 import type { LookStyle } from "@/lib/materials"
-import { fetchJson, retryLater, retrySettled } from "@/lib/net"
-import { readSaved, writeSaved } from "@/lib/saved"
+import { fetchBytes, fetchJson, retryLater, retrySettled } from "@/lib/net"
+import { clearSaved, readSaved, writeSaved } from "@/lib/saved"
+import { SEAL_STAMP_HEADER, openJson, stockSealName } from "@/lib/sealed-json"
 
 type Shelf = { graph: GraphItem[]; effect: EffectItem[]; grade: GradeItem[] }
 
@@ -83,8 +84,24 @@ export function subscribeStock(l: () => void): () => void {
 /** What /api/library/stock sends: the stock, the styles, their graphs. */
 type Served = { items: LibraryItem[]; styles?: LookStyle[]; styleGraphs?: LibraryItem[] }
 
-const SAVED = "stock.v2"
+/** Saved as it arrives, sealed (lib/sealed-json), with the stamp that opens
+ *  it: the shelf is noise in this browser's storage too. */
+const SAVED = "stock.v3"
+/** The plain copy saved before sealing: still read when there is no sealed
+ *  one, so the first start after the change opens as fast as any other, and
+ *  deleted once the sealed copy is saved. */
+const SAVED_PLAIN = "stock.v2"
+type Saved = { sealed: ArrayBuffer; stamp: string }
 let loading: Promise<void> | null = null
+
+const open = (s: Saved) => openJson<Partial<Served>>(s.sealed, stockSealName(s.stamp))
+
+/** A saved copy, sealed or (from before sealing) plain. */
+async function savedShelf(): Promise<Partial<Served> | null> {
+  const sealed = await readSaved<Saved>(SAVED)
+  if (sealed?.sealed && sealed.stamp) return open(sealed)
+  return readSaved<Served>(SAVED_PLAIN)
+}
 
 /**
  * Fetch the whole shelf, once per tab. Resolves when one is installed: the
@@ -94,21 +111,35 @@ let loading: Promise<void> | null = null
 export function loadStock(): Promise<void> {
   loading ??= new Promise<void>((resolve) => {
     let fresh = false
-    void readSaved<Served>(SAVED).then((saved) => {
-      if (fresh || !saved?.items?.length) return
-      installStyles(saved.styles ?? [], saved.styleGraphs ?? [])
-      installStock(saved.items)
-      resolve()
-    })
+    void savedShelf()
+      .then((saved) => {
+        if (fresh || !saved?.items?.length) return
+        installStyles(saved.styles ?? [], saved.styleGraphs ?? [])
+        installStock(saved.items)
+        resolve()
+      })
+      // An unreadable copy is no copy: the server's arrives regardless.
+      .catch(() => {})
     const attempt = () =>
       fetchJson<{ v?: string }>("/api/library/stock/stamp")
-        .then(({ v }) => fetchJson<Partial<Served>>(`/api/library/stock?v=${encodeURIComponent(v ?? "")}`))
-        .then((d) => {
+        .then(async ({ v }) => {
+          const { bytes, headers } = await fetchBytes(`/api/library/stock?v=${encodeURIComponent(v ?? "")}&sealed=1`)
+          const stamp = headers.get(SEAL_STAMP_HEADER)
+          // No stamp: a plain answer (a deployment from before sealing, while
+          // one rolls out), read as it is.
+          if (!stamp) return { s: null, d: JSON.parse(new TextDecoder().decode(bytes)) as Partial<Served> }
+          const s: Saved = { sealed: bytes, stamp }
+          return { s, d: await open(s) }
+        })
+        .then(({ s, d }) => {
           fresh = true
           retrySettled("stock")
           installStyles(d.styles ?? [], d.styleGraphs ?? [])
           installStock(d.items ?? [])
-          writeSaved(SAVED, { items: d.items ?? [], styles: d.styles ?? [], styleGraphs: d.styleGraphs ?? [] })
+          if (s) {
+            writeSaved(SAVED, s)
+            clearSaved(SAVED_PLAIN)
+          }
           resolve()
         })
         .catch(() => void retryLater("stock", attempt))

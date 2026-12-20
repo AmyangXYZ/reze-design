@@ -1,6 +1,7 @@
 import "server-only"
 import { createHash } from "node:crypto"
 import { NextResponse } from "next/server"
+import { SEAL_STAMP_HEADER } from "@/lib/sealed-json"
 
 // Public reads, cached at Vercel's CDN, so the requests every open tab makes
 // (and retries, and polls) are answered at the edge without starting a function
@@ -47,9 +48,24 @@ export function publicJson(body: unknown): NextResponse {
 export const stampOf = (body: unknown): string =>
   createHash("sha1").update(JSON.stringify(body)).digest("base64url").slice(0, 12)
 
+/** The headers `publicJson` sends, or for good when the request named the
+ *  body's current stamp, so nothing old is pinned under a new stamp. */
+function stampedHeaders(stamp: string, asked: string | null): Record<string, string> {
+  return asked === stamp
+    ? { "Cache-Control": "public, max-age=31536000, immutable" }
+    : { "Cache-Control": "public, max-age=0, must-revalidate", "Vercel-CDN-Cache-Control": "max-age=60, stale-while-revalidate=300" }
+}
+
 /** `body` cached for good when the request named its current stamp; a stale or
- *  missing one gets `publicJson`, so nothing old is pinned under a new stamp. */
+ *  missing one gets `publicJson`'s minute. */
 export function stampedJson(body: unknown, stamp: string, asked: string | null): NextResponse {
-  if (asked !== stamp) return publicJson(body)
-  return NextResponse.json(body, { headers: { "Cache-Control": "public, max-age=31536000, immutable" } })
+  return NextResponse.json(body, { headers: stampedHeaders(stamp, asked) })
+}
+
+/** Sealed bytes (lib/sealed-json), cached like `stampedJson`, naming the stamp
+ *  they were sealed under (SEAL_STAMP_HEADER). */
+export function stampedSealed(sealed: ArrayBuffer, stamp: string, asked: string | null): NextResponse {
+  return new NextResponse(sealed, {
+    headers: { "Content-Type": "application/octet-stream", [SEAL_STAMP_HEADER]: stamp, ...stampedHeaders(stamp, asked) },
+  })
 }
