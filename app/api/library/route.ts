@@ -11,7 +11,7 @@ import { hasDatabase, db, schema } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
 import { nameClash } from "@/lib/db/names"
 import { TREND_EPOCH, TREND_HALF_LIFE, TREND_PUBLISH_SCENE } from "@/lib/trend"
-import { LIBRARY_TAG, LIKES_LAG, peopleOf, refreshLibrary, refreshMakerPages, refreshPeople, refreshStock } from "@/lib/public-pages"
+import { LIBRARY_TAG, peopleOf, refreshLibrary, refreshMakerPages, refreshPeople, refreshStock } from "@/lib/public-pages"
 import { normalizeName, withGraphName, type LibraryKind } from "@/lib/library"
 import type { Visibility } from "@/lib/db/schema"
 import { cacheImmutably, deleteReplacedBundle, ownsBundleKey } from "@/lib/bundle-owner"
@@ -196,13 +196,12 @@ const galleryCount = unstable_cache(
   { tags: [LIBRARY_TAG] },
 )
 
-/** A page of the public gallery, cached per sort and cursor like the tags, and
- *  at most LIKES_LAG behind a like (its trending order and counts). */
+/** A page of the public gallery, cached per sort and cursor like the tags. */
 const publicGalleryPage = unstable_cache(
   (sort: string, before: number | null, limit: number, tag: string | null, maker: string | null) =>
     galleryPage(sort, before, limit, null, { tag, maker }),
   ["gallery-page"],
-  { tags: [LIBRARY_TAG], revalidate: LIKES_LAG },
+  { tags: [LIBRARY_TAG] },
 )
 
 /** A page of the gallery: the public scenes, or one person's shelf of them. */

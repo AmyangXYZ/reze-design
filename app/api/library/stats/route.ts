@@ -16,7 +16,7 @@ import { unstable_cache } from "next/cache"
 import { and, eq, isNull, sql } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import { hasDatabase, db, schema } from "@/lib/db"
-import { LIBRARY_TAG, LIKES_LAG } from "@/lib/public-pages"
+import { LIBRARY_TAG } from "@/lib/public-pages"
 import { publicJson } from "@/lib/cdn"
 import { TREND_HALF_LIFE, isDefaultLook, publishWeight, trendScore } from "@/lib/trend"
 
@@ -33,7 +33,7 @@ export async function GET() {
 }
 
 /** Every item's counts, cached until a write marks the library stale
- *  (lib/public-pages), and at most LIKES_LAG behind a like. */
+ *  (lib/public-pages). */
 const sharedStats = unstable_cache(
   async () => {
     // The scene side of scene_uses, so one table can be joined to itself.
@@ -130,7 +130,7 @@ const sharedStats = unstable_cache(
     return out
   },
   ["library-stats"],
-  { tags: [LIBRARY_TAG], revalidate: LIKES_LAG },
+  { tags: [LIBRARY_TAG] },
 )
 
 export const revalidate = 0

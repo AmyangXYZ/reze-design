@@ -44,19 +44,6 @@ export function refreshMakerPages(...handles: (string | null | undefined)[]) {
   for (const handle of new Set(handles)) if (handle) revalidatePath(`/${handle}`)
 }
 
-/** How long the like-ranked reads (the gallery's pages, the library's stats)
- *  may lag a like. Likes clear only the item's own row (refreshItem): clearing
- *  every shared list with each one refetched them all day and kept the
- *  database awake. Seconds, as unstable_cache takes it. */
-export const LIKES_LAG = 600
-
-/** Mark these items' own rows stale and nothing shared: what a like changes
- *  at once (its count on the scene page, your heart); the ranked lists follow
- *  within LIKES_LAG. */
-export function refreshItem(...ids: string[]) {
-  for (const id of new Set(ids)) revalidateTag(itemTag(id), NOW)
-}
-
 /** Mark the shared lists stale, and the rows of the items a write touched. */
 export function refreshLibrary(...ids: string[]) {
   revalidateTag(LIBRARY_TAG, NOW)

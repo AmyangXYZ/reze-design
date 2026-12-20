@@ -8,7 +8,7 @@ import { NextResponse } from "next/server"
 import { and, eq, sql } from "drizzle-orm"
 import { auth } from "@/lib/auth"
 import { hasDatabase, db, schema } from "@/lib/db"
-import { handleOf, refreshItem, refreshMakerPages, refreshPeople } from "@/lib/public-pages"
+import { handleOf, refreshLibrary, refreshMakerPages, refreshPeople } from "@/lib/public-pages"
 import { likeState } from "@/lib/personal-rows"
 
 /**
@@ -81,12 +81,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     .from(schema.libraryItems)
     .where(eq(schema.libraryItems.id, id))
     .limit(1)
-  // Its row now (the scene page's count, everyone's heart state); the ranked
-  // lists and stats within LIKES_LAG. Yours and its owner's reads now: your
-  // liked set, their totals. Other likers' shelves show the count from the
-  // stats, which lag with them.
-  refreshItem(id)
-  refreshPeople(session.user.id, item.ownerId)
+  // The count shows on its owner's rows and page, and on every liker's shelf.
+  const likers = await db.select({ id: schema.likes.userId }).from(schema.likes).where(eq(schema.likes.itemId, id))
+  refreshLibrary(id)
+  refreshPeople(session.user.id, item.ownerId, ...likers.map((l) => l.id))
   refreshMakerPages(await handleOf(item.ownerId))
   return NextResponse.json({ liked, likeCount: row?.likeCount ?? 0 })
 }
