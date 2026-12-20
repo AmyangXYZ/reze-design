@@ -5,10 +5,10 @@ import "server-only"
 // database wakes only when a write marks that person stale (refreshPeople).
 
 import { unstable_cache } from "next/cache"
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm"
 import { db, schema } from "@/lib/db"
-import { presetRows } from "@/lib/library-rows"
-import { stockRows } from "@/lib/stock-rows"
+import { STOCK_OWNED, presetRows } from "@/lib/library-rows"
+import { user } from "@/lib/db/auth-schema"
 import { ITEMS_TAG, PEOPLE_TAG, itemTag, userTag } from "@/lib/public-pages"
 
 /** `read` cached for this person, under their tag and any `tags` beside it. */
@@ -19,7 +19,14 @@ export function personal<T>(userId: string, key: string[], read: () => Promise<T
 /** Your own presets, private ones among them, the ids you liked, and the
  *  folders you keep those in. Rows in
  *  the stock come as ids alone: the editor already has them from the stock
- *  shelf, and the stock account's whole shelf would not fit one cache entry. */
+ *  shelf, and the stock account's whole shelf would not fit one cache entry.
+ *
+ *  Which of yours are stock is asked as ids, here, rather than by reading the
+ *  stock (lib/stock-rows stockRows): Next skips the cache for an unstable_cache
+ *  read inside another one, so read in here, every rebuild of anyone's list (a
+ *  first visit, their own like, a folder change) fetched the whole stock from
+ *  the database, every couple of minutes all day. Your rows are stock when you
+ *  are the stock account and they are public and not deleted, its rule. */
 export const mineRows = (userId: string) =>
   personal(userId, ["mine", "folders"], async () => {
     const [rows, likes, folders, filed, stock] = await Promise.all([
@@ -35,7 +42,19 @@ export const mineRows = (userId: string) =>
         .from(schema.likeFolderItems)
         .innerJoin(schema.likeFolders, eq(schema.likeFolderItems.folderId, schema.likeFolders.id))
         .where(eq(schema.likeFolders.userId, userId)),
-      stockRows(),
+      db
+        .select({ id: schema.libraryItems.id })
+        .from(schema.libraryItems)
+        .leftJoin(user, eq(schema.libraryItems.ownerId, user.id))
+        .where(
+          and(
+            eq(schema.libraryItems.ownerId, userId),
+            ne(schema.libraryItems.kind, "scene"),
+            eq(schema.libraryItems.visibility, "public"),
+            isNull(schema.libraryItems.deletedAt),
+            STOCK_OWNED,
+          ),
+        ),
     ])
     const inStock = new Set(stock.map((r) => r.id))
     return {
