@@ -1890,7 +1890,9 @@ function Stage({
       <Billboard
         key={s.id}
         s={s}
-        className="cover-enter absolute bottom-[calc(17.5rem+9rem)] left-12 flex w-[min(68rem,72vw)] flex-col [text-shadow:var(--white-ink-shadow)]"
+        // Centred in the picture's open height, between the bar (4.25rem)
+        // and the lane (17.5rem).
+        className="cover-enter absolute top-[calc(50%-6.625rem)] left-12 flex w-[min(68rem,72vw)] -translate-y-1/2 flex-col [text-shadow:var(--white-ink-shadow)]"
         {...actions}
       />
       {/* Today's five, the one on the stage lifted and outlined; a pointer
