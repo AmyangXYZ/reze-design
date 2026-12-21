@@ -15,7 +15,7 @@
 // its own collapse does.
 
 import { useCallback, useEffect, useState } from "react"
-import type { FramePreview } from "@/components/editor/render-panel"
+import { keptFrameFromPrefs, writeKeepFrame, type FramePreview, type KeptFrame } from "@/components/editor/render-panel"
 import type { ExportBackground } from "@/lib/export-background"
 
 export function useRenderFraming() {
@@ -34,6 +34,22 @@ export function useRenderFraming() {
     if (p) setLastFrame(p)
   }, [])
 
+  /** The frame held on the canvas after the export panel closes (KeptFrame).
+   *  Not part of activeFrame: publishing frames at a cover's 16:9 over it, and
+   *  it previews no export background or watermark. */
+  const [keptFrame, setKeptFrameState] = useState<KeptFrame | null>(null)
+  // Restored after mount, as the page's other stored state is: the server
+  // paints the canvas full-bleed, and a frame read during the first render
+  // would have the two disagreeing about where the canvas is.
+  useEffect(() => {
+    const id = setTimeout(() => setKeptFrameState(keptFrameFromPrefs()), 0)
+    return () => clearTimeout(id)
+  }, [])
+  const setKeptFrame = useCallback((k: KeptFrame | null) => {
+    setKeptFrameState((was) => (was && k && was.aspect === k.aspect && was.label === k.label ? was : k))
+    writeKeepFrame(k !== null)
+  }, [])
+
   const activeFrame = framePreview ?? (exporting ? lastFrame : null)
   const liveBackground: ExportBackground = activeFrame === null ? "scene" : background
 
@@ -45,12 +61,12 @@ export function useRenderFraming() {
     typeof window === "undefined" ? null : { w: window.innerWidth, h: window.innerHeight },
   )
   useEffect(() => {
-    if (!activeFrame) return
+    if (!activeFrame && !keptFrame) return
     const update = () => setFrameVp({ w: window.innerWidth, h: window.innerHeight })
     update()
     window.addEventListener("resize", update)
     return () => window.removeEventListener("resize", update)
-  }, [activeFrame])
+  }, [activeFrame, keptFrame])
 
   return {
     exporting,
@@ -60,6 +76,8 @@ export function useRenderFraming() {
     framePreview,
     handleFramePreview,
     activeFrame,
+    keptFrame,
+    setKeptFrame,
     liveBackground,
     frameVp,
   }

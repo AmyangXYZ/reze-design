@@ -806,6 +806,7 @@ const DOCK_CONTROLS: {
   { id: "shadow-softness", en: "Shadow softness", zh: "阴影柔和度", row: "light", lightTab: "sun", keywords: ["soft", "penumbra", "overcast", "柔和"], value: (v) => dec2(v.settings.sun.softness ?? 0) },
   { id: "resolution", en: "Resolution", zh: "分辨率", row: "export", keywords: ["1080", "4k", "size", "quality"] },
   { id: "aspect", en: "Aspect ratio", zh: "画面比例", row: "export", keywords: ["16:9", "9:16", "square", "vertical"] },
+  { id: "keep-frame", en: "Keep frame", zh: "保持画框", row: "export", keywords: ["aspect", "vertical", "letterbox", "pin", "画框", "竖屏"] },
   { id: "duration", en: "Export duration", zh: "导出时长", row: "export", keywords: ["length", "range", "seconds"] },
   { id: "green-screen", en: "Green screen", zh: "绿幕", row: "export", keywords: ["chroma", "key", "transparent", "抠像"] },
   { id: "watermark", en: "Watermark", zh: "水印", row: "export", keywords: ["logo", "brand", "author", "name", "signature", "credit", "moving", "作者", "署名"] },
@@ -3113,7 +3114,8 @@ function Lab() {
   // from publish, say) the frame on screen holds, so the picture eases from one
   // frame to the other and never springs back to the window between them.
   const shownFrame =
-    framing.activeFrame ?? (shareOpen || exportOpen ? { aspect: 16 / 9, watermark: null } : null)
+    framing.activeFrame ??
+    (shareOpen || exportOpen ? { aspect: 16 / 9, watermark: null } : framing.keptFrame && { aspect: framing.keptFrame.aspect, watermark: null })
   const framed = shownFrame !== null
   const frameRect =
     shownFrame && framing.frameVp
@@ -7467,7 +7469,7 @@ function Lab() {
     },
     backdrop: shotBackdrop,
     backgroundColor: settings.background.color,
-    aspect: framing.activeFrame?.aspect ?? 16 / 9,
+    aspect: framing.activeFrame?.aspect ?? framing.keptFrame?.aspect ?? 16 / 9,
     defaults: (({ state }) => ({
       settings: state.settings,
       camera: state.camera,
@@ -8931,6 +8933,8 @@ function Lab() {
         if (v) setExportedOnce(true)
       }}
       onFramePreviewChange={framing.handleFramePreview}
+      keptFrame={framing.keptFrame}
+      onKeptFrameChange={framing.setKeptFrame}
       onProgressChange={setExportProgress}
       rasterLyricsAt={rasterLyricsAt}
       // Only the MOVING ones: a still card is already in its texture and
@@ -9263,6 +9267,19 @@ function Lab() {
             <AccountButton onOpenLibrary={openForAccount}>
               {() => (
             <div className="pointer-events-auto flex h-8 shrink-0 items-center gap-2">
+              {/* A kept frame names its ratio beside the export's door, and
+                  lets the frame go when clicked. */}
+              {mounted && framing.keptFrame && !exportOpen && !framing.exporting && (
+                <Button
+                  variant="bare"
+                  onClick={() => framing.setKeptFrame(null)}
+                  title={t.render.releaseFrame}
+                  aria-label={t.render.releaseFrame}
+                  className="ml-3 flex h-8 items-center font-mono text-xs text-foreground tabular-nums"
+                >
+                  {framing.keptFrame.label}
+                </Button>
+              )}
               {/* The finished file is first class, so its door stands beside
                   Share at all times; a running export reports here. */}
               <Button

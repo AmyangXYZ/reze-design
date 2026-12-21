@@ -125,6 +125,8 @@ type ExportPrefs = {
   markItalic: boolean
   /** The watermark's settings unfolded under its switch. */
   markOpen: boolean
+  /** The frame stays on the canvas after the panel closes (see KeptFrame). */
+  keepFrame: boolean
 }
 const EXPORT_DEFAULTS: ExportPrefs = {
   aspect: "2.39:1",
@@ -141,6 +143,7 @@ const EXPORT_DEFAULTS: ExportPrefs = {
   markOpacity: MARK_OPACITY_DEFAULT,
   markItalic: false,
   markOpen: false,
+  keepFrame: false,
 }
 
 function readExportPrefs(): ExportPrefs {
@@ -164,6 +167,7 @@ function readExportPrefs(): ExportPrefs {
       markOpacity: typeof p.markOpacity === "number" ? Math.min(1, Math.max(0.1, p.markOpacity)) : MARK_OPACITY_DEFAULT,
       markItalic: p.markItalic === true,
       markOpen: p.markOpen === true,
+      keepFrame: p.keepFrame === true,
     }
   } catch {
     return EXPORT_DEFAULTS
@@ -196,6 +200,29 @@ const DIMS: Record<Aspect, Record<Quality, [number, number]>> = {
   "4:3": { "1080p": [1440, 1080], "1440p": [1920, 1440], "4k": [2880, 2160] },
   // The 35mm still frame: a photo's shape, for stills and prints.
   "3:2": { "1080p": [1620, 1080], "1440p": [2160, 1440], "4k": [3240, 2160] },
+}
+
+/**
+ * The export's frame, kept on the canvas once the panel closes.
+ *
+ * Composing a vertical shot means picking effects and looks with the frame in
+ * view, and those live in the libraries the export panel makes way for. Closing
+ * it used to spring the canvas back to the window, so every look was judged at
+ * the wrong shape and the shot jumped each time. Kept, the canvas stays the
+ * frame until the ratio on the cover is clicked.
+ */
+export type KeptFrame = { aspect: number; label: Aspect }
+
+export function keptFrameFromPrefs(): KeptFrame | null {
+  const p = readExportPrefs()
+  if (!p.keepFrame) return null
+  const [w, h] = DIMS[p.aspect][p.quality]
+  return { aspect: w / h, label: p.aspect }
+}
+
+export function writeKeepFrame(on: boolean): void {
+  if (typeof window === "undefined") return
+  writeExportPrefs({ ...readExportPrefs(), keepFrame: on })
 }
 
 /** The export's frame in pixels, as last chosen: what an overlay's exact size
@@ -425,6 +452,8 @@ export const RenderPanel = memo(function RenderPanel({
   onBackgroundChange,
   onExportingChange,
   onFramePreviewChange,
+  keptFrame,
+  onKeptFrameChange,
   onProgressChange,
   rasterLyricsAt,
   planes,
@@ -468,6 +497,9 @@ export const RenderPanel = memo(function RenderPanel({
   onExportingChange: (exporting: boolean) => void
   /** Live framing (see FramePreview) — null when this tab closes. */
   onFramePreviewChange: (preview: FramePreview | null) => void
+  /** The frame held on the canvas once this panel closes, null when none. */
+  keptFrame: KeptFrame | null
+  onKeptFrameChange: (kept: KeptFrame | null) => void
   /** Mirrors the export progress out, for hosts that show it while the panel is hidden. */
   onProgressChange?: (p: ExportProgress | null) => void
   /** Re-rasterise the lyric sheet for a height it is about to be drawn at. The
@@ -531,7 +563,9 @@ export const RenderPanel = memo(function RenderPanel({
   // Written on change, not on export: someone who sets up a frame and then walks
   // away should find it there next time, whether or not they rendered anything.
   useEffect(() => {
-    writeExportPrefs({ aspect, quality, watermark, bitrate, codec, fps, markName, markPlace, markMoving, markColor, markSize, markOpacity, markItalic, markOpen })
+    writeExportPrefs({ aspect, quality, watermark, bitrate, codec, fps, markName, markPlace, markMoving, markColor, markSize, markOpacity, markItalic, markOpen, keepFrame: readExportPrefs().keepFrame })
+    // keepFrame is the page's to write (writeKeepFrame): it restores the kept
+    // frame a moment after mount, and this panel's first write would land first.
   }, [aspect, quality, watermark, bitrate, codec, fps, markName, markPlace, markMoving, markColor, markSize, markOpacity, markItalic, markOpen])
   // What the frame gets: none on a compositing handoff, where the picture
   // goes on to be composited and a mark would be baked into the plate.
@@ -617,6 +651,13 @@ export const RenderPanel = memo(function RenderPanel({
   const segEnd = endParsed !== null && endParsed > segStart ? Math.min(endParsed, animDuration) : animDuration
   const segDuration = Math.max(0, segEnd - segStart)
   const canRender = !!animName && segDuration > 0 && !exporting
+
+  // A kept frame follows the ratio picked here, so closing the panel after
+  // changing it keeps the frame last shown.
+  const kept = keptFrame !== null
+  useEffect(() => {
+    if (kept) onKeptFrameChange({ aspect: width / height, label: aspect })
+  }, [kept, width, height, aspect, onKeptFrameChange])
 
   // While this tab is open, the viewport frames the shot live
   useEffect(() => {
@@ -933,6 +974,13 @@ export const RenderPanel = memo(function RenderPanel({
                 ))}
               </SelectContent>
             </Select>
+          </Row>
+          <Row label={t.render.keepFrame}>
+            <Switch
+              checked={kept}
+              onCheckedChange={(on) => onKeptFrameChange(on ? { aspect: width / height, label: aspect } : null)}
+              className="scale-75"
+            />
           </Row>
           <Row label={t.render.quality}>
             <Select value={quality} onValueChange={(v) => setQuality(v as Quality)} disabled={exporting}>
