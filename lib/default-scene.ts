@@ -61,12 +61,12 @@ const DEMO = "https://assets.reze.one/demo/demo-cat"
 // application/octet-stream, which Cloudflare never compresses.
 // The cast, shared by every site rather than copied into each one's folder.
 //
-// The path is the version and the model is always `reze.pmx`: `reze-v10` is the
-// reworked model. 14 of her 16 maps are WebP (scripts/model-textures-to-webp.mjs),
-// lossless on the ones that carry real transparency; the small thigh_socks and
-// Brow maps stay PNG, which is smaller. The PMX is stored gzipped
+// The path is the version and the model is always `reze.pmx`: `reze-v12` is the
+// model with her body and outfit maps packed into one atlas: 11 maps, 0.8MB.
+// 9 of them are WebP (scripts/model-textures-to-webp.mjs); the small thigh_socks
+// and Brow maps stay PNG, which is smaller. The PMX is stored gzipped
 // (r2-upload-demo.mjs --gzip), 2.9MB on disk and 1.5MB on the wire.
-const MODEL = "https://assets.reze.one/demo/reze-v10"
+const MODEL = "https://assets.reze.one/demo/reze-v12"
 
 const DEMO_SCENE_DOC: SceneDoc = {
   version: 2,
