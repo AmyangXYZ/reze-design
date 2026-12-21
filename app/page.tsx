@@ -10505,6 +10505,9 @@ function Lab() {
                     onSetNormal={(name, change) => setMaterialNormal(inspected.id, name, change)}
                     looksSaved={looksSaved}
                     onToggleSavedLooks={inspectedLooksKey ? toggleSavedLooks : undefined}
+                    styles={lookPacks().map((p) => ({ id: p.id, name: lookPackName(p, uiLocale) }))}
+                    style={activePack}
+                    onSelectStyle={(id) => applyLookPack(id as LookPack)}
                   />
                 </div>
               ) : (

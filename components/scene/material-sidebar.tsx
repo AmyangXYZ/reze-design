@@ -7,6 +7,7 @@ import type { StyleGroup } from "reze-engine"
 import { Bookmark, BookmarkCheck, ChevronDown, ChevronRight, Circle, Eye, EyeOff, FolderPlus, Mountain, Pencil, Trash2, Workflow } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { QuickPick } from "@/components/scene/quick-pick"
 import {
   ContextMenu,
   ContextMenuContent,
@@ -84,6 +85,9 @@ export const MaterialsPanel = memo(function MaterialsPanel({
   onSetNormal,
   looksSaved,
   onToggleSavedLooks,
+  styles,
+  style,
+  onSelectStyle,
   dense,
 }: {
   /** All loaded models — the strip only renders with 2+. The panel body always shows the ACTIVE */
@@ -121,6 +125,13 @@ export const MaterialsPanel = memo(function MaterialsPanel({
   /** Save the grouping for this model's next upload, or forget it when it is
    *  the saved one. Optional: a host without saved looks hides the button. */
   onToggleSavedLooks?: () => void
+  /** The rendering styles, by id and shown name. */
+  styles?: { id: string; name: string }[]
+  /** The style the scene wears; null when it wears none whole. */
+  style?: string | null
+  /** Switch rendering style. It restyles the whole scene: every model's
+   *  groups, the tone transform and the world. */
+  onSelectStyle?: (id: string) => void
   /** Trim the outer vertical padding. The default 3.5 rhythm exists to line the
    *  panel up with the Scene tab inside the dock; a panel that is a surface of
    *  its own already has the header's rule and its own rounded edge doing that
@@ -372,6 +383,17 @@ export const MaterialsPanel = memo(function MaterialsPanel({
           ))}
         </div>
       )}
+      {styles && onSelectStyle && (
+        <div className="mx-4 mb-0.5 flex h-6 min-w-0 shrink-0 items-center justify-between gap-2">
+          <span className="shrink-0 text-xs">{t.brand.style}</span>
+          <QuickPick
+            value={style ?? null}
+            items={styles.map((s) => ({ id: s.id, label: s.name }))}
+            onPick={onSelectStyle}
+            placeholder={t.lab.ctl.none}
+          />
+        </div>
+      )}
       {/* ── Section toolbar (VSCode explorer header): create, and the saved-looks switch ── */}
       {/* Same px-4 gutter and 3.5 vertical rhythm as the Scene tab, so the two panels line up */}
       <div
@@ -429,7 +451,7 @@ export const MaterialsPanel = memo(function MaterialsPanel({
           <div
             ref={listRef}
             className={cn(
-              "px-4 pt-2",
+              "px-4 pt-0.5",
               // The list scrolls under the model tabs and the toolbar. Off the
               // cover it is contained, so a panel's end does not scroll the page.
               "no-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto",
