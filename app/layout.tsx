@@ -106,6 +106,8 @@ export default function RootLayout({
       // attribute, and the class is what older/other translators look for.
       translate="no"
       className={`dark notranslate ${geistSans.variable} ${geistMono.variable} ${display.variable} ${lyricJa.variable} ${lyricZh.variable} h-full antialiased`}
+      // BootGroundScript sets --boot-ground here before React hydrates.
+      suppressHydrationWarning
     >
       <head>
         {/* Before any of the app's code: recovers a page whose chunks did not
