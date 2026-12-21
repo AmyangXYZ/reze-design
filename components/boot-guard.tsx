@@ -87,3 +87,21 @@ export function BootGuardScript() {
 }
 
 const noSubscribe = () => () => {}
+
+/** Where the editor leaves the open scene's ground colour (see GROUND). */
+export const GROUND_KEY = "reze-design.ground"
+
+/**
+ * The last scene's ground, painted before any of the app's code runs.
+ *
+ * The page's first frame is the server's, which cannot know the scene stored
+ * in this browser, so it painted the demo's lavender and a black scene
+ * flashed it on every refresh. The editor writes the open scene's ground here;
+ * this puts it in --boot-ground, which <body> and the editor's first pass read.
+ */
+const GROUND = `try{var g=localStorage.getItem("${GROUND_KEY}");if(g&&/^#[0-9a-f]{6}$/i.test(g))document.documentElement.style.setProperty("--boot-ground",g)}catch(e){}`
+
+export function BootGroundScript() {
+  const fromServer = useSyncExternalStore(noSubscribe, () => false, () => true)
+  return fromServer ? <script id="boot-ground" dangerouslySetInnerHTML={{ __html: GROUND }} /> : null
+}

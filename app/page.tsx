@@ -157,6 +157,7 @@ import { ClipEditor, type ClipEditKind } from "@/context/clip-editor"
 import { primeClipDensity, useAudioPeaks } from "@/hooks/use-lane-graphs"
 import { useEngine } from "@/hooks/use-engine"
 import { useRenderFraming } from "@/hooks/use-render-framing"
+import { GROUND_KEY } from "@/components/boot-guard"
 import { useSceneCast, useSceneSync } from "@/hooks/use-scene-sync"
 import { useOverlays } from "@/hooks/use-overlays"
 import { seedMusic, servedUrl, useSceneMedia, type BgSlot } from "@/hooks/use-scene-media"
@@ -9055,6 +9056,18 @@ function Lab() {
     : isCompositingBackground(framing.liveBackground)
       ? "#000"
       : settings.background.color
+  // Painted on the next load before any code runs (BootGroundScript), so a
+  // refresh opens on this scene's colour rather than flashing the demo's.
+  useEffect(() => {
+    if (!mounted) return
+    try {
+      localStorage.setItem(GROUND_KEY, settings.background.color)
+    } catch {
+      // Storage blocked: the next load opens on the build's colour.
+    }
+  }, [mounted, settings.background.color])
+  // Before mount, the ground the boot script found (the server cannot know it).
+  const bootGround = mounted ? sceneGround : `var(--boot-ground, ${sceneGround})`
   useCoverInk(
     coverRef,
     canvasRef,
@@ -9098,10 +9111,10 @@ function Lab() {
       // colour lands a tick later.
       style={{
         // Framed for an export, what lies outside the frame is a black matte.
-        backgroundColor: frameRect ? "#000" : sceneGround,
+        backgroundColor: frameRect ? "#000" : bootGround,
         // The cover's ink is tinted toward it (globals.css) until the frame
         // sampler takes over.
-        ["--scene-bg" as string]: sceneGround,
+        ["--scene-bg" as string]: bootGround,
         // The docks' backing (globals.css, "The backing"), 0 to 1.
         ["--cover-backing" as string]: backing / 100,
       }}

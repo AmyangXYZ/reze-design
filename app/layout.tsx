@@ -1,4 +1,4 @@
-import { BootGuardScript } from "@/components/boot-guard"
+import { BootGroundScript, BootGuardScript } from "@/components/boot-guard"
 import { BootSlowNote } from "@/components/boot-note"
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Instrument_Serif, Noto_Serif_SC, Shippori_Mincho } from "next/font/google";
@@ -111,13 +111,15 @@ export default function RootLayout({
         {/* Before any of the app's code: recovers a page whose chunks did not
             arrive, and says so when the connection is slow (boot-guard). */}
         <BootGuardScript />
+        <BootGroundScript />
       </head>
       <body
         className="min-h-full flex flex-col text-foreground"
-        // The colour this build boots into — the demo's, or the empty scene's,
-        // whichever DEFAULT_SCENE_DOC resolves to. Painted before a line of React
-        // exists, so the first frame is already the right colour.
-        style={{ backgroundColor: DEFAULT_SCENE_DOC.settings.background.color }}
+        // The last open scene's ground (BootGroundScript), else the colour this
+        // build boots into — the demo's, or the empty scene's, whichever
+        // DEFAULT_SCENE_DOC resolves to. Painted before a line of React exists,
+        // so the first frame is already the right colour.
+        style={{ backgroundColor: `var(--boot-ground, ${DEFAULT_SCENE_DOC.settings.background.color})` }}
       >
         <NoNativeContextMenu />
         <NoStickyFocus />
