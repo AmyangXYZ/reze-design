@@ -653,9 +653,13 @@ export function glbToStage(buffer: ArrayBuffer, glbPath: string): GlbStage {
     const m: GltfMaterial = run.material >= 0 ? (g.materials?.[run.material] ?? {}) : {}
     const ex = reze<RezeMaterial>(m) ?? {}
     const wanted = m.name || `material_${run.material}`
+    // Its maps are files named for it (maps/<fileSafe(name)>_N…), and a name
+    // in Chinese is all underscores there: two materials of one length (远山 ·
+    // 雾中群峰, 湖石 · 斑驳岩面) wrote one file, and the hills wore the rocks'
+    // glow. So a name is free only when its file name is.
     let name = wanted
-    for (let n = 2; taken.has(name); n++) name = `${wanted} ${n}`
-    taken.add(name)
+    for (let n = 2; taken.has(fileSafe(name).toLowerCase()); n++) name = `${wanted} ${n}`
+    taken.add(fileSafe(name).toLowerCase())
     const pbr = m.pbrMetallicRoughness ?? {}
     const factor = pbr.baseColorFactor ?? [1, 1, 1, 1]
     const alphaMode = m.alphaMode ?? "OPAQUE"

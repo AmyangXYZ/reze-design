@@ -43,7 +43,12 @@
 #     the lights inside it. A volume-only object itself would export as a
 #     solid box, so it is left out.
 #   - Base and glow colours made by nodes (a Voronoi, a noise, a ramp) are
-#     baked by Cycles into pictures, which glTF can carry.
+#     baked by Cycles into pictures, which glTF can carry, on atlases by
+#     object size so a lake does not take a pavilion's texels.
+#   - A surface mixed from several shaders (a mist's Emission over far hills
+#     by camera distance, a leaf's Diffuse with Translucent, a cut-out's
+#     Transparent) is written as the one Principled glTF has, what it asks of
+#     the eye answered from where the cast stands.
 #   - Textures as WebP (about five times smaller); --png / the option keeps PNG.
 #   - A grade, ambient, fog or ground shadow a Unity stage build stored on the
 #     scene (scene["reze"]) is carried through.
@@ -56,7 +61,7 @@
 bl_info = {
     "name": "REZE DESIGN Stage Export",
     "author": "AmyangXYZ <amyang.xyz@gmail.com>",
-    "version": (1, 1, 0),
+    "version": (1, 1, 1),
     "blender": (4, 2, 0),
     "location": "File > Export > REZE DESIGN Stage (.glb)",
     "description": "Export the scene as a reze-design stage: lights, world, haze, glow, particles",
@@ -809,6 +814,437 @@ def _emission_surfaces(notes):
     return set(done)
 
 
+# ── Seen from where the cast stands ──
+#
+# A material can ask where the eye is: Camera Data's distance (a mist painted
+# onto far hills), Geometry's Incoming (a glow toward the sun), the Light
+# Path's Is Camera Ray (a mist the eye sees and no lamp does). A bake has no
+# eye, and glTF no such nodes. Each is answered from where the cast stands,
+# which is where a stage is looked at from: the distance to that point, the
+# direction to it, and a camera ray for every ray.
+
+
+def _seen_from_the_cast(notes):
+    cast = (0.0, 0.0, PROBE_HEIGHT)
+    done = []
+    for mat in bpy.data.materials:
+        if not _mixed(mat):
+            continue
+        nt = mat.node_tree
+        made = {}
+
+        def position():
+            if "geo" not in made:
+                made["geo"] = nt.nodes.new("ShaderNodeNewGeometry")
+            return made["geo"].outputs["Position"]
+
+        def distance():
+            if "distance" not in made:
+                n = made["distance"] = nt.nodes.new("ShaderNodeVectorMath")
+                n.operation = "DISTANCE"
+                nt.links.new(position(), n.inputs[0])
+                n.inputs[1].default_value = cast
+            return made["distance"].outputs["Value"]
+
+        def incoming():
+            if "incoming" not in made:
+                to = nt.nodes.new("ShaderNodeVectorMath")
+                to.operation = "SUBTRACT"
+                to.inputs[0].default_value = cast
+                nt.links.new(position(), to.inputs[1])
+                n = made["incoming"] = nt.nodes.new("ShaderNodeVectorMath")
+                n.operation = "NORMALIZE"
+                nt.links.new(to.outputs["Vector"], n.inputs[0])
+            return made["incoming"].outputs["Vector"]
+
+        def number(v):
+            if v not in made:
+                made[v] = nt.nodes.new("ShaderNodeValue")
+                made[v].outputs[0].default_value = v
+            return made[v].outputs[0]
+
+        def rewire(out, source):
+            for link in list(out.links):
+                to = link.to_socket
+                nt.links.remove(link)
+                nt.links.new(source(), to)
+
+        seen_only = False
+        for n in list(nt.nodes):
+            if n.type == "CAMERA":
+                for name in ("View Distance", "View Z Depth"):
+                    if n.outputs[name].links:
+                        rewire(n.outputs[name], distance)
+            elif n.type == "NEW_GEOMETRY":
+                if n.outputs["Incoming"].links:
+                    rewire(n.outputs["Incoming"], incoming)
+            elif n.type == "LIGHT_PATH":
+                for out in n.outputs:
+                    if out.links and out.name.startswith("Is "):
+                        eye = out.name == "Is Camera Ray"
+                        seen_only = seen_only or eye
+                        rewire(out, lambda v=1.0 if eye else 0.0: number(v))
+        if made:
+            done.append(mat.name)
+        if seen_only:
+            # what the Light Path shows the eye alone lights nothing: its glow
+            # is no lamp (_glow_lamps)
+            r = dict(mat.get("reze") or {})
+            r["lamp"] = False
+            mat["reze"] = r
+    if done:
+        note(notes, f"view-dependent nodes (camera distance, incoming, light path) answered from where the cast stands: {', '.join(sorted(done))}")
+
+
+# ── Mixed surfaces: several shaders, written as the one glTF has ──
+#
+# glTF has one surface, Principled's. A surface mixed from several shaders —
+# a mist's Emission over far hills by their distance, a leaf's Diffuse with
+# its Translucent, a cut-out's Transparent by a picture's alpha — reads to
+# glTF as nothing: the hills went out white and glowing, the leaves black
+# with no picture. The mix is folded into one Principled: its base colour and
+# glow the two sides' by the mix's factor, a Transparent side its alpha. What
+# nodes then make of them the colour bake (_baked_colours) puts in pictures.
+
+_FOLDS = ("BSDF_PRINCIPLED", "BSDF_DIFFUSE", "BSDF_TRANSLUCENT", "EMISSION")
+
+
+def _clear(node):
+    return node is not None and node.type == "BSDF_TRANSPARENT" and not node.inputs["Color"].links \
+        and min(tuple(node.inputs["Color"].default_value)[:3]) > 0.999
+
+
+def _folds(node, depth=0):
+    """Whether a shader is one this can write as a Principled."""
+    if node is None or depth > 8:
+        return False
+    if node.type in _FOLDS:
+        return not (node.type in ("EMISSION", "BSDF_PRINCIPLED")
+                    and node.inputs["Strength" if node.type == "EMISSION" else "Emission Strength"].links)
+    if node.type == "MIX_SHADER":
+        a, b = _linked_from(node.inputs[1])[0], _linked_from(node.inputs[2])[0]
+        if _clear(a) or _clear(b):
+            return _folds(b if _clear(a) else a, depth + 1)
+        return _folds(a, depth + 1) and _folds(b, depth + 1)
+    if node.type == "ADD_SHADER":
+        a, b = _linked_from(node.inputs[0])[0], _linked_from(node.inputs[1])[0]
+        return _folds(a, depth + 1) and _folds(b, depth + 1) and "EMISSION" in (a.type, b.type)
+    return False
+
+
+def _feed(sock):
+    """An input as (the output feeding it or None, its own value)."""
+    v = sock.default_value
+    return (sock.links[0].from_socket if sock.links else None, tuple(v) if hasattr(v, "__len__") else float(v))
+
+
+def _put(nt, sock, feed):
+    for link in list(sock.links):
+        nt.links.remove(link)
+    if feed[0] is not None:
+        nt.links.new(feed[0], sock)
+    else:
+        sock.default_value = feed[1]
+
+
+def _blend(nt, fac, a, b, colour, kind="MIX"):
+    """a·(1 − f) + b·f (or a·b, a + b) of two feeds, as a feed: a constant
+    where all three are, else a Mix node."""
+    if fac[0] is None and a[0] is None and b[0] is None:
+        f = min(1.0, max(0.0, fac[1]))
+        op = {"MIX": lambda x, y: x * (1 - f) + y * f, "MULTIPLY": lambda x, y: x * y, "ADD": lambda x, y: x + y}[kind]
+        return (None, tuple(op(x, y) for x, y in zip(a[1][:3], b[1][:3])) + (1.0,)) if colour else (None, op(a[1], b[1]))
+    if kind == "MIX" and fac[0] is None and (fac[1] <= 0 or fac[1] >= 1):
+        return a if fac[1] <= 0 else b
+    if kind == "MIX" and a == b:
+        return a    # both sides the same: nothing to mix
+    n = nt.nodes.new("ShaderNodeMix")
+    n.data_type = "RGBA" if colour else "FLOAT"
+    if colour:
+        n.blend_type = kind
+        n.clamp_result = False
+    elif kind != "MIX":
+        # a float Mix only mixes: a product is a Math node
+        nt.nodes.remove(n)
+        n = nt.nodes.new("ShaderNodeMath")
+        n.operation = kind
+        _put(nt, n.inputs[0], a)
+        _put(nt, n.inputs[1], b)
+        return (n.outputs[0], None)
+    n.clamp_factor = True
+    _put(nt, n.inputs[0], fac)
+    _put(nt, n.inputs[6 if colour else 2], a)
+    _put(nt, n.inputs[7 if colour else 3], b)
+    return (n.outputs[2 if colour else 0], None)
+
+
+_BLACK = (None, (0.0, 0.0, 0.0, 1.0))
+_ONE = (None, 1.0)
+
+
+def _glow_feed(nt, bsdf):
+    """A Principled's glow, colour × strength, as a feed."""
+    s = bsdf.inputs["Emission Strength"].default_value
+    if s <= 0:
+        return _BLACK
+    return _blend(nt, _ONE, _feed(bsdf.inputs["Emission Color"]), (None, (s, s, s, 1.0)), True, "MULTIPLY")
+
+
+def _set_glow(nt, bsdf, glow):
+    _put(nt, bsdf.inputs["Emission Color"], glow)
+    bsdf.inputs["Emission Strength"].default_value = 0.0 if glow[0] is None and max(glow[1][:3]) <= 0 else 1.0
+
+
+def _one_principled(nt, node, unlit):
+    """The Principled that stands for a shader (_folds says it can); `unlit`
+    collects those made from an Emission, which have no surface of their own."""
+    t = node.type
+    if t == "BSDF_PRINCIPLED":
+        return node
+    if t in ("BSDF_DIFFUSE", "BSDF_TRANSLUCENT", "EMISSION"):
+        p = nt.nodes.new("ShaderNodeBsdfPrincipled")
+        p.inputs["Roughness"].default_value = 1.0
+        p.inputs["Specular IOR Level"].default_value = 0.0
+        if t == "EMISSION":
+            p.inputs["Base Color"].default_value = (0.0, 0.0, 0.0, 1.0)
+            _put(nt, p.inputs["Emission Color"], _feed(node.inputs["Color"]))
+            p.inputs["Emission Strength"].default_value = node.inputs["Strength"].default_value
+            unlit.add(p)
+        else:
+            # light through a leaf is the leaf's colour: its Translucent is
+            # its surface seen from behind
+            _put(nt, p.inputs["Base Color"], _feed(node.inputs["Color"]))
+            if node.inputs["Normal"].links:
+                nt.links.new(node.inputs["Normal"].links[0].from_socket, p.inputs["Normal"])
+        return p
+    if t == "ADD_SHADER":
+        a = _one_principled(nt, _linked_from(node.inputs[0])[0], unlit)
+        b = _one_principled(nt, _linked_from(node.inputs[1])[0], unlit)
+        keep, other = (b, a) if a in unlit and b not in unlit else (a, b)
+        _set_glow(nt, keep, _blend(nt, _ONE, _glow_feed(nt, keep), _glow_feed(nt, other), True, "ADD"))
+        return keep
+    fac = _feed(node.inputs[0])
+    na, nb = _linked_from(node.inputs[1])[0], _linked_from(node.inputs[2])[0]
+    if _clear(na) or _clear(nb):
+        # a Transparent side is what the other does not cover
+        p = _one_principled(nt, nb if _clear(na) else na, unlit)
+        cover = fac if _clear(na) else _blend(nt, fac, _ONE, (None, 0.0), False)
+        alpha = _feed(p.inputs["Alpha"])
+        _put(nt, p.inputs["Alpha"], cover if alpha == _ONE else _blend(nt, _ONE, alpha, cover, False, "MULTIPLY"))
+        return p
+    a, b = _one_principled(nt, na, unlit), _one_principled(nt, nb, unlit)
+    keep = b if a in unlit and b not in unlit else a
+    base = _blend(nt, fac, _feed(a.inputs["Base Color"]), _feed(b.inputs["Base Color"]), True)
+    glow = _blend(nt, fac, _glow_feed(nt, a), _glow_feed(nt, b), True)
+    alpha = _blend(nt, fac, _feed(a.inputs["Alpha"]), _feed(b.inputs["Alpha"]), False)
+    if a not in unlit and b not in unlit:
+        for key in ("Roughness", "Metallic"):
+            _put(nt, keep.inputs[key], _blend(nt, fac, _feed(a.inputs[key]), _feed(b.inputs[key]), False))
+    elif a in unlit and b in unlit:
+        unlit.add(keep)
+    _put(nt, keep.inputs["Base Color"], base)
+    _set_glow(nt, keep, glow)
+    _put(nt, keep.inputs["Alpha"], alpha)
+    return keep
+
+
+def _mixed(mat):
+    """A material whose surface is a mix this folds: a Mix or Add Shader that
+    is more than one shader over a Transparent, which glTF's exporter and the
+    sheets and sheer surfaces above already read."""
+    if not mat.users or not mat.node_tree or _volume_only(mat) or _haze_card(mat):
+        return False
+    node = _surface(mat)
+    if node is None or node.type not in ("MIX_SHADER", "ADD_SHADER") or not _folds(node):
+        return False
+    if node.type == "MIX_SHADER":
+        a, b = _linked_from(node.inputs[1])[0], _linked_from(node.inputs[2])[0]
+        if (_clear(a) and b.type in ("BSDF_PRINCIPLED", "EMISSION")) or (_clear(b) and a.type in ("BSDF_PRINCIPLED", "EMISSION")):
+            return False
+    return True
+
+
+def _mixed_surfaces(notes):
+    done = []
+    for mat in bpy.data.materials:
+        if not _mixed(mat):
+            continue
+        node = _surface(mat)
+        nt = mat.node_tree
+        bsdf = _one_principled(nt, node, set())
+        out = _output(mat)
+        for link in list(out.inputs["Surface"].links):
+            nt.links.remove(link)
+        nt.links.new(bsdf.outputs[0], out.inputs["Surface"])
+        done.append(mat.name)
+    if done:
+        note(notes, f"mixed surfaces (shaders mixed by a factor) written as one Principled, their colours and glow mixed by it: {', '.join(sorted(done))}")
+    return set(done)
+
+
+# ── Tinted pictures: a picture times what nodes make ──
+#
+# A material with a picture keeps the picture's UVs, so its colours cannot be
+# baked into an atlas of their own. Where its base colour is the picture
+# times something nodes make (a colour attribute's tint, a mist's dimming),
+# glTF can say picture × one colour: the nodes' mean over the object, baked
+# by Cycles to its vertices with the picture held white. A glow made by nodes
+# goes out as its mean the same way. An object each gets its own copy of the
+# material, since a mist dims a far ring of trees more than the ones ashore.
+
+TINT_OBJECTS = 16   # objects wearing one material that each get their own mean
+
+
+def _upstream(socket, seen=None):
+    """Every node feeding a socket."""
+    seen = seen if seen is not None else {}
+    for link in socket.links:
+        n = link.from_node
+        if n.name not in seen:
+            seen[n.name] = n
+            for i in n.inputs:
+                _upstream(i, seen)
+    return list(seen.values())
+
+
+def _surface_mean(scene, ob, mat, source):
+    """The mean of a colour output over `ob`'s faces that wear `mat`."""
+    import numpy as np
+    nt = mat.node_tree
+    out = _output(mat)
+    held = out.inputs["Surface"].links[0].from_socket
+    em = nt.nodes.new("ShaderNodeEmission")
+    nt.links.new(source, em.inputs["Color"])
+    nt.links.new(em.outputs[0], out.inputs["Surface"])
+    dg = bpy.context.evaluated_depsgraph_get()
+    cp = bpy.data.objects.new("reze_mean_part", bpy.data.meshes.new_from_object(ob.evaluated_get(dg)))
+    cp.matrix_world = ob.matrix_world
+    scene.collection.objects.link(cp)
+    me = cp.data
+    attr = me.color_attributes.new("reze_mean", "FLOAT_COLOR", "POINT")
+    me.color_attributes.active_color = attr
+    for o in scene.objects:
+        o.select_set(False)
+    cp.select_set(True)
+    bpy.context.view_layer.objects.active = cp
+    c = scene.cycles
+    keep = (scene.render.engine, c.samples)
+    try:
+        scene.render.engine = "CYCLES"
+        c.samples = 4
+        bpy.ops.object.bake(type="EMIT", target="VERTEX_COLORS")
+        px = np.empty(len(me.vertices) * 4, dtype=np.float32)
+        me.color_attributes["reze_mean"].data.foreach_get("color", px)
+        idx = {i for i, s in enumerate(cp.material_slots) if s.material == mat}
+        verts = sorted({v for p in me.polygons if p.material_index in idx for v in p.vertices})
+        return px.reshape(-1, 4)[verts, :3].astype(np.float64).mean(0) if verts else None
+    finally:
+        scene.render.engine, c.samples = keep
+        bpy.data.objects.remove(cp)
+        bpy.data.meshes.remove(me)
+        nt.links.new(held, out.inputs["Surface"])
+        nt.nodes.remove(em)
+
+
+def _tinted_pictures(scene, notes, only):
+    done = []
+    for mat in list(bpy.data.materials):
+        if mat.name not in only or not mat.users or not mat.node_tree:
+            continue
+        bsdf = _surface(mat)
+        if bsdf is None or bsdf.type != "BSDF_PRINCIPLED":
+            continue
+        if not any(n.type == "TEX_IMAGE" for n in mat.node_tree.nodes):
+            continue
+        base, glow = bsdf.inputs["Base Color"], bsdf.inputs["Emission Color"]
+        tint = _from_nodes(base)
+        lit = _from_nodes(glow) and bsdf.inputs["Emission Strength"].default_value > 0
+        if not tint and not lit:
+            continue
+        pictures = [n for n in _upstream(base) if n.type == "TEX_IMAGE" and n.image and _uv_vector_ok(n)] if tint else []
+        if len(pictures) > 1:
+            continue    # two pictures mixed: no one picture to tint
+        obs = [ob for ob in scene.objects if ob.type == "MESH" and ob.visible_get() and not ob.hide_render and ob.data.polygons
+               and any(s.material == mat for s in ob.material_slots)]
+        if not obs:
+            continue
+        each = [(obs[0], mat)]
+        for ob in obs[1:] if len(obs) <= TINT_OBJECTS else []:
+            m = mat.copy()
+            for slot in ob.material_slots:
+                if slot.material == mat:
+                    slot.material = m
+            each.append((ob, m))
+        for ob, m in each:
+            nt = m.node_tree
+            b = _surface(m)
+            base, glow = b.inputs["Base Color"], b.inputs["Emission Color"]
+            if lit:
+                mean = _surface_mean(scene, ob, m, glow.links[0].from_socket)
+                if mean is not None:
+                    top = max(float(mean.max()), 1e-6) * b.inputs["Emission Strength"].default_value
+                    _put(nt, glow, (None, tuple(float(v) for v in mean / max(float(mean.max()), 1e-6)) + (1.0,)))
+                    b.inputs["Emission Strength"].default_value = top
+            if tint:
+                pic = next((n for n in nt.nodes if pictures and n.name == pictures[0].name), None)
+                white = nt.nodes.new("ShaderNodeRGB")
+                white.outputs[0].default_value = (1.0, 1.0, 1.0, 1.0)
+                moved = []
+                if pic is not None:
+                    for link in list(pic.outputs["Color"].links):
+                        moved.append(link.to_socket)
+                        nt.links.remove(link)
+                        nt.links.new(white.outputs[0], moved[-1])
+                mean = _surface_mean(scene, ob, m, base.links[0].from_socket)
+                for to in moved:
+                    nt.links.new(pic.outputs["Color"], to)
+                nt.nodes.remove(white)
+                if mean is None:
+                    continue
+                colour = (None, tuple(float(v) for v in mean) + (1.0,))
+                if pic is None:
+                    _put(nt, base, colour)
+                else:
+                    # picture × colour, as glTF's exporter reads a base colour factor
+                    mul = nt.nodes.new("ShaderNodeMix")
+                    mul.data_type = "RGBA"
+                    mul.blend_type = "MULTIPLY"
+                    mul.inputs[0].default_value = 1.0
+                    nt.links.new(pic.outputs["Color"], mul.inputs[6])
+                    mul.inputs[7].default_value = colour[1]
+                    _put(nt, base, (mul.outputs[2], None))
+        done.append(f"{mat.name} on {len(obs)} object(s)")
+    if done:
+        note(notes, "tinted pictures (a picture times a colour nodes make): the picture times the nodes' mean over each object: " + ", ".join(done))
+
+
+# ── Names the app can file ──
+#
+# The app keeps each material's maps (normal, roughness and metal, glow) in
+# files named for the material, every character outside A-Z a-z 0-9 _ . -
+# written as an underscore. Two names in Chinese of one length (远山 · 雾中群峰,
+# 湖石 · 斑驳岩面) are then one file name, and the hills wore the rocks' glow.
+# A material whose file name is taken gets a number after its name.
+
+
+def _file_names(notes):
+    import re
+    def filed(name):
+        return re.sub(r"[^A-Za-z0-9_.-]", "_", name).lower()
+    used = [m for m in bpy.data.materials if m.users and m.node_tree and not _volume_only(m)]
+    taken, renamed = set(), []
+    for mat in sorted(used, key=lambda m: m.name):
+        if filed(mat.name) in taken:
+            base, n = mat.name, 2
+            while filed(f"{base} {n}") in taken or f"{base} {n}" in bpy.data.materials:
+                n += 1
+            mat.name = f"{base} {n}"
+            renamed.append(mat.name)
+        taken.add(filed(mat.name))
+    if renamed:
+        note(notes, f"materials numbered so the app files their maps apart: {', '.join(renamed)}")
+
+
 # ── Stated looks: the surface Blender describes, not the one its name suggests ──
 #
 # The app gives a lit material whose NAME reads as water or glass its own
@@ -875,7 +1311,11 @@ def _fold_node_numbers(scene, notes):
                     co = co[np.random.default_rng(5).choice(len(co), 4096, replace=False)]
                 lo, hi = co.min(0), co.max(0)
                 gen = (co - lo) / np.where(hi - lo > 1e-9, hi - lo, 1.0)
-                v = _node_values(sock, gen, co)
+                _RAMPS[0] = True
+                try:
+                    v = _node_values(sock, gen, co)
+                finally:
+                    _RAMPS[0] = False
                 if v is None:
                     vals = None
                     break
@@ -1674,6 +2114,8 @@ def _glow_lamps(scene, notes):
             continue
         glows = {}
         for i, slot in enumerate(ob.material_slots):
+            if slot.material and (slot.material.get("reze") or {}).get("lamp") is False:
+                continue    # seen by the eye alone (_seen_from_the_cast)
             e = _emission_of(slot.material)
             if e and max(e[0]) > 0:
                 if e[1]:
@@ -1992,6 +2434,9 @@ def _ambient(scene, notes):
     return sh
 
 
+_RAMPS = [False]   # colour ramps are read while a roughness or metal is folded (_fold_node_numbers)
+
+
 def _node_values(socket, gen, obj, geo=None):
     """A float or vector input evaluated at N points, as an (N,) or (N, 3)
     array: its default when unlinked, else the nodes feeding it, for the few
@@ -2029,6 +2474,16 @@ def _node_values(socket, gen, obj, geo=None):
     if node.type == "SEPXYZ":
         v = inp(0)
         return None if v is None else v[:, "XYZ".index(out.name)]
+    if node.type == "VALTORGB" and _RAMPS[0]:
+        f = as_float(inp(0))
+        if f is None:
+            return None
+        table = np.array([tuple(node.color_ramp.evaluate(i / 255.0)) for i in range(256)])
+        x = np.clip(f, 0, 1) * 255.0
+        steps = np.arange(256)
+        if out.name == "Alpha":
+            return np.interp(x, steps, table[:, 3])
+        return np.stack([np.interp(x, steps, table[:, c]) for c in range(3)], axis=1)
     if node.type == "VECT_MATH":
         a, b = inp(0), inp(1)
         if a is None or b is None:
@@ -2822,6 +3277,7 @@ def _world_panorama(scene, notes, width=1024):
 # surface; under an open sky the world is what everything reflects, as before.
 
 ROOM_RAYS = 2048
+ROOM_LEVEL = 0.25  # the rays that test for walls: up to this far above level (sin of 14.5°)
 
 
 def _room_probe(scene, notes):
@@ -2839,17 +3295,26 @@ def _room_probe(scene, notes):
     th = math.pi * (1 + 5 ** 0.5) * k
     d = np.stack([np.cos(th) * np.sin(phi), np.sin(th) * np.sin(phi), np.cos(phi)], axis=1)
     sky = Vector((0.0, 0.0, 1.0))
-    inside, beyond, up, roofed = [], [], 0, 0
+    inside, beyond, up, roofed, level, walled = [], [], 0, 0, 0, 0
     for i in range(n):
-        loc, normal, _f, _dist = bvh.ray_cast(at, Vector(d[i].tolist()))
+        ray = Vector(d[i].tolist())
+        loc, normal, _f, _dist = bvh.ray_cast(at, ray)
         if d[i][2] > 0:
             up += 1
             roofed += loc is not None
+        # just above eye level: a room's walls stop these under its roof, a
+        # pavilion's open sides let them out to the hills
+        if 0 < d[i][2] < ROOM_LEVEL:
+            level += 1
+            walled += loc is not None and bvh.ray_cast(loc - ray * 1e-3, sky)[0] is not None
         if loc is None:
             continue
         under = d[i][2] > 0 or bvh.ray_cast(loc + normal * 1e-3 + sky * 1e-3, sky)[0] is not None
         (inside if under else beyond).append(tuple(loc))
     if not inside or roofed * 2 <= up:
+        return None
+    if walled * 2 <= level:
+        note(notes, f"reflections: the cast stands under a roof open at its sides ({walled / level:.0%} of eye level is walled), so the stage reflects its world")
         return None
     h = np.array(inside)
     room_lo, room_hi = h.min(0), h.max(0)
@@ -3216,6 +3681,19 @@ def _stored(previous, key):
 
 BAKE_TEXELS_PER_M = 128
 BAKE_MAX = 1024
+# A LANDSCAPE: a scene whose surfaces one atlas would hold at under this many
+# texels per metre (a lake and far hills around a pavilion). A room, a hall or
+# a street is over it and is baked into its one atlas; a landscape is baked
+# by size (below) into larger ones.
+LANDSCAPE_TEXELS_PER_M = 4.0
+LANDSCAPE_MAX = 2048
+# ATLASES BY SIZE: one atlas for a whole scene gives every object the same
+# texels per metre, so a 400 m lake took three quarters of the picture and a
+# pavilion's thousand parts a texel or two each — flat colour where Blender
+# draws grain. Objects are laid out with others of their own size: those one
+# atlas holds at full density (LANDSCAPE_MAX / BAKE_TEXELS_PER_M squared, 256 m²)
+# together, then each sixteen times the area (four times the length) above.
+BAKE_CLASS = 16.0
 
 
 def _from_nodes(socket):
@@ -3237,8 +3715,34 @@ def _alpha_from_nodes(socket):
     return node is not None and node.type != "VALUE"
 
 
+def _world_area(ob):
+    s = ob.matrix_world.to_scale()
+    return sum(p.area for p in ob.data.polygons) * abs(s.x * s.y)
+
+
+_BAKING = []   # [fraction, text] of the atlas being baked, for its progress lines
+
+
+def _baking(what):
+    """A progress line for one bake of a landscape's atlas: each is seconds
+    long, and a menu that says nothing for a minute looks stuck."""
+    if _BAKING:
+        step(_BAKING[0], f"{_BAKING[1]}: {what}")
+
+
+def _size_classes(obs):
+    """Objects grouped with others of their own surface area, smallest first."""
+    full = (LANDSCAPE_MAX / BAKE_TEXELS_PER_M) ** 2
+    classes = {}
+    for ob in obs:
+        s = ob.matrix_world.to_scale()
+        area = sum(p.area for p in ob.data.polygons) * abs(s.x * s.y)
+        k = 0 if area <= full else 1 + int(math.log(area / full, BAKE_CLASS))
+        classes.setdefault(k, []).append(ob)
+    return [classes[k] for k in sorted(classes)]
+
+
 def _baked_colours(scene, notes, only=None):
-    import numpy as np
     targets = {}
     for mat in bpy.data.materials:
         if not mat.node_tree or mat.users == 0 or _volume_only(mat) or _haze_card(mat):
@@ -3271,6 +3775,92 @@ def _baked_colours(scene, notes, only=None):
                    for s in ob.material_slots if s.material and s.material.node_tree)]
     if not obs:
         return
+    baked, cut, bump, sizes = set(), set(), set(), []
+    landscape = BAKE_MAX / math.sqrt(max(sum(_world_area(ob) for ob in obs), 1e-9)) < LANDSCAPE_TEXELS_PER_M
+    parts = _size_classes(obs) if landscape else [obs]
+    for k, part in enumerate(parts):
+        _BAKING[:] = [0.32 + 0.03 * k / len(parts), f"Colours from nodes, atlas {k + 1} of {len(parts)}"] if landscape else []
+        worn = {s.material.name for ob in part for s in ob.material_slots if s.material}
+        b, c, u, size = _bake_part(scene, {n: t for n, t in targets.items() if n in worn}, part, landscape)
+        if b:
+            baked |= b
+            cut |= c
+            bump |= u
+            sizes.append(f"{size}x{size} on {len(part)}")
+    if baked:
+        note(notes, f"colours from nodes: {', '.join(sorted(baked))} baked by Cycles into pictures on atlases by object size "
+                    f"({', '.join(sizes)} object(s); base colour and glow), which glTF can carry"
+                    + (f"; the cut-out made by nodes in {', '.join(sorted(cut))} into the picture's alpha" if cut else "")
+                    + (f"; the bump made by nodes in {', '.join(sorted(bump))} into a normal map" if bump else ""))
+
+
+FINE_TEXELS = 16.0   # texels a face needs to be laid out by its own facing
+# A BUMP NEEDS TEXELS: a ripple or a grain is centimetres across, and baked at
+# a texel a metre it is no relief, only noise in the tangents of the atlas'
+# stretched faces — streaks and dark specks down a far hillside. Under this
+# many texels per metre the surface goes out smooth.
+BUMP_TEXELS_PER_M = 16.0
+# A LANDSCAPE'S BAKES ARE THE EXPORT'S TIME: on a pavilion by a lake, twelve
+# bakes at 16 samples took three minutes of a four-minute export, and the menu
+# looked stuck. A colour made by nodes has no noise to average, so four
+# samples bake it as sixteen do; the texels a bake writes are read off the
+# colour bake's own alpha; and objects outside the atlas are left out of the
+# render unless a material looks for its neighbours (Ambient Occlusion, Bevel).
+LANDSCAPE_SAMPLES = 4
+
+
+def _lay_out(scene, obs, size):
+    """One atlas for `obs` on their active UV layers. Smart project cuts a
+    mesh wherever its faces turn 66° apart, which suits a room's boxes. A
+    mesh finer than the atlas (a hillside of 60,000 faces at a texel each)
+    it cut into thousands of islands smaller than a texel, each reading its
+    neighbour in the atlas — the lake — instead of its neighbour on the hill.
+    Such a mesh is cut only where it turns right round (89°), so it stays in
+    a few pieces whose texels are each other's neighbours on the surface."""
+    def area(ob):
+        s = ob.matrix_world.to_scale()
+        return sum(p.area for p in ob.data.polygons) * abs(s.x * s.y)
+    areas = {ob.name: area(ob) for ob in obs}
+    total = max(sum(areas.values()), 1e-9)
+    # half the atlas is what a layout fills
+    fine = [ob for ob in obs if 0.5 * size * size * areas[ob.name] / total / len(ob.data.polygons) < FINE_TEXELS]
+    coarse = [ob for ob in obs if ob not in fine]
+
+    def edit(group):
+        for o in scene.objects:
+            o.select_set(False)
+        for ob in group:
+            ob.select_set(True)
+        bpy.context.view_layer.objects.active = group[0]
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+
+    for group, angle in ((coarse, 66), (fine, 89)):
+        if group:
+            edit(group)
+            bpy.ops.uv.smart_project(angle_limit=math.radians(angle), margin_method="FRACTION", island_margin=2.0 / size,
+                                     area_weight=0.0, scale_to_bounds=False)
+            bpy.ops.object.mode_set(mode="OBJECT")
+    if fine and coarse:
+        # the two layouts into one, at one texel density
+        edit(obs)
+        bpy.ops.uv.select_all(action="SELECT")
+        bpy.ops.uv.average_islands_scale()
+        bpy.ops.uv.pack_islands(margin_method="FRACTION", margin=2.0 / size)
+        bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def _bake_part(scene, targets, obs, landscape):
+    """One atlas: `obs` laid out together and their target materials baked.
+    Returns the materials baked, those with a cut-out, those with a bump, and
+    the atlas' size. A `landscape`'s atlas is larger, laid out for its fine
+    meshes (_lay_out) and left with no empty texel (_filled)."""
+    import numpy as np
+    most = LANDSCAPE_MAX if landscape else BAKE_MAX
+    if landscape and most / math.sqrt(max(sum(_world_area(ob) for ob in obs), 1e-9)) < BUMP_TEXELS_PER_M:
+        targets = {n: (t[0], t[1], t[2], False) for n, t in targets.items() if any(t[:3])}
+        if not targets:
+            return set(), set(), set(), 0
     # ONE ATLAS, ONE BAKE: Cycles syncs the whole scene for every bake call,
     # so one call per object synced a room of 1,200 objects 65 times over for
     # its 65 stones. The objects are laid out together (as the occlusion's
@@ -3306,17 +3896,21 @@ def _baked_colours(scene, notes, only=None):
         me.uv_layers.active = bake_uv
         if render is not None:
             render.active_render = True
-    size = _atlas_size(obs, BAKE_TEXELS_PER_M, BAKE_MAX)
-    vl = bpy.context.view_layer
-    for o in scene.objects:
-        o.select_set(False)
-    for ob in obs:
-        ob.select_set(True)
-    vl.objects.active = obs[0]
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=2.0 / size, area_weight=0.0, scale_to_bounds=False)
-    bpy.ops.object.mode_set(mode="OBJECT")
+    size = _atlas_size(obs, BAKE_TEXELS_PER_M, most)
+    if landscape:
+        _baking("layout")
+        _lay_out(scene, obs, size)
+    else:
+        vl = bpy.context.view_layer
+        for o in scene.objects:
+            o.select_set(False)
+        for ob in obs:
+            ob.select_set(True)
+        vl.objects.active = obs[0]
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=2.0 / size, area_weight=0.0, scale_to_bounds=False)
+        bpy.ops.object.mode_set(mode="OBJECT")
     # every material the joined copy wears gets the bake's image node (Cycles
     # bakes the active image node of each); the others' texels go unused
     worn = {s.material.name for ob in obs for s in ob.material_slots if s.material}
@@ -3330,6 +3924,17 @@ def _baked_colours(scene, notes, only=None):
         for link in list(sock.links):
             sock.id_data.links.remove(link)
         sock.default_value = 1.0
+    samples = LANDSCAPE_SAMPLES if landscape else 16
+    alone = landscape and not any(n.type in ("AMBIENT_OCCLUSION", "BEVEL") for name in worn
+                                  for n in _all_nodes(bpy.data.materials[name].node_tree))
+    cover = colour = None
+    if landscape and any(t[0] for t in targets.values()):
+        _baking("colour")
+        raw = _bake_raw(scene, obs, worn, size, samples, "reze_bake", alpha=True, alone=alone, type="DIFFUSE", pass_filter={"COLOR"})
+        cover = raw[..., 3] > 0
+        colour = _filled(raw[..., :3], cover)
+    elif landscape:
+        cover = _atlas_cover(scene, obs, worn, size, uv="reze_bake", alone=alone)
     coverage = None
     if any(t[2] for t in targets.values()):
         # the alpha baked as a glow: its source wired into the emission for
@@ -3347,7 +3952,7 @@ def _baked_colours(scene, notes, only=None):
             nt.links.new(held[n][0], ec)
             es.default_value = 1.0
         try:
-            coverage = np.clip(_bake_atlas(scene, obs, worn, size, 16, uv="reze_bake", smooth=False, type="EMIT")[..., 0], 0, 1)
+            coverage = np.clip(_bake_atlas(scene, obs, worn, size, samples, uv="reze_bake", smooth=False, cover=cover, alone=alone, type="EMIT")[..., 0], 0, 1)
         finally:
             for n, (src, colour, strength) in kept.items():
                 nt = bpy.data.materials[n].node_tree
@@ -3361,8 +3966,9 @@ def _baked_colours(scene, notes, only=None):
                 bsdf.inputs["Emission Strength"].default_value = strength
     bumped = [n for n in targets if targets[n][3]]
     if bumped:
+        _baking("bump")
         # tangent space on the atlas' own UVs, which glTF's tangents follow
-        nrm = _bake_atlas(scene, obs, worn, size, 16, uv="reze_bake", smooth=False, type="NORMAL", normal_space="TANGENT")
+        nrm = _bake_atlas(scene, obs, worn, size, samples, uv="reze_bake", smooth=False, cover=cover, alone=alone, type="NORMAL", normal_space="TANGENT")
         img = bpy.data.images.new("reze normal", size, size)
         img.colorspace_settings.name = "Non-Color"
         img.pixels.foreach_set(np.concatenate([np.clip(nrm, 0, 1), np.ones((size, size, 1))], axis=-1).astype(np.float32).ravel())
@@ -3388,13 +3994,20 @@ def _baked_colours(scene, notes, only=None):
         want = [bpy.data.materials[n] for n in targets if targets[n][0 if kind == "DIFFUSE" else 1]]
         if not want:
             continue
-        if kind == "DIFFUSE":
-            rgb = _bake_atlas(scene, obs, worn, size, 16, uv="reze_bake", smooth=False, type="DIFFUSE", pass_filter={"COLOR"})
+        if kind == "DIFFUSE" and colour is not None:
+            rgb = colour
+        elif kind == "DIFFUSE":
+            rgb = _bake_atlas(scene, obs, worn, size, samples, uv="reze_bake", smooth=False, cover=cover, alone=alone, type="DIFFUSE", pass_filter={"COLOR"})
         else:
-            rgb = _bake_atlas(scene, obs, worn, size, 16, uv="reze_bake", smooth=False, type="EMIT")
+            _baking("glow")
+            rgb = _bake_atlas(scene, obs, worn, size, samples, uv="reze_bake", smooth=False, cover=cover, alone=alone, type="EMIT")
         top = float(rgb.max()) if kind == "EMIT" else 1.0
         if top <= 0:
             continue
+        # a glow under 1 is kept as it is: glTF writes a strength under 1 as
+        # a factor on the picture, which the app does not read beside one —
+        # a mist at 0.4 went in at 1
+        top = max(top, 1.0)
         v = np.clip(rgb / top, 0, 1)
         enc = np.where(v <= 0.0031308, v * 12.92, 1.055 * np.power(v, 1 / 2.4) - 0.055)
         a = coverage[..., None] if kind == "DIFFUSE" and coverage is not None else np.ones((size, size, 1))
@@ -3435,13 +4048,8 @@ def _baked_colours(scene, notes, only=None):
         sock.default_value = value
         if src is not None:
             sock.id_data.links.new(src, sock)
-    if baked:
-        cut = sorted(n for n in baked if targets.get(n, (0, 0, 0, 0))[2])
-        bump = sorted(n for n in baked if targets.get(n, (0, 0, 0, 0))[3])
-        note(notes, f"colours from nodes: {', '.join(sorted(baked))} baked by Cycles into one {size}x{size} picture "
-                    f"on {len(obs)} object(s) (base colour and glow), which glTF can carry"
-                    + (f"; the cut-out made by nodes in {', '.join(cut)} into the picture's alpha" if cut else "")
-                    + (f"; the bump made by nodes in {', '.join(bump)} into a normal map" if bump else ""))
+    return (baked, {n for n in baked if targets.get(n, (0, 0, 0, 0))[2]},
+            {n for n in baked if targets.get(n, (0, 0, 0, 0))[3]}, size)
 
 
 # ── Occlusion: the room's own contact darkening, baked by Cycles ──
@@ -3549,12 +4157,55 @@ def _atlas_size(obs, texels_per_m, most):
     return int(min(most, max(64, 2 ** math.ceil(math.log2(max(1.0, math.sqrt(area) * texels_per_m))))))
 
 
-def _bake_atlas(scene, obs, plain, size, samples, uv=None, smooth=True, **bake):
+def _filled(rgb, baked):
+    """A bake with every texel it left empty given the colour of the baked
+    texels nearest it, coarser and coarser (pull-push). A face smaller than a
+    texel covers no texel's centre and bakes nothing; drawn, it read the
+    atlas' black ground: stair risers and far hillsides went out as black
+    patches."""
+    import numpy as np
+    if baked.all() or not baked.any():
+        return rgb
+    levels = []
+    c, w = rgb * baked[..., None], baked.astype(np.float64)
+    while c.shape[0] > 1:
+        levels.append((c, w))
+        h = c.shape[0] // 2
+        c = c.reshape(h, 2, h, 2, 3).sum((1, 3))
+        w = w.reshape(h, 2, h, 2).sum((1, 3))
+    fill = c / np.maximum(w[..., None], 1e-12)
+    for c, w in reversed(levels):
+        up = fill.repeat(2, 0).repeat(2, 1)
+        fill = np.where(w[..., None] > 0, c / np.maximum(w[..., None], 1e-12), up)
+    return fill
+
+
+def _bake_atlas(scene, obs, plain, size, samples, uv=None, smooth=True, cover=None, alone=False, **bake):
     """Cycles bakes the atlas objects into one float picture of `size`, on
     their active UV layer or the one named `uv`, returned as an (H, W, 3)
-    array, smoothed over 3x3 texels unless `smooth` is off."""
+    array, smoothed over 3x3 texels unless `smooth` is off. With `cover`
+    (_atlas_cover), no texel is left empty (_filled)."""
     import numpy as np
-    img = bpy.data.images.new("reze_atlas_bake", size, size, float_buffer=True)
+    px = _bake_raw(scene, obs, plain, size, samples, uv, alone=alone, **bake)
+    rgb = px[..., :3] if cover is None else _filled(px[..., :3], cover)
+    if not smooth:
+        return rgb
+    # the bake's grain, smoothed over 3x3 texels
+    pad = np.pad(rgb, ((1, 1), (1, 1), (0, 0)), mode="edge")
+    return sum(pad[1 + dy:1 + dy + size, 1 + dx:1 + dx + size] for dy in (-1, 0, 1) for dx in (-1, 0, 1)) / 9.0
+
+
+def _atlas_cover(scene, obs, plain, size, uv=None, alone=False):
+    """The atlas' texels a bake writes, as an (H, W) mask: a colour bake's
+    alpha, which is the one pass that marks them."""
+    return _bake_raw(scene, obs, plain, size, 1, uv, alpha=True, alone=alone, type="DIFFUSE", pass_filter={"COLOR"})[..., 3] > 0
+
+
+def _bake_raw(scene, obs, plain, size, samples, uv=None, alpha=False, alone=False, **bake):
+    """One Cycles bake of the atlas objects, as an (H, W, 4) array. `alone`
+    leaves every other object out of the render."""
+    import numpy as np
+    img = bpy.data.images.new("reze_atlas_bake", size, size, alpha=alpha, float_buffer=True)
     img.colorspace_settings.name = "Non-Color"
     added = []
     for name in plain:
@@ -3566,6 +4217,9 @@ def _bake_atlas(scene, obs, plain, size, samples, uv=None, smooth=True, **bake):
     # what is not a surface does not occlude: the haze's glow cards
     hidden = [ob for ob in scene.objects if ob.type == "MESH" and not ob.hide_render and ob.material_slots
               and all(s.material and (s.material.get("reze") or {}).get("unlit") for s in ob.material_slots)]
+    if alone:
+        inside = set(obs)
+        hidden += [ob for ob in scene.objects if ob.type == "MESH" and not ob.hide_render and ob not in inside and ob not in hidden]
     for ob in hidden:
         ob.hide_render = True
     # BAKED AS ONE OBJECT: Cycles bakes the selected objects one by one, each
@@ -3608,12 +4262,7 @@ def _bake_atlas(scene, obs, plain, size, samples, uv=None, smooth=True, **bake):
     px = np.empty(size * size * 4, dtype=np.float32)
     img.pixels.foreach_get(px)
     bpy.data.images.remove(img)
-    rgb = px.reshape(size, size, 4)[..., :3].astype(np.float64)
-    if not smooth:
-        return rgb
-    # the bake's grain, smoothed over 3x3 texels
-    pad = np.pad(rgb, ((1, 1), (1, 1), (0, 0)), mode="edge")
-    return sum(pad[1 + dy:1 + dy + size, 1 + dx:1 + dx + size] for dy in (-1, 0, 1) for dx in (-1, 0, 1)) / 9.0
+    return px.reshape(size, size, 4).astype(np.float64)
 
 
 # ── Baked light: Cycles' diffuse (lamps, sky, bounce, shadows) as the surface's glow ──
@@ -3965,6 +4614,11 @@ def export_stage(out_path, webp=True, quality=90, bake_light=False):
     sheer = _sheer_surfaces(scene, notes)
     sheer |= _two_sided(scene, notes)
     glows = _emission_surfaces(notes)
+    try:
+        _seen_from_the_cast(notes)
+        _tinted_pictures(scene, notes, _mixed_surfaces(notes))
+    except Exception as e:  # noqa: BLE001 — those surfaces then go out as glTF reads them
+        note(notes, f"mixed surfaces: could not be written as one ({e})")
     _fold_node_numbers(scene, notes)
     for mat in bpy.data.materials:
         _fold_emission(mat)
@@ -3982,6 +4636,8 @@ def export_stage(out_path, webp=True, quality=90, bake_light=False):
             _baked_colours(scene, notes, only=only)
         except Exception as e:  # noqa: BLE001 — the stage still exports without them
             note(notes, f"colours from nodes: could not be baked ({e})")
+    # before anything below keeps a material by its name (the occlusion, the baked light)
+    _file_names(notes)
     ambient = None
     if not carried.get("ambient"):
         step(0.35, f"Measuring the room's light (Cycles on {device})")
