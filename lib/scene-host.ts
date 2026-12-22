@@ -571,6 +571,8 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
           const mats = stageMaterialRig(await rigFile.text())
           if (Object.keys(mats.layers).length) engine.setMaterialLayers(entry.model.id, mats.layers)
           for (const name of mats.outOfProbe) engine.setMaterialInProbe(entry.model.id, name, false)
+          // and its still water or polished floor mirrors the scene
+          if (mats.mirror) engine.setMaterialMirror(entry.model.id, mats.mirror, true)
           // and its show's scene tint plays on the materials that carry it
           const own = model.getMaterials()
           setStageTint(

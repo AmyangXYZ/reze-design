@@ -102,7 +102,7 @@ type GltfLight = {
 }
 
 /** What our exporter writes under `extras.reze`; a hand-built stage has none. */
-type RezeMaterial = { layers?: number; tinted?: boolean; specular?: number; shader?: string; unlit?: boolean; additive?: boolean; cover?: boolean; fogged?: boolean; lightmap?: boolean; inProbe?: boolean; sky?: boolean; castShadow?: boolean; look?: string | null; queue?: number; effect?: EffectSpec; ripple?: RippleSpec; sea?: SeaSpec; fresnel?: FresnelSpec }
+type RezeMaterial = { layers?: number; tinted?: boolean; specular?: number; shader?: string; unlit?: boolean; additive?: boolean; cover?: boolean; fogged?: boolean; lightmap?: boolean; inProbe?: boolean; sky?: boolean; castShadow?: boolean; look?: string | null; mirror?: object; queue?: number; effect?: EffectSpec; ripple?: RippleSpec; sea?: SeaSpec; fresnel?: FresnelSpec }
 
 /** One layer of a moving effect sheet: its picture (base64 PNG, in the file only)
  *  and the numbers that place it — see tools/stages/unity_effect_bake.py. */
@@ -420,6 +420,10 @@ export type GlbMaterial = {
   /** false: a glow whose light the stage's lamps carry, left out of the
    *  reflection probe (Engine.setMaterialInProbe) so it is not reflected twice. */
   inProbe: boolean
+  /** A flat, level, glossy sheet the exporter marked (blender/
+   *  _mirror_surface): still water, a polished floor. It mirrors the scene
+   *  itself (Engine.setMaterialMirror), where a material reflects the sky. */
+  mirror: boolean
   /** Its own rendering layers (Engine.setMaterialLayers), in place of the
    *  stage's: a game stage lights each renderer by its own few lamps, and the
    *  converter groups them by those lamps, a layer bit a group. */
@@ -714,6 +718,7 @@ export function glbToStage(buffer: ArrayBuffer, glbPath: string): GlbStage {
       lightmap: !!ex.lightmap,
       principled: sceneExtras.shading === "principled",
       inProbe: ex.inProbe !== false,
+      mirror: !!ex.mirror,
       layers: typeof ex.layers === "number" && Number.isInteger(ex.layers) && ex.layers > 0 ? ex.layers >>> 0 : null,
       tinted: ex.tinted === true,
       specular: typeof ex.specular === "number" && Number.isFinite(ex.specular) && ex.specular >= 0 ? ex.specular : null,
@@ -983,10 +988,10 @@ export function glbToStage(buffer: ArrayBuffer, glbPath: string): GlbStage {
   // after a refresh.
   const matRig = Object.fromEntries(
     materials
-      .filter((m) => m.layers !== null || !m.inProbe || m.tinted)
+      .filter((m) => m.layers !== null || !m.inProbe || m.tinted || m.mirror)
       .map((m) => [
         m.name,
-        { ...(m.layers !== null ? { layers: m.layers } : {}), ...(m.inProbe ? {} : { inProbe: false }), ...(m.tinted ? { tinted: true } : {}) },
+        { ...(m.layers !== null ? { layers: m.layers } : {}), ...(m.inProbe ? {} : { inProbe: false }), ...(m.tinted ? { tinted: true } : {}), ...(m.mirror ? { mirror: true } : {}) },
       ]),
   )
   if (Object.keys(matRig).length) rig.materials = matRig
@@ -1958,9 +1963,9 @@ export const glbStageOf = (pmx: File) => converted.get(pmx)
  * reflection probe — what the upload sets from the .glb itself, for a stage
  * that comes back from a bundle as its PMX.
  */
-export function stageMaterialRig(text: string): { layers: Record<string, number>; outOfProbe: string[]; tinted: string[]; tint: StageTint | null } {
-  const out = { layers: {} as Record<string, number>, outOfProbe: [] as string[], tinted: [] as string[], tint: null as StageTint | null }
-  let rig: { materials?: Record<string, { layers?: unknown; inProbe?: unknown; tinted?: unknown }>; tint?: unknown }
+export function stageMaterialRig(text: string): { layers: Record<string, number>; outOfProbe: string[]; tinted: string[]; mirror: string | null; tint: StageTint | null } {
+  const out = { layers: {} as Record<string, number>, outOfProbe: [] as string[], tinted: [] as string[], mirror: null as string | null, tint: null as StageTint | null }
+  let rig: { materials?: Record<string, { layers?: unknown; inProbe?: unknown; tinted?: unknown; mirror?: unknown }>; tint?: unknown }
   try {
     rig = JSON.parse(text)
   } catch {
@@ -1970,6 +1975,7 @@ export function stageMaterialRig(text: string): { layers: Record<string, number>
     if (typeof m?.layers === "number" && Number.isInteger(m.layers) && m.layers > 0) out.layers[name] = m.layers >>> 0
     if (m?.inProbe === false) out.outOfProbe.push(name)
     if (m?.tinted === true) out.tinted.push(name)
+    if (m?.mirror === true) out.mirror ??= name
   }
   out.tint = stageTintFrom(rig.tint)
   return out

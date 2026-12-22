@@ -5866,6 +5866,9 @@ function Lab() {
         stylingPending.current = applyGroups(id, glbStyleGroups(glb.materials))
         // a glow its lamps carry is reflected by them, not by the probe too
         for (const m of glb.materials) if (!m.inProbe) engineRef.current?.setMaterialInProbe(id, m.name, false)
+        // its still water or polished floor mirrors the scene itself
+        const mirror = glb.materials.find((m) => m.mirror)
+        if (mirror) engineRef.current?.setMaterialMirror(id, mirror.name, true)
         // each renderer's own lamps, as the converter grouped them
         const layers = Object.fromEntries(glb.materials.filter((m) => m.layers !== null).map((m) => [m.name, m.layers!]))
         if (Object.keys(layers).length) engineRef.current?.setMaterialLayers(id, layers)
