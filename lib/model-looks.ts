@@ -10,6 +10,7 @@
 
 import type { Model, StyleGroup } from "reze-engine"
 import { sameGraphLook } from "@/lib/materials"
+import { currentLooks } from "@/lib/refs"
 
 export function modelLooksKey(model: Pick<Model, "getMaterials">): string | null {
   const materials = model.getMaterials()
@@ -36,7 +37,8 @@ export function savableLooks(groups: StyleGroup[]): StyleGroup[] {
 /** Saved groups fitted to the model they are applied to. */
 export function fitLooks(saved: StyleGroup[], model: Pick<Model, "getMaterials">): StyleGroup[] {
   const names = new Set(model.getMaterials().map((m) => m.name))
-  return saved.map((g) => ({ ...g, materials: g.materials.filter((n) => names.has(n)) })).filter((g) => g.materials.length > 0)
+  // Each look as its library item is now, dials and their names included.
+  return currentLooks(saved).map((g) => ({ ...g, materials: g.materials.filter((n) => names.has(n)) })).filter((g) => g.materials.length > 0)
 }
 
 /**

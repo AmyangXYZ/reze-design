@@ -58,6 +58,28 @@ export function graphLibraryItem(graph: ShaderGraph): GraphItem | undefined {
   return graphMatch(graph)
 }
 
+/**
+ * A saved look as its library item is NOW: a copy kept in this browser (the
+ * working scene, a project, a saved model look, a document's inline graph) is
+ * the item's own graph again, with the dials and dial names (labelZh) it has
+ * gained since. Only where it IS that item (isItemLook), so it renders the same;
+ * anything else is returned as it came.
+ */
+export function currentLook(graph: ShaderGraph): ShaderGraph {
+  const item = graphMatch(graph)
+  if (!item) return graph
+  const now = { ...item.payload.graph, name: item.name }
+  return JSON.stringify(now) === JSON.stringify(graph) ? graph : now
+}
+
+/** currentLook over a model's groups, keeping each group as it was otherwise. */
+export function currentLooks<G extends { graph: ShaderGraph }>(groups: G[]): G[] {
+  return groups.map((g) => {
+    const graph = currentLook(g.graph)
+    return graph === g.graph ? g : { ...g, graph }
+  })
+}
+
 export function graphRef(graph: ShaderGraph): ItemRef | undefined {
   return pin(graphMatch(graph))
 }

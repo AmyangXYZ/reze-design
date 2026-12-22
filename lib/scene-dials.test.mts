@@ -16,7 +16,7 @@ import { EMPTY_SCENE_DOC } from "@/lib/default-scene"
 import { stockEffect } from "@/lib/effects"
 import { libraryGraph } from "@/lib/materials"
 import { copyDraft } from "@/lib/scene-drafts"
-import { graphRef } from "@/lib/refs"
+import { currentLook, graphRef } from "@/lib/refs"
 import { stockGraphs } from "@/lib/stock"
 import { sameGraphLook } from "@/lib/materials"
 
@@ -115,6 +115,18 @@ assert.deepEqual(live("reze", "hair").graph.params, flat.params, "the graph is t
   assert.ok(params.length >= 2, "Glass has its old dials and its new Tint")
   const old = { ...structuredClone(item!.payload.graph), params: params.filter((p) => p.default !== undefined) }
   assert.deepEqual(graphRef(old), { id: item!.id }, "the copy with the old dials pins the row")
+}
+
+// ── A saved copy comes back as its item is now: its dials' Chinese names ──
+{
+  const item = stockGraphs().find((g) => g.name === "AG Body")!
+  assert.ok(item.payload.graph.params?.every((p) => (p as { labelZh?: string }).labelZh), "AG Body's dials have Chinese names")
+  const old = structuredClone(item.payload.graph)
+  old.params = old.params!.map(({ id, target, kind, min, max, label }) => ({ id, target, kind, min, max, label }))
+  const now = currentLook(old)
+  assert.ok(now.params?.every((p) => (p as { labelZh?: string }).labelZh), "the English-only copy gets them back")
+  const own = { ...structuredClone(item.payload.graph), nodes: [...item.payload.graph.nodes, { id: "extra", type: "value" }] }
+  assert.equal(currentLook(own as never), own, "someone's own edit is left alone")
 }
 
 console.log("scene dials: ok")

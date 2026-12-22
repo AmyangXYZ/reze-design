@@ -37,6 +37,7 @@ import {
 import { mediaLightOf, type MediaLight } from "@/lib/media-light"
 import { storageKey } from "@/lib/storage"
 import { upgradeAssetsDoc, type V1SceneDoc } from "@/lib/scene-upgrade"
+import { currentLook, currentLooks } from "@/lib/refs"
 import { isLightCookie, type LightCookie } from "@/lib/light-cookies"
 import { keysFromTrack, lampKeysFromDoc } from "@/lib/lamp-keys"
 
@@ -1262,7 +1263,7 @@ export function parseSceneDoc(
             : pinned?.graph
           : typeof g.graph === "string"
             ? resolveGraph?.(g.graph)
-            : g.graph
+            : currentLook(g.graph)
         // A group whose graph can't be resolved is dropped rather than rendered
         // with the wrong look — its materials fall back to the engine default,
         // which is visibly neutral instead of visibly wrong.
@@ -2062,8 +2063,10 @@ function restored(base: Scene): Scene {
   // Groups restore PER MODEL: an entry only applies when its model id is in the scene (groups
   const storedGroups = stored?.groups ?? null
   const baseIds = new Set(assets.models.map((m) => m.model.id))
+  // Each look as its library item is now (refs' currentLooks): a copy kept
+  // here from before the item gained dials, or their Chinese names, gets them.
   const usableGroups = storedGroups
-    ? Object.fromEntries(Object.entries(storedGroups).filter(([id]) => baseIds.has(id)))
+    ? Object.fromEntries(Object.entries(storedGroups).filter(([id]) => baseIds.has(id)).map(([id, gs]) => [id, currentLooks(gs)]))
     : null
   const groupsUsable = usableGroups != null && Object.keys(usableGroups).length > 0
 
