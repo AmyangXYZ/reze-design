@@ -20,7 +20,7 @@ import { facetCounts, personal } from "@/lib/personal-rows"
 import { publicJson, stampedJson } from "@/lib/cdn"
 import { parseVideoLink } from "@/lib/video-link"
 import { SCENE_FORMAT_VERSION } from "@/lib/scene"
-import { MAX_EFFECT_DIALS, descriptionSaysEnough, nameSaysEnough, payloadDialCount, tagSaysEnough } from "@/lib/publish-rules"
+import { MAX_EFFECT_DIALS, MAX_GRAPH_DIALS, descriptionSaysEnough, graphDialCount, nameSaysEnough, payloadDialCount, tagSaysEnough } from "@/lib/publish-rules"
 
 const KINDS: LibraryKind[] = ["grade", "graph", "effect", "scene"]
 const MAX_NAME = 60
@@ -399,6 +399,11 @@ export async function POST(request: Request) {
     // is its maker's alone, and is counted when it goes public ([id] PATCH).
     if (kind === "effect" && wantVisibility === "public" && payloadDialCount(payload) > MAX_EFFECT_DIALS) {
       return NextResponse.json({ error: "too-many-dials", max: MAX_EFFECT_DIALS }, { status: 400 })
+    }
+    // A graph's limit is the compiler's, whatever its visibility: past it the
+    // graph compiles nowhere, so nobody who applies it would see it.
+    if (kind === "graph" && graphDialCount(payload) > MAX_GRAPH_DIALS) {
+      return NextResponse.json({ error: "too-many-dials", max: MAX_GRAPH_DIALS }, { status: 400 })
     }
   }
 

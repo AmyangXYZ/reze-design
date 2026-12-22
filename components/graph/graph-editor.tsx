@@ -35,11 +35,12 @@ import { useUndoScope } from "@/hooks/use-undo-scope"
 import { useT } from "@/lib/i18n"
 import { slug } from "@/lib/scene-file"
 import { cn } from "@/lib/utils"
+import { MAX_GRAPH_DIALS } from "@/lib/publish-rules"
 
 const nodeTypes = { reze: RezeNode }
 
-/** The compiler's cap on a graph's exposed params. */
-const MAX_DIALS = 16
+/** The compiler's cap on a graph's exposed params (the publish route's too). */
+const MAX_DIALS = MAX_GRAPH_DIALS
 const slugId = (s: string) => s.toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "")
 /** A dial's name from its node's: "hair_colour" reads "Hair colour". */
 const dialLabel = (nodeId: string) => {

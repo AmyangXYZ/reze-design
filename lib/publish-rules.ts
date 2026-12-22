@@ -30,6 +30,16 @@ export const tagSaysEnough = (tag: string) => weigh(tag, /[\p{L}\p{N}]/u) >= 2
 /** The most `#param` dials an effect may carry into the public library. */
 export const MAX_EFFECT_DIALS = 16
 
+/** The most dials a shader graph can carry, public or private: the engine's
+ *  compiler refuses more (its MAX_PARAMS), so a graph past it renders nowhere. */
+export const MAX_GRAPH_DIALS = 16
+
+/** A graph payload's dial count: its exposed params; 0 for anything else. */
+export function graphDialCount(payload: unknown): number {
+  const params = (payload as { graph?: { params?: unknown } } | null)?.graph?.params
+  return Array.isArray(params) ? params.length : 0
+}
+
 /** How many dials an effect's WGSL declares: its `#param` lines. */
 export const effectDialCount = (wgsl: string) => wgsl.split("\n").filter((line) => /^\s*#param\s/.test(line)).length
 
