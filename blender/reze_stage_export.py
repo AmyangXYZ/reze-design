@@ -61,7 +61,7 @@
 bl_info = {
     "name": "REZE DESIGN Stage Export",
     "author": "AmyangXYZ <amyang.xyz@gmail.com>",
-    "version": (1, 1, 1),
+    "version": (1, 1, 2),
     "blender": (4, 2, 0),
     "location": "File > Export > REZE DESIGN Stage (.glb)",
     "description": "Export the scene as a reze-design stage: lights, world, haze, glow, particles",
@@ -1216,6 +1216,56 @@ def _tinted_pictures(scene, notes, only):
         done.append(f"{mat.name} on {len(obs)} object(s)")
     if done:
         note(notes, "tinted pictures (a picture times a colour nodes make): the picture times the nodes' mean over each object: " + ", ".join(done))
+
+
+# ── The stage's mirror ──
+#
+# Blender mirrors the scene in a still lake or a polished floor; the app's
+# materials reflect the sky or a soft capture. Its floor is the one surface
+# that draws the scene again, folded through its plane. So a flat, level,
+# glossy surface of one colour is marked as the stage's mirror, and the app
+# lays its mirror floor there in that colour. The largest one: there is one
+# mirror to a scene.
+
+MIRROR_ROUGHNESS = 0.2  # a Principled this smooth reads as a mirror
+MIRROR_AREA = 16.0      # m²: a pool or a floor, not a tabletop
+MIRROR_LEVEL = 0.005    # m its vertices may leave their plane
+
+
+def _mirror_surface(scene, notes):
+    best = None
+    for ob in scene.objects:
+        if ob.type != "MESH" or ob.hide_render or not ob.data.polygons:
+            continue
+        mats = {s.material for s in ob.material_slots if s.material}
+        if len(mats) != 1:
+            continue
+        mat = next(iter(mats))
+        bsdf = _surface(mat) if mat.node_tree else None
+        if bsdf is None or bsdf.type != "BSDF_PRINCIPLED":
+            continue
+        ins = bsdf.inputs
+        if any(ins[k].links for k in ("Base Color", "Roughness", "Metallic", "Alpha")):
+            continue
+        if ins["Roughness"].default_value > MIRROR_ROUGHNESS or ins["Alpha"].default_value < 0.999:
+            continue
+        zs = [(ob.matrix_world @ v.co).z for v in ob.data.vertices]
+        if max(zs) - min(zs) > MIRROR_LEVEL:
+            continue
+        area = _world_area(ob)
+        if area >= MIRROR_AREA and (best is None or area > best[0]):
+            best = (area, ob, mat, bsdf)
+    if best is None:
+        return
+    area, ob, mat, bsdf = best
+    ins = bsdf.inputs
+    metal = float(ins["Metallic"].default_value)
+    level = ins.get("Specular IOR Level") or ins.get("Specular")
+    f0 = 0.08 * (float(level.default_value) if level else 0.5) * (1 - metal) + max(ins["Base Color"].default_value[:3]) * metal
+    r = dict(mat.get("reze") or {})
+    r["mirror"] = {"reflectivity": round(min(1.0, f0), 4), "roughness": round(float(ins["Roughness"].default_value), 4)}
+    mat["reze"] = r
+    note(notes, f"mirror: {ob.name} ({mat.name}) is flat, level and glossy over {area:.0f} m²; the app lays its mirror floor there")
 
 
 # ── Names the app can file ──
@@ -4686,6 +4736,10 @@ def export_stage(out_path, webp=True, quality=90, bake_light=False):
 
     step(0.65, "Occlusion")
     occ = {}
+    try:
+        _mirror_surface(scene, notes)
+    except Exception as e:  # noqa: BLE001 — the surface then reflects the world like the rest
+        note(notes, f"mirror: could not be read ({e})")
     try:
         occ = _occlusion(scene, notes)
     except Exception as e:  # noqa: BLE001 — the stage still exports without it
