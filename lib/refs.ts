@@ -29,7 +29,32 @@ const pin = (item: { id: string } | undefined): ItemRef | undefined => (item ? {
 // stops recognising a built-in nobody edited, and the scene inlines a copy of a
 // preset it should simply have pinned.
 function graphMatch(graph: ShaderGraph): GraphItem | undefined {
-  return candidates<GraphItem>("graph", stockGraphs()).find((i) => sameGraphLook(i.payload.graph, graph))
+  return candidates<GraphItem>("graph", stockGraphs()).find((i) => isItemLook(i.payload.graph, graph))
+}
+
+/**
+ * Is `graph` the published `item`? Its look, or the look it had before it gained
+ * dials. A copy taken before a graph was given dials has none, and every one of
+ * those dials starts at its socket's own literal when it carries no `default`,
+ * so the copy renders exactly as the item does. Without this, every scene and
+ * saved look holding such a copy would stop pinning it, and publishing would
+ * ask for a look that already exists — as an effect copied before its captions
+ * were written is still that effect.
+ */
+function isItemLook(item: ShaderGraph, graph: ShaderGraph): boolean {
+  if (sameGraphLook(item, graph)) return true
+  return (
+    !graph.params?.length &&
+    !!item.params?.length &&
+    item.params.every((p) => p.default === undefined) &&
+    sameGraphLook({ ...item, params: undefined }, graph)
+  )
+}
+
+/** The published item this look is, when it is one. Its graph carries the
+ *  dials that a copy made before them lacks. */
+export function graphLibraryItem(graph: ShaderGraph): GraphItem | undefined {
+  return graphMatch(graph)
 }
 
 export function graphRef(graph: ShaderGraph): ItemRef | undefined {

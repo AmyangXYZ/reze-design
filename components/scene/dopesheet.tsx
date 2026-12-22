@@ -18,10 +18,9 @@ import {
 } from "react";
 import { CLIP_UNDO_SCOPE } from "@/components/scene/clip-history"
 import { Timeline, defaultTabForSelection, tabsForSelection, type ParentHold, type SelectionKind } from "@/components/scene/timeline"
-import { LANE_TOP, type EffectLanesData, type LaneRow } from "@/components/scene/effect-lanes";
+import { LANE_H, type EffectLanesData, type LaneRow } from "@/components/scene/effect-lanes";
 import type { DialCurvesData } from "@/components/scene/dial-curves";
 import { TimelineOutliner, useOutlineRows, type OutlineData } from "@/components/timeline/outliner";
-import { RULER_H } from "@/components/scene/timeline";
 import {
   useClipActions,
   useClipSelector,
@@ -513,14 +512,10 @@ export function Dopesheet({
                     <TimelineOutliner
                       outline={outline}
                       rows={rows}
-                      firstH={RULER_H}
-                      // Lanes showing: the same room under the ruler as they leave.
-                      gap={
-                        !((kind === "effect" || (kind === "layer" || kind === "lamp")) && dialCurves) &&
-                        ((kind === "effect" && effectLanes) || ((kind === "visibility" || (kind === "layer" || kind === "lamp")) && visibilityLanes))
-                          ? LANE_TOP
-                          : 0
-                      }
+                      // A row like every other: beside the ruler and the
+                      // room the lanes leave under it (LANE_TOP), which
+                      // together are one row, so the rows under it meet theirs.
+                      firstH={LANE_H}
                     />
                   ) : null
                 }

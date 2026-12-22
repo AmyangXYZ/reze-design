@@ -133,7 +133,7 @@ export function QuickPick({
         // Radix's measurement of the gap to the viewport edge, capped at 32rem;
         // the var() fallback matters, as the variable is only set once collision
         // detection runs.
-        className="flex max-h-[min(32rem,var(--radix-popover-content-available-height,32rem))] w-44 flex-col rounded-surface border-line-strong bg-surface-raised p-1 shadow-float backdrop-blur-xs"
+        className="flex max-h-[min(32rem,var(--radix-popover-content-available-height,32rem))] flex-col rounded-surface border-line-strong bg-surface-raised p-1 shadow-float backdrop-blur-xs"
         // Returning focus to the trigger draws a stuck ring on the value text.
         onCloseAutoFocus={(e) => e.preventDefault()}
         // Focus goes to the search, so typing filters straight away.

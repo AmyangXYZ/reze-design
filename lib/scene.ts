@@ -556,6 +556,13 @@ export type StyleGroupDoc = {
   renderClass?: StyleGroup["renderClass"]
   alphaMode?: StyleGroup["alphaMode"]
   blend?: StyleGroup["blend"]
+  /**
+   * The group's own dial values, by its graph's exposed param id: a number, or
+   * a linear `[r, g, b]`. THIS character's, not the graph's: the graph stays the
+   * published one (still pinned by id), and another model wearing it keeps its
+   * own. Absent when every dial sits where the graph starts it.
+   */
+  params?: StyleGroup["params"]
 }
 
 /** Distinguishes the three `graph` forms without inspecting a ShaderGraph's shape.
@@ -865,11 +872,26 @@ function appliedEffects(
 
 /** A group's pass fields, written only where they differ from the engine's
  *  defaults — the same three in both directions of the round trip. */
-const passFieldsOf = (g: Pick<StyleGroup, "renderClass" | "alphaMode" | "blend">) => ({
+const passFieldsOf = (g: Pick<StyleGroup, "renderClass" | "alphaMode" | "blend" | "params">) => ({
   ...(g.renderClass && g.renderClass !== "auto" ? { renderClass: g.renderClass } : {}),
   ...(g.alphaMode && g.alphaMode !== "opaque" ? { alphaMode: g.alphaMode } : {}),
   ...(g.blend && g.blend !== "over" ? { blend: g.blend } : {}),
+  ...dialsOf(g.params),
 })
+
+/** A group's dial values as the document keeps them: only well-formed ones (a
+ *  finite number, or three for a colour), and none at all when there are none.
+ *  Both directions, so a hand-written or older document cannot hand the engine
+ *  a value it would have to second-guess. */
+const dialsOf = (params: StyleGroup["params"] | undefined): { params?: NonNullable<StyleGroup["params"]> } => {
+  if (!params || typeof params !== "object") return {}
+  const ok = Object.entries(params).filter(([, v]) =>
+    typeof v === "number"
+      ? Number.isFinite(v)
+      : Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x)),
+  )
+  return ok.length ? { params: Object.fromEntries(ok) } : {}
+}
 
 /** The assets half of the document round trip — used alone by local persistence,
  *  and by parseSceneDoc for the whole document. */

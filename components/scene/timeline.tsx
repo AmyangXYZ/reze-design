@@ -4195,7 +4195,7 @@ export function Timeline({
               <PopoverContent
                 side="bottom"
                 align="start"
-                className="flex w-48 flex-col gap-2 rounded-surface border-line-strong bg-surface-raised p-2.5 shadow-float"
+                className="flex flex-col gap-2 rounded-surface border-line-strong bg-surface-raised p-2.5 shadow-float"
               >
                 <MarkerEditor
                   key={editing.frame}

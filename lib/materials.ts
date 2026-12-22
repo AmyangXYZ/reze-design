@@ -1,5 +1,5 @@
 import type { SceneSettings } from "@/lib/scene-settings"
-import { NODE_REGISTRY, type MaterialPreset, type ShaderGraph } from "reze-engine"
+import { NODE_REGISTRY, type ExposedParam, type MaterialPreset, type ShaderGraph } from "reze-engine"
 import { stockGraphs, stockVersion, styleGraphs, styles, subscribeStock } from "@/lib/stock"
 import type { Locale } from "@/lib/i18n"
 import type { GraphItem } from "@/lib/library"
@@ -155,7 +155,9 @@ export function sameGraphLook(a: ShaderGraph | undefined, b: ShaderGraph | undef
       {
         version: g?.version,
         output: g?.output,
-        params: g?.params,
+        // A dial's NAME is not the look: its target, kind, range and start are.
+        // A wording change (or a Chinese name added) must not unpin every copy.
+        params: g?.params?.map((p: ExposedParam) => ({ id: p.id, target: p.target, kind: p.kind, min: p.min, max: p.max, default: p.default })),
         tags: g?.tags,
         // `ui` is layout and `name` is the label the group stamps on apply —
         // neither reaches the shader.

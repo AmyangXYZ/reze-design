@@ -38,6 +38,15 @@ import { cn } from "@/lib/utils"
 
 const nodeTypes = { reze: RezeNode }
 
+/** The compiler's cap on a graph's exposed params. */
+const MAX_DIALS = 16
+const slugId = (s: string) => s.toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "")
+/** A dial's name from its node's: "hair_colour" reads "Hair colour". */
+const dialLabel = (nodeId: string) => {
+  const words = nodeId.replace(/_/g, " ").trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 // Copy/paste clipboard at module scope so it survives the per-group remount
 let clipboard: { nodes: RezeFlowNode[]; edges: Edge[] } | null = null
 
@@ -372,16 +381,63 @@ export function GraphEditor({
       ...b,
       output: moved(b.output),
       opacity: b.opacity && moved(b.opacity),
-      params: b.params?.map((p) => (p.target.node === oldId ? { ...p, target: moved(p.target) } : p)),
+      // A dial named after its node takes the new name too; one named by hand keeps its own.
+      params: b.params?.map((p) =>
+        p.target.node === oldId
+          ? { ...p, target: moved(p.target), label: p.label === dialLabel(oldId) ? dialLabel(next) : p.label }
+          : p,
+      ),
     }))
     setPreviewId((p) => (p === oldId ? next : p))
   }, [])
 
   // Which node's title is in rename mode
   const [renamingId, setRenamingId] = useState<string | null>(null)
+  // A dial is an unlinked literal: a wire into one takes the dial away (it
+  // comes back if the wire goes, until the graph is saved without it).
+  const liveParams = useMemo(() => {
+    const linked = new Set(edges.map((e) => `${e.target}.${e.targetHandle}`))
+    const kept = base.params?.filter((p) => !linked.has(`${p.target.node}.${p.target.socket}`))
+    return kept?.length ? kept : undefined
+  }, [base.params, edges])
+  const dials = useMemo(() => new Set((liveParams ?? []).map((p) => `${p.target.node}.${p.target.socket}`)), [liveParams])
   const nodeRenameOps = useMemo(
-    () => ({ rename: renameNode, renamingId, setRenaming: setRenamingId }),
-    [renameNode, renamingId],
+    () => ({ rename: renameNode, renamingId, setRenaming: setRenamingId, dials }),
+    [renameNode, renamingId, dials],
+  )
+
+  /** Show or stop showing one input as a dial: an exposed param, named after
+   *  its node (and its socket, when the node shows more than one). */
+  const toggleDial = useCallback(
+    (nodeId: string, socket: string, kind: "float" | "color") => {
+      setBase((b) => {
+        const params = b.params ?? []
+        const on = params.find((p) => p.target.node === nodeId && p.target.socket === socket)
+        if (on) {
+          const rest = params.filter((p) => p !== on)
+          return { ...b, params: rest.length ? rest : undefined }
+        }
+        if (params.length >= MAX_DIALS) return b
+        const literal = nodes.find((n) => n.id === nodeId)?.data.graphNode.inputs?.[socket]
+        const n = typeof literal === "number" ? literal : 0
+        let id = slugId(`${nodeId}_${socket}`)
+        for (let i = 2; params.some((p) => p.id === id); i++) id = slugId(`${nodeId}_${socket}_${i}`)
+        return {
+          ...b,
+          params: [
+            ...params,
+            {
+              id,
+              label: dialLabel(nodeId),
+              target: { node: nodeId, socket },
+              kind,
+              ...(kind === "float" ? { min: Math.min(0, n * 2), max: Math.max(1, Math.abs(n) * 2) } : {}),
+            },
+          ],
+        }
+      })
+    },
+    [nodes],
   )
 
   // Edge reconnect: drag either end of an existing edge to a new socket
@@ -517,7 +573,7 @@ export function GraphEditor({
     restoring.current = true // the state swap itself is not an undo step
   }, [])
 
-  const currentGraph: ShaderGraph = useMemo(() => fromFlow(base, nodes, edges), [base, nodes, edges])
+  const currentGraph: ShaderGraph = useMemo(() => fromFlow({ ...base, params: liveParams }, nodes, edges), [base, liveParams, nodes, edges])
 
   // ── Graph as a file ──────────────────────────────────────────────────────
   // A graph is small, self-contained JSON, which makes it the natural unit to
@@ -919,6 +975,10 @@ export function GraphEditor({
               const isPreview = previewId === nodeMenu.nodeId
               const hasOutput = socketsOf(node.data.graphNode.type).outputs.length > 0
               const plural = single ? "" : ` ${targets.length}`
+              const linkedHere = new Set(edges.filter((e) => e.target === nodeMenu.nodeId).map((e) => e.targetHandle))
+              const dialSockets = socketsOf(node.data.graphNode.type).inputs.filter(
+                (s): s is [string, "float" | "color"] => (s[1] === "float" || s[1] === "color") && !linkedHere.has(s[0]),
+              )
               const actions: (MenuAction | "separator")[] = [
                 // Output/preview are single-node concepts — hidden in a multi-select.
                 ...(single
@@ -939,6 +999,17 @@ export function GraphEditor({
                         disabled: !hasOutput,
                         onSelect: () => setPreviewId(isPreview ? null : nodeMenu.nodeId),
                       },
+                      // Its unlinked float and colour inputs, each a dial a
+                      // group can turn in the Materials tree.
+                      ...dialSockets.map(([socket, kind]): MenuAction => {
+                        const on = dials.has(`${nodeMenu.nodeId}.${socket}`)
+                        return {
+                          label: dialSockets.length === 1 ? t.graph.showAsDial : t.graph.showAsDialSocket(t.socket[socket] ?? socket),
+                          checked: on,
+                          disabled: !on && (base.params?.length ?? 0) >= MAX_DIALS,
+                          onSelect: () => toggleDial(nodeMenu.nodeId, socket, kind),
+                        }
+                      }),
                       "separator",
                     ] as (MenuAction | "separator")[])
                   : []),

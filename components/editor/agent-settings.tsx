@@ -131,7 +131,7 @@ export function AgentMenu({
         )}
       </PopoverTrigger>
       {/* The left dock's popovers, to the pixel: radius, surface, edge, shadow. */}
-      <PopoverContent align="end" className="w-64 rounded-surface border-line-strong bg-surface-raised p-2 shadow-float" onCloseAutoFocus={(e) => e.preventDefault()}>
+      <PopoverContent align="end" className="rounded-surface border-line-strong bg-surface-raised p-2 shadow-float" onCloseAutoFocus={(e) => e.preventDefault()}>
         <MenuBody settings={settings} active={active} text={text} />
       </PopoverContent>
     </Popover>

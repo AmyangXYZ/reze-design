@@ -5,7 +5,7 @@
 import { GRAPH_PREVIEW_SIZE, setGraphPreviewRenderer } from "@/lib/graph-preview"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { stockEffects } from "@/lib/stock"
-import { Engine, parseLRC, parseMidi, Vec3, type ApplyStyleGroupResult, type CompileOptions, type StyleGroup, type LyricLine } from "reze-engine"
+import { Engine, parseLRC, parseMidi, Vec3, type ApplyStyleGroupResult, type CompileOptions, type StyleGroup, type StyleParamValue, type LyricLine } from "reze-engine"
 import { loadLyricFaces, rasterizeLyrics } from "@/lib/lyrics-raster"
 import { modelKey, mountOptions, type MaterialNormal, type Scene, type SceneAttach, type SceneCamera, type SceneParentKey, type StageSun } from "@/lib/scene"
 import { loadModelLooks, sweepRetiredBundles } from "@/lib/asset-store"
@@ -195,6 +195,11 @@ export function useEngine(
   const [planes, setPlanes] = useState<PlaneInfo[]>([])
   // Style groups per model id — the host is the source of truth (0.19).
   const [groupsByModel, setGroupsByModel] = useState<Record<string, StyleGroup[]>>({})
+  // The latest set, for callbacks that must not re-create on every dial tick.
+  const groupsByModelRef = useRef(groupsByModel)
+  useEffect(() => {
+    groupsByModelRef.current = groupsByModel
+  }, [groupsByModel])
   // Callbacks need the CURRENT model list without re-creating themselves per render (memoized
   const modelsRef = useRef<EngineModelInfo[]>([])
   // The scene's open asset bundle, for resolving clips and audio by path.
@@ -1668,6 +1673,33 @@ export function useEngine(
     [],
   )
 
+  /** Turn one of a group's dials, on that model alone: a uniform write in the
+   *  engine (no recompile) and the value kept on the group, which is where the
+   *  scene document reads it. `null` puts the dial back where the graph starts
+   *  it; a null `paramId` puts every dial back. Other models wearing the same
+   *  graph keep their own values. */
+  const setGroupParam = useCallback(
+    (modelId: string, groupId: string, paramId: string | null, value: StyleParamValue | null) => {
+      const group = groupsByModelRef.current[modelId]?.find((g) => g.id === groupId)
+      if (!group) return
+      const rest = { ...group.params }
+      if (paramId === null) for (const k of Object.keys(rest)) delete rest[k]
+      else delete rest[paramId]
+      const params = value === null || paramId === null ? rest : { ...rest, [paramId]: value }
+      const next: StyleGroup = { ...group, params: Object.keys(params).length ? params : undefined }
+      setGroupsByModel((prev) => ({
+        ...prev,
+        [modelId]: (prev[modelId] ?? []).map((g) => (g.id === groupId ? next : g)),
+      }))
+      const engine = engineRef.current
+      if (!engine) return
+      if (value !== null && paramId !== null) engine.setStyleParam(modelId, groupId, paramId, value)
+      // Back to the graph's start: re-installing with the values gone writes it.
+      else void engine.upsertStyleGroup(modelId, engineGroups(modelId, [next])[0])
+    },
+    [],
+  )
+
   /** Replace one model's whole set (structural changes: create/move/remove groups). */
   const applyGroups = useCallback(async (modelId: string, next: StyleGroup[]) => {
     setGroupsByModel((prev) => ({ ...prev, [modelId]: next }))
@@ -1873,14 +1905,6 @@ export function useEngine(
     if (c.mount) engine.setCameraMount(model, mountOptions(c.mount))
   }, [])
 
-  /** Instant adjust-tier: write one exposed param on a group's graph (no recompile). */
-  const setGroupParam = useCallback(
-    (modelId: string, groupId: string, paramId: string, value: number | [number, number, number]) => {
-      engineRef.current?.setStyleParam(modelId, groupId, paramId, value)
-    },
-    [],
-  )
-
   const stopAnimation = useCallback((modelId: string) => {
     const model = engineRef.current?.getModel(modelId)
     if (!model) return
@@ -1940,6 +1964,7 @@ export function useEngine(
     resetStageMorphs,
     groupsByModel,
     upsertGroup,
+    setGroupParam,
     applyGroups,
     resetStyleGroups,
     bundleFile,
@@ -1947,7 +1972,6 @@ export function useEngine(
     swapScene,
     setCameraView,
     rebindCameraFollow,
-    setGroupParam,
     highlight,
     toggleVisible,
     addModelFromFiles,

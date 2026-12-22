@@ -10,7 +10,7 @@ import { Engine, NODE_REGISTRY, parseLRC, parseMidi, Quat, Vec3, type GizmoDragE
 import { clipTrimmedToMotion } from "@/lib/clip"
 import { loadLyricFaces, rasterizeLyrics } from "@/lib/lyrics-raster"
 import { slotGraphs, libraryGraph } from "@/lib/materials"
-import { graphLibraryName } from "@/lib/refs"
+import { graphLibraryItem } from "@/lib/refs"
 import { graphRole, packGraph } from "@/lib/materials"
 import { loadLookPref } from "@/lib/look-pref"
 import { CHARACTER_GROUPS, autoStyleModel, modelIsFigure } from "@/lib/auto-style"
@@ -880,8 +880,12 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
  */
 export function named(list: StyleGroup[]): StyleGroup[] {
   return list.map((g) => {
-    const name = graphLibraryName(g.graph)
-    return !name || name === g.graph.name ? g : { ...g, graph: { ...g.graph, name } }
+    const item = graphLibraryItem(g.graph)
+    if (!item) return g
+    // A copy from before the item had dials wears the item's own graph, so
+    // its dials show; it renders the same (refs' isItemLook).
+    const graph = !g.graph.params?.length && item.payload.graph.params?.length ? item.payload.graph : g.graph
+    return graph === g.graph && item.name === g.graph.name ? g : { ...g, graph: { ...graph, name: item.name } }
   })
 }
 

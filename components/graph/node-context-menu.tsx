@@ -91,7 +91,8 @@ export function NodeContextMenu({
             )}
           >
             {a.checked ? <Check className="size-3 shrink-0 text-foreground" /> : <span className="size-3 shrink-0" />}
-            <span className="flex-1">{a.label}</span>
+            {/* One line each: a long label truncates rather than wrapping the menu taller. */}
+            <span className="min-w-0 flex-1 truncate">{a.label}</span>
             {a.shortcut && <span className="text-2xs text-muted-foreground">{a.shortcut}</span>}
           </Button>
         ),

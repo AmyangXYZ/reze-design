@@ -4,6 +4,7 @@
 
 import { Button } from "@/components/ui/button"
 import { createContext, memo, useContext, useState } from "react"
+import { SlidersHorizontal } from "lucide-react"
 import { Handle, Position, useReactFlow, type NodeProps } from "@xyflow/react"
 import { Input } from "@/components/ui/input"
 import { NODE_REGISTRY } from "reze-engine"
@@ -18,6 +19,8 @@ export type NodeRenameOps = {
   rename: (oldId: string, next: string) => void
   renamingId: string | null
   setRenaming: (id: string | null) => void
+  /** The inputs shown as dials ("node.socket"): the graph's exposed params. */
+  dials?: ReadonlySet<string>
 }
 const RenameNodeContext = createContext<NodeRenameOps | null>(null)
 export const RenameNodeProvider = RenameNodeContext.Provider
@@ -236,6 +239,10 @@ export const RezeNode = memo(function RezeNode({ id, data, selected }: NodeProps
                   style={{ background: SOCKET_COLORS[type] ?? "#fff", width: 8, height: 8 }}
                 />
                 <span className="text-muted-foreground">{t.socket[name] ?? name}</span>
+                {/* A dial: this literal is what a group turns in the Materials tree. */}
+                {!linked && ops?.dials?.has(`${graphNode.id}.${name}`) && (
+                  <SlidersHorizontal aria-label={t.graph.dial} className="size-2.5 shrink-0 text-foreground" />
+                )}
                 {!linked && type === "float" && typeof literal === "number" && (
                   <NumberField value={literal} onCommit={(n) => setInput(name, n)} className={`${NUM_FIELD} ml-auto w-16`} />
                 )}

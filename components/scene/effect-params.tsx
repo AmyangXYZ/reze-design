@@ -389,7 +389,7 @@ export function EffectParams({
                 align="end"
                 side="bottom"
                 sideOffset={4}
-                className="max-h-[var(--radix-popover-content-available-height,32rem)] w-48 overflow-y-auto overscroll-contain rounded-surface border-line-strong bg-surface-raised p-1 shadow-float"
+                className="max-h-[var(--radix-popover-content-available-height,32rem)] overflow-y-auto overscroll-contain rounded-surface border-line-strong bg-surface-raised p-1 shadow-float"
                 onOpenAutoFocus={(e) => e.preventDefault()}
               >
                 <div className="flex flex-col">

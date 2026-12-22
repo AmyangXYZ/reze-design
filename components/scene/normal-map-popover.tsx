@@ -63,9 +63,12 @@ export function NormalMapButton({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        side="right"
-        align="start"
-        className="w-64 p-3 text-xs"
+        side="bottom"
+        // Under the row, hanging back from the button at its end, as a cast
+        // row's options do.
+        align="end"
+        sideOffset={2}
+        className="p-3 text-xs"
         // The row under it selects on click and drags; nothing in here should.
         onClick={(e) => e.stopPropagation()}
       >

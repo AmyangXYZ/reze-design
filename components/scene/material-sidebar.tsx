@@ -30,6 +30,8 @@ import { useCover } from "@/components/ui/cover"
 import { softScrollFade, useScrollFade } from "@/components/editor/scroll-fade"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { NormalMapButton, type NormalChange } from "@/components/scene/normal-map-popover"
+import { GroupDialsButton } from "@/components/scene/group-dials-popover"
+import type { StyleParamValue } from "reze-engine"
 import type { MaterialNormal } from "@/lib/scene"
 
 /** No mouse or trackpad at all (an iPad held in the hand). There a row is not
@@ -83,6 +85,7 @@ export const MaterialsPanel = memo(function MaterialsPanel({
   normals,
   normalPicture,
   onSetNormal,
+  onSetGroupParam,
   looksSaved,
   onToggleSavedLooks,
   styles,
@@ -120,6 +123,10 @@ export const MaterialsPanel = memo(function MaterialsPanel({
   /** Give a material a normal map, adjust it, or take it off (null). Optional:
    *  a host without it shows no normal-map control. */
   onSetNormal?: (material: string, change: NormalChange) => Promise<{ plausible: boolean } | null>
+  /** Turn one of a group's dials on this model alone (null puts it back; a
+   *  null param puts every dial back). Optional: a host without it shows no
+   *  dials. */
+  onSetGroupParam?: (groupId: string, paramId: string | null, value: StyleParamValue | null) => void
   /** The model's grouping is the one saved for it in this browser (lib/model-looks). */
   looksSaved?: boolean
   /** Save the grouping for this model's next upload, or forget it when it is
@@ -147,6 +154,8 @@ export const MaterialsPanel = memo(function MaterialsPanel({
   // materials, and mounting a row for each made the pane slow to open.
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(activeGroupId ? [activeGroupId] : []))
   const [renaming, setRenaming] = useState<string | null>(null)
+  // The group whose dials are open, if any: one popover at a time.
+  const [dialsFor, setDialsFor] = useState<string | null>(null)
   const [listRef, listMore, listLess] = useScrollFade<HTMLDivElement>()
   // Focus + select the rename input once it mounts.
   const renameRef = useRef<HTMLInputElement>(null)
@@ -435,7 +444,9 @@ export const MaterialsPanel = memo(function MaterialsPanel({
             className={cn(
               "shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
               cover
-                ? "border-0 bg-transparent shadow-none hover:bg-transparent"
+                // Fitted to its glyph, 2px in as the rows' own icons are
+                // (their pr-0.5), so it ends on the same line as theirs.
+                ? "mr-0.5 w-auto border-0 bg-transparent px-0 shadow-none hover:bg-transparent"
                 : "border-line-strong bg-surface-raised hover:bg-white/10",
               looksSaved ? (cover ? "text-foreground" : "text-blue-400") : "text-muted-foreground hover:text-foreground",
             )}
@@ -543,6 +554,16 @@ export const MaterialsPanel = memo(function MaterialsPanel({
                             : g.graph.name}
                         {editedGroups.has(g.id) && ` · ${t.scene.edited}`}
                       </span>
+                      {onSetGroupParam && (
+                        <GroupDialsButton
+                          graph={g.graph}
+                          values={g.params}
+                          open={dialsFor === g.id}
+                          onOpenChange={(open) => setDialsFor(open ? g.id : null)}
+                          onChange={(paramId, value) => onSetGroupParam(g.id, paramId, value)}
+                          onReset={() => onSetGroupParam(g.id, null, null)}
+                        />
+                      )}
 
                 </div>
 

@@ -45,8 +45,10 @@ import { cn } from "@/lib/utils"
 
 /** One row, the Effects list's `h-6`, so the list and the lanes scroll as one. */
 export const LANE_H = 24
-/** Room between the time ruler and the first lane. */
-export const LANE_TOP = 4
+/** Room between the time ruler (RULER_H, 17) and the first lane: what makes
+ *  the ruler and it one row together, so the track list's first row (Scene)
+ *  is as tall as every other and the rows under it still meet their lanes. */
+export const LANE_TOP = LANE_H - 17
 /** How close to an end grabs the end rather than the block, in pixels. Wide
  *  enough to land on without aiming, and above the ramp knobs: an end is the
  *  commoner grab, so where the two meet the end wins. */

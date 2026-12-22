@@ -2174,7 +2174,7 @@ function CastMemberRow({
         align="end"
         side="bottom"
         sideOffset={2}
-        className="max-h-[var(--radix-popover-content-available-height,32rem)] w-56 overflow-y-auto overscroll-contain rounded-surface border-line-strong bg-surface-raised p-2 shadow-float"
+        className="max-h-[var(--radix-popover-content-available-height,32rem)] overflow-y-auto overscroll-contain rounded-surface border-line-strong bg-surface-raised p-2 shadow-float"
         // Focus stays on the gear rather than being taken by the first slider,
         // which would open the panel with a ring already on it.
         onOpenAutoFocus={(e) => e.preventDefault()}
@@ -2358,7 +2358,7 @@ function AttachMenu({
         // an add word at a list's start, it opens out to the right.
         align={inRow ? "end" : "start"}
         sideOffset={2}
-        className="w-44 rounded-surface border-line-strong bg-surface-raised p-0.5 shadow-float backdrop-blur-xs"
+        className="rounded-surface border-line-strong bg-surface-raised p-0.5 shadow-float backdrop-blur-xs"
       >
         <ChoiceList>
           {items.map((i) => (
@@ -2606,6 +2606,7 @@ function Lab() {
     swapScene,
     applyGroups,
     upsertGroup,
+    setGroupParam,
     highlight,
     toggleVisible,
   } = useEngine(scene)
@@ -10503,6 +10504,7 @@ function Lab() {
                     normals={inspected.normals}
                     normalPicture={(name) => sceneFiles.normals.get(normalKey(inspected.id, name))}
                     onSetNormal={(name, change) => setMaterialNormal(inspected.id, name, change)}
+                    onSetGroupParam={(groupId, paramId, value) => setGroupParam(inspected.id, groupId, paramId, value)}
                     looksSaved={looksSaved}
                     onToggleSavedLooks={inspectedLooksKey ? toggleSavedLooks : undefined}
                     styles={lookPacks().map((p) => ({ id: p.id, name: lookPackName(p, uiLocale) }))}
