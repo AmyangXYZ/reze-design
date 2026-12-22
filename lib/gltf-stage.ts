@@ -102,7 +102,7 @@ type GltfLight = {
 }
 
 /** What our exporter writes under `extras.reze`; a hand-built stage has none. */
-type RezeMaterial = { layers?: number; tinted?: boolean; specular?: number; shader?: string; unlit?: boolean; additive?: boolean; cover?: boolean; fogged?: boolean; lightmap?: boolean; inProbe?: boolean; sky?: boolean; castShadow?: boolean; look?: string | null; mirror?: { reflectivity?: number; roughness?: number }; queue?: number; effect?: EffectSpec; ripple?: RippleSpec; sea?: SeaSpec; fresnel?: FresnelSpec }
+type RezeMaterial = { layers?: number; tinted?: boolean; specular?: number; shader?: string; unlit?: boolean; additive?: boolean; cover?: boolean; fogged?: boolean; lightmap?: boolean; inProbe?: boolean; sky?: boolean; castShadow?: boolean; look?: string | null; queue?: number; effect?: EffectSpec; ripple?: RippleSpec; sea?: SeaSpec; fresnel?: FresnelSpec }
 
 /** One layer of a moving effect sheet: its picture (base64 PNG, in the file only)
  *  and the numbers that place it — see tools/stages/unity_effect_bake.py. */
@@ -607,33 +607,6 @@ export function glbToStage(buffer: ArrayBuffer, glbPath: string): GlbStage {
     rs.sort((a, b) => a - b)
     return rs.length ? rs[rs.length >> 1] : 0
   }
-  // THE STAGE'S MIRROR (blender/ _mirror_surface): a flat, level, glossy
-  // surface of one colour — a still lake, a polished floor. The app's floor is
-  // the one surface that draws the scene again folded through its plane, so
-  // the mesh is left out and the rig states the floor to lay there instead.
-  let mirror: { y: number; size: number; color: string; reflectivity: number } | null = null
-  for (const [key, run] of runs) {
-    const m = run.material >= 0 ? g.materials?.[run.material] : undefined
-    const mark = reze<RezeMaterial>(m)?.mirror
-    if (!mark || mirror || !run.positions.length) continue
-    const lo = [Infinity, Infinity, Infinity]
-    const hi = [-Infinity, -Infinity, -Infinity]
-    for (let i = 0; i < run.positions.length; i++) {
-      lo[i % 3] = Math.min(lo[i % 3], run.positions[i])
-      hi[i % 3] = Math.max(hi[i % 3], run.positions[i])
-    }
-    if (hi[1] - lo[1] > 0.1) continue
-    const f = m?.pbrMetallicRoughness?.baseColorFactor ?? [1, 1, 1, 1]
-    const hex = f.slice(0, 3).map((c) => Math.round(srgb(Math.min(1, Math.max(0, c))) * 255).toString(16).padStart(2, "0")).join("")
-    mirror = {
-      y: Math.round(((lo[1] + hi[1]) / 2) * 1000) / 1000,
-      // the floor is a square about the origin
-      size: Math.ceil(2 * Math.max(Math.abs(lo[0]), Math.abs(hi[0]), Math.abs(lo[2]), Math.abs(hi[2]))),
-      color: `#${hex}`,
-      reflectivity: typeof mark.reflectivity === "number" && Number.isFinite(mark.reflectivity) ? Math.min(1, Math.max(0, mark.reflectivity)) : 1,
-    }
-    runs.delete(key)
-  }
   const ordered = [...runs.values()]
   const skyOf = (run: Run) => (run.material >= 0 ? (reze<RezeMaterial>(g.materials?.[run.material])?.sky ?? false) : false)
   // AND THEN BY THE GAME'S RENDER QUEUE. A PMX draws its translucent materials
@@ -887,7 +860,6 @@ export function glbToStage(buffer: ArrayBuffer, glbPath: string): GlbStage {
     rigLamps.push(lamp)
   }
   const rig: Record<string, unknown> = { lamps: rigLamps }
-  if (mirror) rig.mirror = mirror
   if (sun) rig.sun = sun
   // A stage that brings its lamps and no sun was lit by its lamps alone —
   // a neon hall in a black world — so the scene's sun goes off with it,

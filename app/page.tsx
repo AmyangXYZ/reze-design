@@ -5957,7 +5957,6 @@ function Lab() {
       sun: s2.sun.stage && ids.has(s2.sun.stage.id) ? s2.sun.stage.before : s2.sun,
       world: s2.world.stage && ids.has(s2.world.stage.id) ? s2.world.stage.before : s2.world,
       fill: s2.fill?.stage && ids.has(s2.fill.stage.id) ? s2.fill.stage.before : s2.fill,
-      ground: s2.ground.stage && ids.has(s2.ground.stage.id) ? s2.ground.stage.before : s2.ground,
       stageGrade: s2.stageGrade && ids.has(s2.stageGrade.stage) ? undefined : s2.stageGrade,
       stageView: s2.stageView && ids.has(s2.stageView.stage) ? undefined : s2.stageView,
       stageAmbient: s2.stageAmbient && ids.has(s2.stageAmbient.stage) ? undefined : s2.stageAmbient,
@@ -6030,18 +6029,6 @@ function Lab() {
     // AND THE KEY ITS CAST WAS LIT BY, turning with the camera, which leaves with it.
     const castKey = rig?.castKey
     setSettings((s2) => ({ ...s2, stageCastKey: castKey ? { stage: id, key: castKey } : undefined }))
-    // AND ITS STILL WATER OR POLISHED FLOOR, which the scene's floor stands in
-    // for: the one surface that mirrors the scene itself.
-    const mirror = rig?.mirror
-    if (mirror) {
-      setSettings((s2) => {
-        const own = sceneOwned(s2.ground)
-        return {
-          ...s2,
-          ground: { ...own, enabled: true, y: mirror.y, size: mirror.size, fade: { start: 0.9, end: 1 }, color: mirror.color, opacity: 1, gridEnabled: false, mirror: true, reflectivity: mirror.reflectivity, stage: { id, before: own } },
-        }
-      })
-    }
     // AND WHAT ITS FLOORS REFLECT: its world, when that was measured inside it,
     // or itself, inside the room its cast stands in.
     const probe = rig?.reflectionProbe

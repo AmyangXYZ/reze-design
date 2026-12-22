@@ -264,9 +264,6 @@ export type SceneSettings = {
     /** How much the mirror reflects looking straight down, 0–1; it rises
      *  toward the horizon (Fresnel). Absent is 1, a true mirror. */
     reflectivity?: number
-    /** The stage whose still water or polished floor this floor stands in
-     *  for, and the scene's own floor, which returns when that stage leaves. */
-    stage?: StageClaim<Omit<SceneSettings["ground"], "stage">>
   }
   /** How the air behaves — what moves cloth and hair, not how anything looks.
    *  Lives in the document so a scene shared or exported keeps its motion. */

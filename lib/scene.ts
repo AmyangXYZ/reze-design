@@ -1447,8 +1447,6 @@ export function stageLightsFromFile(
   reflectsWorld: boolean
   /** Or itself, inside the room its cast stands in (a local probe). */
   reflectionProbe: StageReflectionProbe | null
-  /** Its still water or polished floor, as the scene's mirror floor. */
-  mirror: StageMirror | null
   /** The game's particle systems, as effects generated at conversion. */
   particles: { name: string; wgsl: string }[]
 } {
@@ -1467,7 +1465,6 @@ export function stageLightsFromFile(
     fog?: unknown
     reflections?: unknown
     reflectionProbe?: unknown
-    mirror?: unknown
     particles?: unknown[]
   }
   const lamps = lightsFromDoc(
@@ -1529,18 +1526,7 @@ export function stageLightsFromFile(
   })
   return {
     particles, lamps, sun, effects, fill, castKey, world, view, grade, viewLut, bloom: stageBloomFrom(raw.bloom), ambient, fog: stageFogFrom(raw.fog),
-    reflectsWorld: raw.reflections === "world", reflectionProbe: reflectionProbeFrom(raw.reflectionProbe), mirror: stageMirrorFrom(raw.mirror) }
-}
-
-/** A stage's flat mirror surface as the floor to lay in its place: height and
- *  side in world units, its colour, and how much it reflects straight down. */
-export type StageMirror = { y: number; size: number; color: string; reflectivity: number }
-
-function stageMirrorFrom(v: unknown): StageMirror | null {
-  const m = v as Partial<StageMirror> | null
-  const num = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n)
-  if (!m || !num(m.y) || !num(m.size) || m.size <= 0 || !num(m.reflectivity) || typeof m.color !== "string" || !/^#[0-9a-f]{6}$/i.test(m.color)) return null
-  return { y: m.y, size: m.size, color: m.color, reflectivity: Math.min(1, Math.max(0, m.reflectivity)) }
+    reflectsWorld: raw.reflections === "world", reflectionProbe: reflectionProbeFrom(raw.reflectionProbe) }
 }
 
 function fogLayerFrom(v: unknown): StageFogLayer | null {
