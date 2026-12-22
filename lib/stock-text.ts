@@ -60,6 +60,7 @@ const TAGS: Record<string, string> = {
   xray: "X 光",
   burn: "燃烧", costume: "衣装", transform: "变身", glossy: "光泽", sheer: "薄透",
   figure: "手办", flat: "纯色", solid: "单色", unlit: "无光照",
+  wanted: "悬赏令", bounty: "赏金", pirate: "海盗", "one piece": "海贼王",
 }
 
 // A character's default groups (lib/auto-style CHARACTER_GROUPS), by their
