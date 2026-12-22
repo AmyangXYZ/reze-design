@@ -7,7 +7,7 @@ Turns a Blender scene into a `.glb` stage for REZE DESIGN.
 ## Install
 
 1. Download [`dist/reze_stage_export-1.1.2.zip`](dist/reze_stage_export-1.1.2.zip).
-2. In Blender (4.2+): Edit → Preferences → Add-ons → ▾ (top right) → **Install from Disk…** → pick the zip.
+2. In Blender 5.2 LTS: Edit → Preferences → Add-ons → ▾ (top right) → **Install from Disk…** → pick the zip.
 
 ## Use
 
@@ -24,6 +24,7 @@ Turns a Blender scene into a `.glb` stage for REZE DESIGN.
 - The colour look (AgX, Filmic, exposure)
 - Bloom
 - Baked procedural colours and ambient occlusion
+- Still water and polished floors, as mirrors
 - Instances, scatters and particles
 
 ---
@@ -35,7 +36,7 @@ Turns a Blender scene into a `.glb` stage for REZE DESIGN.
 ## 安装
 
 1. 下载 [`dist/reze_stage_export-1.1.2.zip`](dist/reze_stage_export-1.1.2.zip)。
-2. 在 Blender（4.2+）中：编辑 → 偏好设置 → 插件 → ▾（右上角）→ **从磁盘安装…** → 选这个 zip。
+2. 在 Blender 5.2 LTS 中：编辑 → 偏好设置 → 插件 → ▾（右上角）→ **从磁盘安装…** → 选这个 zip。
 
 ## 使用
 
@@ -52,4 +53,5 @@ Turns a Blender scene into a `.glb` stage for REZE DESIGN.
 - 色彩风格（AgX、Filmic、曝光）
 - 泛光（Bloom）
 - 烘焙的程序化颜色和环境光遮蔽
+- 静止的水面和抛光地面，转为镜面
 - 实例、散布和粒子
