@@ -108,4 +108,13 @@ assert.deepEqual(live("reze", "hair").graph.params, flat.params, "the graph is t
   assert.equal(sameGraphLook(moved, item!.payload.graph), false, "a dial that starts elsewhere is another look")
 }
 
+// ── A copy with SOME of a graph's dials (it had them, then gained more) ──
+{
+  const item = stockGraphs().find((g) => g.name === "Glass")
+  const params = item?.payload.graph.params ?? []
+  assert.ok(params.length >= 2, "Glass has its old dials and its new Tint")
+  const old = { ...structuredClone(item!.payload.graph), params: params.filter((p) => p.default !== undefined) }
+  assert.deepEqual(graphRef(old), { id: item!.id }, "the copy with the old dials pins the row")
+}
+
 console.log("scene dials: ok")

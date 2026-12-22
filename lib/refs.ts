@@ -43,12 +43,13 @@ function graphMatch(graph: ShaderGraph): GraphItem | undefined {
  */
 function isItemLook(item: ShaderGraph, graph: ShaderGraph): boolean {
   if (sameGraphLook(item, graph)) return true
-  return (
-    !graph.params?.length &&
-    !!item.params?.length &&
-    item.params.every((p) => p.default === undefined) &&
-    sameGraphLook({ ...item, params: undefined }, graph)
-  )
+  // The copy's dials, and only those, as the item has them (a graph that had
+  // some dials and gained more); every dial the copy lacks starts where it renders.
+  const had = new Set((graph.params ?? []).map((p) => p.id))
+  const extra = (item.params ?? []).filter((p) => !had.has(p.id))
+  if (!extra.length || extra.some((p) => p.default !== undefined)) return false
+  const kept = (item.params ?? []).filter((p) => had.has(p.id))
+  return sameGraphLook({ ...item, params: kept.length ? kept : undefined }, graph)
 }
 
 /** The published item this look is, when it is one. Its graph carries the
