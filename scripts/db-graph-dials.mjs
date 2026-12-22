@@ -4,6 +4,7 @@
 //
 //   node --env-file=.env.local scripts/db-graph-dials.mjs           dry run: the plan, validated
 //   node --env-file=.env.local scripts/db-graph-dials.mjs --write   write the patched payloads
+//   ... --maker <username>                                            a style maker's graphs instead (MAKERS)
 //
 // Then `npm run db:refresh`.
 //
@@ -21,9 +22,10 @@
 //     engine writes only an array into a colour slot, and the picker's hex
 //     cannot hold more than 1).
 //
-// Only the stock account's public graphs (scripts/lib/stock-db.mjs): rendering
-// styles owned by other makers are theirs. A graph that already has dials keeps
-// them; new ones go after.
+// The stock account's public graphs (scripts/lib/stock-db.mjs), or with
+// --maker one style maker's public graphs, planned in MAKERS below: only makers
+// who asked. A graph that already has dials keeps them; new ones go after.
+//   - every dial reaches the output: not on a branch a folded mix drops.
 //
 // Each dial carries `labelZh` beside `label`, as an effect's dials do
 // (`— English | 中文`): data only, for the popover to read.
@@ -39,6 +41,7 @@ import { stockRows } from "./lib/stock-db.mjs"
 neonConfig.webSocketConstructor = ws
 
 const WRITE = process.argv.includes("--write")
+const MAKER = process.argv.includes("--maker") ? process.argv[process.argv.indexOf("--maker") + 1] : null
 
 // The engine's compiler, bundled: its build is for bundlers, not Node's resolver.
 const tmp = mkdtempSync(join(tmpdir(), "dials-"))
@@ -63,6 +66,7 @@ const ZH = {
   Glow: "发光", Edge: "边缘", Bump: "凹凸", Sheen: "光泽层", Opacity: "不透明度",
   Galaxy: "星空", Iridescence: "幻彩", Nebula: "星云", Speed: "速度",
   Red: "红色", Blue: "蓝色", Web: "蛛网",
+  Ambient: "环境光", Soft: "柔和", Lip: "唇色",
 }
 
 /** A float dial: label, node.socket, range. */
@@ -256,6 +260,150 @@ give(["Bottle Glass"], [
   f("Smoothness", "probe.smoothness", 0, 1),
 ])
 
+// ── Style makers' graphs, by maker and row name (--maker) ────────────────────
+
+const MAKERS = { aileen_71: {} }
+{
+  const mine = MAKERS.aileen_71
+  const own = (names, dials) => {
+    for (const n of names) mine[n] = dials
+  }
+  // Her AG-derived looks (pre-diffuse: they read the texture alone).
+  own(["发光头发渲染"], [
+    f("Shadow light", "hs_002.value", 0, 2),
+    f("Brightness", "hs_001.value", 0, 2),
+    c("Rim", "mix_shader_002.b"),
+    f("Highlight", "gate_scale.b", 0, 1),
+  ])
+  // Its NPR half is folded away (the final mix sits at 1): dials on the principled half.
+  own(["3D质感头发"], [
+    f("Shadow light", "hs_shadow.value", 0, 1),
+    f("Brightness", "hs_001.value", 0, 2),
+    f("Saturation", "hs_001.saturation", 0, 4),
+    f("Gloss", "principled.specular", 0, 2),
+  ])
+  own(["3D质感皮肤"], [
+    f("Shadow light", "shadow_tint.value", 0, 1),
+    f("Brightness", "lit_tint.value", 0, 2),
+    c("Skin colour", "principled_base.b"),
+    f("Gloss", "principled.specular", 0, 2),
+    f("Glow", "p_emit.scale", 0, 1),
+  ])
+  own(["能稍微体现多一点衣服细节"], [
+    f("Shadow light", "dark_tex.value", 0, 1),
+    f("Edge", "ramp_008.edge", 0, 1),
+    f("Brightness", "npr_emit.scale", 0, 40),
+    f("Saturation", "hue_004.saturation", 0, 10),
+    f("Gloss", "principled.specular", 0, 2),
+  ])
+  own(["跟3d质感皮肤和头发适配的眼睛"], [
+    f("Glow", "emission.scale", 0, 3),
+    f("Gloss", "principled.specular", 0, 2),
+    f("Metallic", "principled.metallic", 0, 1),
+  ])
+  own(["ZZZ 脸部微调", "ZZZ 身体微调"], [
+    c("Tint", "lit.b"),
+    c("Shadow colour", "shadow.b"),
+    f("Brightness", "lit_hs.value", 0, 3),
+    f("Saturation", "lit_hs.saturation", 0, 3),
+  ])
+  own(["篇的材质", "篇的皮肤"], [
+    c("Tint", "principled.tint"),
+    c("Glow", "principled.emission"),
+    f("Smoothness", "principled.smoothness", 0, 1),
+    f("Gloss", "principled.specular", 0, 2),
+  ])
+  own(["透肉丝袜"], [
+    c("Colour", "principled.base_color"),
+    c("Skin colour", "skin_tint.a"),
+    f("Gloss", "spec.strength", 0, 2),
+    f("Highlight", "hlamt.b", 0, 1),
+  ])
+  // Arknights: Endfield.
+  own(["Endfield Body", "Endfield Face"], [
+    f("Shadow", "shw.b", 0, 1),
+    f("Rim", "rimv.b", 0, 1),
+    c("Ambient", "ambk.b"),
+  ])
+  own(["Endfield Hair"], [
+    f("Shadow", "shw.b", 0, 1),
+    f("Highlight", "bandk.b", 0, 1),
+    f("Rim", "rimv.b", 0, 1),
+    c("Ambient", "ambk.b"),
+  ])
+  own(["Endfield Cloth", "Endfield Metal"], [
+    c("Tint", "dm.b"),
+    f("Shadow", "shw.b", 0, 1),
+    f("Gloss", "spg.b", 0, 4),
+    f("Rim", "rimv.b", 0, 1),
+    c("Ambient", "ambk.b"),
+  ])
+  own(["Endfield Eye"], [
+    f("Soft", "soft.fac", 0, 1),
+  ])
+  // Zenless Zone Zero.
+  own(["ZZZ Eye"], [
+    c("Tint", "warm.b"),
+    c("Glow", "glow.b"),
+    f("Soft", "lsoft.fac", 0, 1),
+  ])
+  own(["ZZZ Body"], [
+    c("Tint", "warm.b"),
+    c("Shadow colour", "rlo.a"),
+    f("Rim", "rimv.b", 0, 1),
+    f("Bump", "nm.strength", 0, 2),
+  ])
+  own(["ZZZ Cloth", "ZZZ Metal"], [
+    c("Tint", "warm.b"),
+    c("Shadow colour", "tsd.a"),
+    f("Gloss", "smg.b", 0, 2),
+    f("Rim", "rimv.b", 0, 1),
+    f("Bump", "nm.strength", 0, 2),
+  ])
+  own(["ZZZ Hair"], [
+    c("Tint", "warm.b"),
+    c("Shadow colour", "tsd.a"),
+    f("Highlight", "spk.b", 0, 1),
+    f("Rim", "rimv.b", 0, 1),
+  ])
+  own(["ZZZ Face"], [
+    c("Tint", "warm.b"),
+    c("Shadow colour", "rlo.a"),
+    f("Rim", "rimv.b", 0, 1),
+  ])
+  // Petal.
+  own(["Petal face"], [
+    c("Skin colour", "porcelain.b"),
+    c("Lip", "lip.b"),
+    f("Saturation", "base.saturation", 0, 2),
+  ])
+  own(["Petal eye"], [
+    f("Shadow light", "shadow.to_min", 0, 1),
+    f("Saturation", "base.saturation", 0, 2),
+    f("Glow", "spark.fac", 0, 0.5),
+  ])
+  own(["Petal body"], [
+    c("Shadow colour", "tint.a"),
+    f("Saturation", "base.saturation", 0, 2),
+    c("Rim", "rim.b"),
+    f("Gloss", "gloss.to_max", 0, 0.2),
+  ])
+  own(["Petal hair 2"], [
+    c("Shadow colour", "tint.a"),
+    f("Saturation", "base.saturation", 0, 2),
+    c("Rim", "rim.b"),
+    f("Gloss", "gloss.to_max", 0, 0.3),
+    f("Highlight", "shine.to_min", 0, 0.2),
+  ])
+  own(["Petal cloth"], [
+    c("Shadow colour", "tint.a"),
+    f("Saturation", "base.saturation", 0, 2),
+    c("Rim", "rim.b"),
+    f("Gloss", "gloss.to_max", 0, 0.3),
+    f("Bump", "str.b", 0, 1.5),
+  ])
+}
+
 // Dials a graph already has, renamed: by row, by dial id. The stockings' number
 // called "Skin colour" is how MUCH of the picked skin colour shows (the blend's
 // fac), so it is "Skin mix", and the colour itself is "Skin colour".
@@ -287,28 +435,64 @@ function folded(node, socket, value) {
   return null
 }
 
+/** The nodes that reach the output, through what a folded mix keeps: a mix at
+ *  0 is its `a` alone, a blend at 1 its `b` alone (compile.ts emitExpr). */
+function liveNodes(graph) {
+  const nodes = new Map(graph.nodes.map((n) => [n.id, n]))
+  const into = new Map()
+  for (const l of graph.links) (into.get(l.to.node) ?? into.set(l.to.node, []).get(l.to.node)).push(l)
+  const live = new Set()
+  const stack = [graph.output.node, ...(graph.opacity ? [graph.opacity.node] : [])]
+  while (stack.length) {
+    const id = stack.pop()
+    if (live.has(id) || !nodes.has(id)) continue
+    live.add(id)
+    const node = nodes.get(id)
+    const links = into.get(id) ?? []
+    let keep = null
+    if (node.type.startsWith("mix/") && node.type !== "mix/add_emit" && !links.some((l) => l.to.socket === "fac")) {
+      const fac = node.inputs?.fac ?? NODE_REGISTRY[node.type]?.inputs.fac?.default
+      if (fac === 0) keep = "a"
+      else if (node.type === "mix/blend" && fac === 1) keep = "b"
+    }
+    for (const l of links) if (!keep || l.to.socket === keep) stack.push(l.from.node)
+  }
+  return live
+}
+
 const pool = new Pool({ connectionString: process.env.DATABASE_URL })
-const rows = await stockRows(pool, "graph")
+const plan_ = MAKER ? MAKERS[MAKER] : plan
+if (!plan_) throw new Error(`no plan for maker ${MAKER}`)
+const rows = MAKER
+  ? (await pool.query(
+      `select i.id, i.kind, i.name, i.author, i.description, i.tags, i.payload
+         from library_items i join "user" u on u.id = i.owner_id
+        where u.username = $1 and i.kind = 'graph' and i.visibility = 'public' and i.deleted_at is null
+        order by i.created_at`,
+      [MAKER],
+    )).rows
+  : await stockRows(pool, "graph")
 const problems = []
 const patches = []
 const seen = new Set()
 
 for (const row of rows) {
   const graph = row.payload.graph
-  const dials = plan[row.name] ?? (KEPT.has(row.name) ? [] : null)
+  const dials = plan_[row.name] ?? (!MAKER && KEPT.has(row.name) ? [] : null)
   if (!dials) {
-    problems.push(`${row.name}: in the stock but not in the plan`)
+    problems.push(`${row.name}: a ${MAKER ? `${MAKER} graph` : "stock graph"} not in the plan`)
     continue
   }
-  if (plan[row.name]) seen.add(row.name)
+  if (plan_[row.name]) seen.add(row.name)
   const err = (m) => problems.push(`${row.name}: ${m}`)
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]))
   const linked = new Set(graph.links.map((l) => `${l.to.node}.${l.to.socket}`))
+  const live = liveNodes(graph)
   // A dial it already has: renamed where RELABEL says, and given its Chinese
   // name where it has none and ZH knows the word.
   let relabelled = 0
   const existing = (graph.params ?? []).map((p) => {
-    const label = RELABEL[row.name]?.[p.id] ?? p.label
+    const label = (MAKER ? undefined : RELABEL[row.name]?.[p.id]) ?? p.label
     const labelZh = ZH[label] ?? p.labelZh
     if (label === p.label && labelZh === p.labelZh) return p
     relabelled++
@@ -325,6 +509,7 @@ for (const row of rows) {
     const input = NODE_REGISTRY[node.type]?.inputs[socket]
     if (!input) { err(`${d.label}: ${node.type} has no socket ${socket}`); continue }
     if (linked.has(d.target)) { err(`${d.label}: ${d.target} is linked`); continue }
+    if (!live.has(nodeId)) err(`${d.label}: ${nodeId} never reaches the output (a folded mix drops it)`)
     if (taken.has(d.target)) {
       lines.push(`  = ${d.label}: ${d.target} already a dial`)
       continue
@@ -359,12 +544,12 @@ for (const row of rows) {
   const next = { ...graph, params }
 
   if (params.length > MAX_PARAMS) err(`${params.length} params, over ${MAX_PARAMS}`)
-  const live = compileGraph(next)
-  if (!live.ok) err(`does not compile: ${live.diagnostics.map((x) => x.message).join("; ")}`)
+  const compiled = compileGraph(next)
+  if (!compiled.ok) err(`does not compile: ${compiled.diagnostics.map((x) => x.message).join("; ")}`)
   else {
-    const warnings = live.diagnostics.filter((x) => x.severity === "warning")
+    const warnings = compiled.diagnostics.filter((x) => x.severity === "warning")
     if (warnings.length) err(`warnings: ${warnings.map((x) => x.message).join("; ")}`)
-    if (live.slotMap.some((s) => s.vec4Index >= 16)) err(`params need more than 16 uniform slots`)
+    if (compiled.slotMap.some((s) => s.vec4Index >= 16)) err(`params need more than 16 uniform slots`)
   }
   const before = compileGraph(graph, { inlineParams: true, renderClass: "auto", alphaMode: "opaque" })
   const after = compileGraph(next, { inlineParams: true, renderClass: "auto", alphaMode: "opaque" })
@@ -374,7 +559,7 @@ for (const row of rows) {
   for (const l of lines) console.log(l)
   if (added.length || relabelled) patches.push({ row, payload: { ...row.payload, graph: next }, added: added.length })
 }
-for (const name of Object.keys(plan)) if (!seen.has(name)) problems.push(`${name}: planned but not a stock graph`)
+for (const name of Object.keys(plan_)) if (!seen.has(name)) problems.push(`${name}: planned but not ${MAKER ? `a public ${MAKER} graph` : "a stock graph"}`)
 
 console.log(`\n${patches.length} graphs change (${patches.reduce((s, p) => s + p.added, 0)} new dials); ${rows.length - patches.length} unchanged.`)
 if (problems.length) {
@@ -383,6 +568,11 @@ if (problems.length) {
   process.exit(1)
 }
 console.log("Every patched graph compiles, and inlined it is byte-for-byte the WGSL it was.")
+
+// --dump <file>: the patched rows as they would be written, for a check of
+// the copies that hold them (does a scene's copy still match?) before writing.
+if (process.argv.includes("--dump"))
+  writeFileSync(process.argv[process.argv.indexOf("--dump") + 1], JSON.stringify(patches.map((p) => ({ id: p.row.id, name: p.row.name, payload: p.payload }))))
 
 if (WRITE) {
   for (const p of patches)
