@@ -362,6 +362,7 @@ fn foreground (§2.3)，带有场景深度
 #dissolve                  takes its subjects apart and back
 #ground #202020 grain 0.3  replaces the floor while installed
 #mirror                    the effect is a mirror
+#reflection HEIGHT         rzReflection reads the scene mirrored at that dial's height
 ```
 
 - **`#layer additive`** 适合光而不是实体。默认是 alpha 覆盖，两道光交叉时会互相遮挡。
@@ -377,6 +378,10 @@ fn foreground (§2.3)，带有场景深度
 - **`#dissolve`** 的时间来自 `const DISSOLVE_APART/GONE/BACK/WHOLE`，或同名的 `#param`。
 - **`#mirror`** 的镜面由名为 `POS_X/Y/Z`、`ROT_X/Y/Z`、`WIDTH`、`HEIGHT`、`TINT`、`BLUR`、
   `FRAME`、`FRAME_COLOR` 的参数确定。
+- **`#reflection 参数名`** 用于自己绘制的表面（水面、冰面、湿地面）：引擎把场景沿该浮点参数高度处的水平面
+  再画一遍镜像（不写参数则为地面），`background` / `foreground` 用 `rzReflection` 读取（§2.3）。
+  代价是场景多渲染一次。同一时刻只有一个平面：*Mirror* 特效或舞台的镜面材质优先，其次是第一个显示中的
+  `#reflection` 特效。
 
 ### 场挂载点的规则
 
@@ -442,10 +447,15 @@ fn foreground(ray: vec3f, uv: vec2f, time: f32, depth: f32) -> vec4f
 | `rzSceneDepth(uv)` · `rzSceneHit(uv)` · `rzSceneFar()` | 任意像素的深度、是否有内容、远平面 |
 | `rzBackground()` | 背景颜色 |
 | `rzSceneFrame(uv)` | 完成的画面，包括其他特效 |
+| `rzReflection(uv, blur)` | 配合 `#reflection`：场景在该平面中的倒影，rgb 为显示空间颜色，a 为覆盖度（倒影为空处为 0）。`blur` 0 为镜面，1 最柔 |
 
 这些函数可以在任意 uv 读取画面，用于折射、热浪、CRT 弯曲、像素化角色等。**调用
 `rzSceneFrame` 会让特效成为滤镜**：它在所有其他特效之后运行，并把它们包含在内（*Holo Card*、
 *World Slash*）。
+
+平面上的一点，其倒影就在它自己的屏幕位置，所以水面在 `uv` 处着色时读取 `rzReflection(uv, blur)`；
+要让波纹打碎倒影，把沿水面滑动后的点投影出来（`rzProject(hit + slide).xy`）再读取（*Glowing Water*）。
+滤镜读不到它。
 
 ### 音乐 乐谱与歌词
 

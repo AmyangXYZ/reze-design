@@ -434,6 +434,7 @@ is a note.
 #dissolve                  takes its subjects apart and back
 #ground #202020 grain 0.3  replaces the floor while installed
 #mirror                    the effect is a mirror
+#reflection HEIGHT         rzReflection reads the scene mirrored at that dial's height
 ```
 
 - **`#layer additive`** is right for anything that is light rather than matter.
@@ -472,6 +473,12 @@ is a note.
   `#param` dials of those names.
 - **`#mirror`** places its plane from dials named `POS_X/Y/Z`, `ROT_X/Y/Z`,
   `WIDTH`, `HEIGHT`, `TINT`, `BLUR`, `FRAME`, `FRAME_COLOR`.
+- **`#reflection DIAL`** is for a surface you paint yourself (water, ice, a wet
+  floor): the engine draws the scene again, mirrored in the level plane at
+  that float dial's height (the floor with no dial), and `background` /
+  `foreground` read it with `rzReflection` (§2.3). It costs a second render of
+  the scene. One plane at a time: a *Mirror* effect or a stage's mirror
+  material keeps it, and the first `#reflection` effect showing gets the rest.
 
 ### The field contract
 
@@ -544,10 +551,16 @@ The older `bg*` names (`bgWorldPos`, `bgResolution`, …) still work.
 | `rzSceneDepth(uv)` · `rzSceneHit(uv)` · `rzSceneFar()` | Depth at any pixel, whether anything was drawn, the far plane |
 | `rzBackground()` | The background colour |
 | `rzSceneFrame(uv)` | The finished frame, other effects included |
+| `rzReflection(uv, blur)` | With `#reflection`: the scene mirrored in the plane, display colour in rgb and its coverage in a (0 where the reflection is empty). `blur` 0 is polished, 1 the softest |
 
 These read the frame at any uv — refraction, heat haze, CRT curvature, a
 pixelated cast. **Calling `rzSceneFrame` makes the effect a filter**: it runs
 after every other effect and absorbs them (*Holo Card*, *World Slash*).
+
+A point of the plane finds its reflection at its own place on screen, so water
+shading the pixel at `uv` reads `rzReflection(uv, blur)`; to break the picture
+with a ripple, project a point slid along the surface (`rzProject(hit +
+slide).xy`) and read there (*Glowing Water*). A filter cannot read it.
 
 ### Music, score and words
 

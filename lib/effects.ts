@@ -363,6 +363,7 @@ fn foreground(ray: vec3f, uv: vec2f, time: f32, depth: f32) -> vec4f {
 //   #bloom                  particles reach the bloom pyramid
 //   #lights 4               light slots, if you write fn lightEmit
 //   #mirror                 a real planar reflection on a plane you place
+//   #reflection HEIGHT      your field reads the scene mirrored in a level plane: rzReflection(uv, blur)
 //   #stepped                the cast moves on twos — see the Stop Motion effect
 //   #grid 768               simulation resolution, if you write fn gridStep
 //   #layer additive         the FIELD adds light instead of covering it

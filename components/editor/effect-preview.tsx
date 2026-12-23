@@ -886,6 +886,9 @@ fn rzSceneFrame(uv: vec2f) -> vec3f {
   let s = pvSceneAt(uv);
   return s.col * s.alpha + PV_BACKDROP * (1.0 - s.alpha);
 }
+/** The scene mirrored in a \`#reflection\` plane. The stand-in scene is drawn
+ *  once, so a card shows the surface without it. */
+fn rzReflection(uv: vec2f, blur: f32) -> vec4f { return vec4f(0.0); }
 /** A flat colour, and that colour: the w is the engine's "1, a picked colour". */
 fn rzBackground() -> vec4f { return vec4f(PV_BACKDROP, 1.0); }
 
