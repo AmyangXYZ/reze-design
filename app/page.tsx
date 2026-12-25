@@ -11120,9 +11120,9 @@ function Lab() {
                         </div>
                         <TabsContent value={effectFxKey}>
                           {(effectFxDecls.length > 0 || effectFxAimable) && (
-                            <div>
+                            <div className="mt-2.5">
                               <EffectParams
-                                labelClass="w-[4.75rem]"
+                                dense
                                 decls={effectFxDecls}
                                 values={effectFx.params}
                                 onChange={(name, value) => effectFxTargets.forEach((uid) => setEffectParam(uid, name, value))}
@@ -11133,8 +11133,8 @@ function Lab() {
                                   effectFxShared ? (
                                     // Whose dials these are: everyone's at once, or one
                                     // character's copy alone — a row like a dial's.
-                                    <div className="mb-2.5 flex items-center gap-2">
-                                      <span className="w-[4.75rem] shrink-0 truncate text-xs">{t.lab.ctl.dialsFor}</span>
+                                    <div className="mb-1.5 flex items-center gap-1.5">
+                                      <span className="w-[4.75rem] shrink-0 truncate text-2xs">{t.lab.ctl.dialsFor}</span>
                                       <Select
                                         value={effectFxScope}
                                         onValueChange={(v) => {
@@ -11154,7 +11154,7 @@ function Lab() {
                                           if (c?.uid) setSelectedEffect(c.uid)
                                         }}
                                       >
-                                        <SelectTrigger size="sm" className={cn(DOCK_SELECT, "min-w-0")}>
+                                        <SelectTrigger size="sm" className="ml-auto max-w-[9.5rem] min-w-0 text-xs data-[size=sm]:h-5">
                                           <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
