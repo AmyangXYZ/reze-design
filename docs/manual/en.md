@@ -516,7 +516,7 @@ pattern stays put when the camera moves. For something the character stands
 | `rzResolution()` · `rzViewportHeight()` | Canvas size in pixels |
 | `rzTime()` · `rzDt()` | The clock and the frame step |
 | `rzCameraPos()` · `rzCameraRight()` · `rzCameraUp()` · `rzCameraForward()` | The camera |
-| `rzSubjectCount()` · `rzSubject(i)` | The characters this effect is on: `{ root, center, bounds, dissolve, gaze, looking, valid }` |
+| `rzSubjectCount()` · `rzSubject(i)` | The characters this effect is on: `{ root, center, bounds, dissolve, gaze, looking, lids, mouth, valid }`; `lids` is how open each eye is (x her left, y her right, 1 open, 0 shut), `mouth` how open her mouth is (0 shut, 1 wide) |
 | `rzSubjectHip(i)` · `rzSubjectId(i)` | Hip position; a stable id per model |
 | `rzAnchor(s, slot)` | A declared bone: `{ pos, vel, fwd, valid }` |
 | `rzTrailCount(s, slot)` · `rzTrail(s, slot, i)` | That bone's recent path — `xyz` position, `w` seconds ago |

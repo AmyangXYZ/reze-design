@@ -414,7 +414,7 @@ fn foreground(ray: vec3f, uv: vec2f, time: f32, depth: f32) -> vec4f
 | `rzResolution()` · `rzViewportHeight()` | 画布像素尺寸 |
 | `rzTime()` · `rzDt()` | 时钟和帧间隔 |
 | `rzCameraPos()` · `rzCameraRight()` · `rzCameraUp()` · `rzCameraForward()` | 相机 |
-| `rzSubjectCount()` · `rzSubject(i)` | 特效作用的角色：`{ root, center, bounds, dissolve, gaze, looking, valid }` |
+| `rzSubjectCount()` · `rzSubject(i)` | 特效作用的角色：`{ root, center, bounds, dissolve, gaze, looking, lids, mouth, valid }`；`lids` 是每只眼睁开的程度（x 为她的左眼，y 为右眼，1 睁开，0 闭上），`mouth` 是嘴张开的程度（0 闭上，1 张大） |
 | `rzSubjectHip(i)` · `rzSubjectId(i)` | 髋部位置；每个模型固定的 id |
 | `rzAnchor(s, slot)` | 声明的骨骼：`{ pos, vel, fwd, valid }` |
 | `rzTrailCount(s, slot)` · `rzTrail(s, slot, i)` | 骨骼最近的轨迹：`xyz` 位置，`w` 距今秒数 |

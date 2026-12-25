@@ -297,6 +297,12 @@ struct RzSubject {
    *  edge stands along its sweep, the side it started from. Swept from the top
    *  on the card's own cycle, so what leaves the edge has an edge to leave. */
   parts: vec3f,
+  /** How open each eye is (her left, her right). Held open on the card: the
+   *  stand-in figure has no lids to close. */
+  lids: vec2f,
+  /** How open her mouth is. Opened and shut on the card, so what leaves a
+   *  mouth has a mouth that opens. */
+  mouth: f32,
   valid: bool,
 }
 struct RzAnchor {
@@ -337,6 +343,8 @@ fn rzSubject(i: i32) -> RzSubject {
   s.gaze = normalize(vec3f(sin(u.time * 0.35) * 0.35, -0.05, -1.0));
   s.looking = true;
   s.parts = vec3f(pvDissolve(), mix(3.0, 17.0, pvDissolve()), 1.0);
+  s.lids = vec2f(1.0);
+  s.mouth = 0.5 + 0.5 * sin(u.time * 3.0);
   return s;
 }
 fn rzSubjectHip(i: i32) -> vec3f { return rzSubject(i).center; }
