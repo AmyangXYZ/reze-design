@@ -724,7 +724,7 @@ export function useSceneSync({
     if (!engine || !ready) return
     for (const [id, , g] of JSON.parse(eyeGlowKey) as [string, number, CastEyeGlow][]) {
       const c = hexToLinearVec3(g.color)
-      engine.setModelEyeGlow(id, g.enabled ? { strength: g.strength, range: g.range, color: [c.x, c.y, c.z] } : null)
+      engine.setModelEyeGlow(id, g.enabled ? { strength: g.strength, range: g.range * EYE_GLOW_RANGE, color: [c.x, c.y, c.z] } : null)
     }
   }, [engineRef, ready, eyeGlowKey])
 
@@ -1109,6 +1109,9 @@ export function useSceneSync({
  */
 /** What the eye highlight's Size dial reads as 1, in the engine's sizes. */
 const EYE_HIGHLIGHT_SIZE = 0.7
+/** The Range dial's 1, as a share of the engine's own reach: the light kept
+ *  close to the eyes, at the same strength. */
+const EYE_GLOW_RANGE = 0.6
 
 export function useSceneCast<
   M extends { id: string; instance: number; fill?: false | FillLight; bloom?: false; eyes?: CastEyes; blink?: CastBlink; jelly?: CastJelly; eyeHighlight?: CastEyeHighlight; eyeGlow?: CastEyeGlow },

@@ -12486,7 +12486,7 @@ function Lab() {
                             label={t.lab.ctl.strength}
                             value={ownEyeGlow.strength}
                             min={0}
-                            max={4}
+                            max={8}
                             step={0.05}
                             disabled={!ownEyeGlow.enabled}
                             onChange={(v) => patchCastEyes([eyeModel.id], "eyeGlow", { strength: v })}
