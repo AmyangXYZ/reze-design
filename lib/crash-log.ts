@@ -13,6 +13,11 @@
 const CAPACITY = 80
 /** Long enough to hold a WebGPU validation message; short enough to paste. */
 const MAX_ENTRY = 600
+/** Cut from the MIDDLE, keeping this much of the start. A refused submit is
+ *  worded `submit "encoder [every pass of the frame]": the reason`, and a frame
+ *  of thirty passes used the whole entry on the list: the reason, the only
+ *  part that says what went wrong, was the part cut off. */
+const HEAD = 200
 
 import { ASSETS_KEY, STATE_KEY } from "@/lib/scene"
 import { storageKey } from "@/lib/storage"
@@ -26,7 +31,7 @@ let serial = 0
 
 function push(level: LogEntry["level"], text: string): void {
   if (!text) return
-  ring.push({ at: Date.now(), level, text: text.length > MAX_ENTRY ? `${text.slice(0, MAX_ENTRY)}…` : text })
+  ring.push({ at: Date.now(), level, text: text.length > MAX_ENTRY ? `${text.slice(0, HEAD)} … ${text.slice(HEAD - MAX_ENTRY)}` : text })
   if (ring.length > CAPACITY) ring.splice(0, ring.length - CAPACITY)
   serial++
   for (const fn of listeners) fn()
