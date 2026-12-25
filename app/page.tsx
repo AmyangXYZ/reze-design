@@ -342,7 +342,7 @@ import { toast } from "sonner"
 import { fetchJson, fetchMedia } from "@/lib/net"
 import { lipSyncVmdFile } from "@/lib/lipsync"
 import { lipSyncVmdFromLyricsAndMusic, lipSyncVmdFromMusic } from "@/lib/lipsync-audio"
-import { FOLLOW_BONE, FOLLOW_OFFSET_DEFAULT, GRID_SIZE_DEFAULT, GROUND_FADE, TARGET_DEFAULT, WIND_MAX, azElToDirection, windDirection, hexToLinearVec3, windFreqFromSlider, windSliderFromFreq, sceneOwned, NO_FILL, VIEW_TRANSFORMS, PLAYBACK_SPEEDS, playbackSpeedFrom, markersFrom, DEFAULT_BLINK, DEFAULT_EYES, DEFAULT_JELLY, DEFAULT_EYE_HIGHLIGHT, DEFAULT_EYE_GLOW, CAST_EYE_DEFAULTS, type CastEyeSections, type FillLight, type SceneSettings, type TimelineMarker } from "@/lib/scene-settings"
+import { FOLLOW_BONE, FOLLOW_OFFSET_DEFAULT, GRID_SIZE_DEFAULT, GROUND_FADE, TARGET_DEFAULT, WIND_MAX, azElToDirection, windDirection, hexToLinearVec3, windFreqFromSlider, windSliderFromFreq, sceneOwned, NO_FILL, VIEW_TRANSFORMS, PLAYBACK_SPEEDS, playbackSpeedFrom, markersFrom, DEFAULT_BLINK, DEFAULT_EYES, DEFAULT_JELLY, DEFAULT_EYE_HIGHLIGHT, DEFAULT_EYE_GLOW, type CastEyeSections, type FillLight, type SceneSettings, type TimelineMarker } from "@/lib/scene-settings"
 import { cn } from "@/lib/utils"
 import { storageKey } from "@/lib/storage"
 
@@ -375,37 +375,6 @@ function Slot({ text, mark, end }: { text: string; mark: string; end?: boolean }
 
 /** An action set as a line of type on the cover: a glyph and a word, muted,
  *  ink on hover. Every button in the console wears it — no fill, no outline. */
-/**
- * A subsection of the Eyes pane back to its defaults, its switch left as it
- * is. Beside the switch, and inert while the section is off or already there.
- */
-function EyeSectionReset<K extends keyof CastEyeSections>({
-  section,
-  own,
-  label,
-  onReset,
-}: {
-  section: K
-  own: CastEyeSections[K]
-  label: string
-  onReset: (part: Partial<CastEyeSections[K]>) => void
-}) {
-  const fresh = CAST_EYE_DEFAULTS[section]
-  const moved = (Object.keys(fresh) as (keyof CastEyeSections[K])[]).some((k) => k !== "enabled" && own[k] !== fresh[k])
-  return (
-    <Button
-      variant="bare"
-      aria-label={label}
-      title={label}
-      disabled={!own.enabled || !moved}
-      onClick={() => onReset({ ...fresh, enabled: own.enabled })}
-      className="flex size-5 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-40"
-    >
-      <RotateCcw className="size-3.5" />
-    </Button>
-  )
-}
-
 const LINE_ACTION =
   "flex h-7 w-fit items-center gap-1.5 rounded-none border-0 px-0 text-xs font-normal text-muted-foreground ring-0 hover:bg-transparent hover:text-foreground"
 
@@ -10656,7 +10625,7 @@ function Lab() {
                         }
                         return (
                           <Fragment key={row.label}>
-                            <FileDropArea onFiles={dropOn} className="-mx-4 mt-2.5 flex h-5 min-w-0 items-center gap-2 px-4">
+                            <FileDropArea onFiles={dropOn} className="-mx-4 mt-2.5 flex h-4 min-w-0 items-center gap-2 px-4">
                               <span className="shrink-0 text-xs">{row.label}</span>
                               {filled ? (
                                 <>
@@ -11151,8 +11120,9 @@ function Lab() {
                         </div>
                         <TabsContent value={effectFxKey}>
                           {(effectFxDecls.length > 0 || effectFxAimable) && (
-                            <div className="mt-2.5">
+                            <div>
                               <EffectParams
+                                labelClass="w-[4.75rem]"
                                 decls={effectFxDecls}
                                 values={effectFx.params}
                                 onChange={(name, value) => effectFxTargets.forEach((uid) => setEffectParam(uid, name, value))}
@@ -11163,8 +11133,8 @@ function Lab() {
                                   effectFxShared ? (
                                     // Whose dials these are: everyone's at once, or one
                                     // character's copy alone — a row like a dial's.
-                                    <div className="mb-1.5 flex items-center gap-1.5">
-                                      <span className="w-[4.75rem] shrink-0 truncate text-2xs">{t.lab.ctl.dialsFor}</span>
+                                    <div className="mb-2.5 flex items-center gap-2">
+                                      <span className="w-[4.75rem] shrink-0 truncate text-xs">{t.lab.ctl.dialsFor}</span>
                                       <Select
                                         value={effectFxScope}
                                         onValueChange={(v) => {
@@ -11184,7 +11154,7 @@ function Lab() {
                                           if (c?.uid) setSelectedEffect(c.uid)
                                         }}
                                       >
-                                        <SelectTrigger size="sm" className="ml-auto max-w-[9.5rem] min-w-0 text-xs data-[size=sm]:h-5">
+                                        <SelectTrigger size="sm" className={cn(DOCK_SELECT, "min-w-0")}>
                                           <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -12075,7 +12045,7 @@ function Lab() {
                         {/* Intensity is remembered PER grade, so switching looks
                             restores the strength you last used. Neutral is
                             identity — nothing to scale. */}
-                        <div className={cn("mt-1", grade.preset === "Neutral" && "pointer-events-none opacity-40")}>
+                        <div className={cn("mt-2.5", grade.preset === "Neutral" && "pointer-events-none opacity-40")}>
                           <SliderRow
                             label={t.lab.ctl.intensity}
                             value={grade.intensity}
@@ -12097,7 +12067,7 @@ function Lab() {
                             decision, not a preference: Soft is the game's own curve
                             and the default, Neutral and ACES are Unity's, None
                             passes through what the shader computed. */}
-                        <div className="mb-1 flex min-w-0 items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
                           <span className="shrink-0 text-xs">{t.lab.ctl.transform}</span>
                           <Select
                             value={view.transform}
@@ -12107,7 +12077,7 @@ function Lab() {
                               })
                             }
                           >
-                            <SelectTrigger>
+                            <SelectTrigger size="sm" className={DOCK_SELECT}>
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -12298,7 +12268,7 @@ function Lab() {
                           each one's eyes are its own. */}
                       {cast.length > 0 && (
                         <Tabs value={eyeModel?.id} onValueChange={setEyeTab} className="shrink-0">
-                          <TabsList className="mb-2 w-full">
+                          <TabsList className="-mt-1 mb-2 w-full">
                             {cast.map((m) => (
                               <TabsTrigger key={m.id} value={m.id} className="min-w-0">
                                 <span className="truncate">{displayName(m.file)}</span>
@@ -12341,10 +12311,7 @@ function Lab() {
                             dials, folded away while it is off. */}
                         <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2.5">
                           <span className="text-xs">{t.lab.ctl.autoBlink}</span>
-                          <span className="flex items-center gap-2">
-                            <EyeSectionReset section="blink" own={ownBlink} label={t.lab.ctl.reset} onReset={(part) => patchCastEyes([eyeModel.id], "blink", part)} />
-                            <Switch size="sm" checked={ownBlink.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "blink", { enabled: v })} />
-                          </span>
+                          <Switch size="sm" checked={ownBlink.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "blink", { enabled: v })} />
                         </div>
                         <Fold open={ownBlink.enabled}>
                           <SliderRow
@@ -12376,10 +12343,7 @@ function Lab() {
                             dials, folded away while it is off. */}
                         <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2.5">
                           <span className="text-xs">{t.lab.ctl.jellyEyes}</span>
-                          <span className="flex items-center gap-2">
-                            <EyeSectionReset section="jelly" own={ownJelly} label={t.lab.ctl.reset} onReset={(part) => patchCastEyes([eyeModel.id], "jelly", part)} />
-                            <Switch size="sm" checked={ownJelly.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "jelly", { enabled: v })} />
-                          </span>
+                          <Switch size="sm" checked={ownJelly.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "jelly", { enabled: v })} />
                         </div>
                         <Fold open={ownJelly.enabled}>
                           <SliderRow
@@ -12418,10 +12382,7 @@ function Lab() {
                             over whatever look the eyes wear. */}
                         <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2.5">
                           <span className="text-xs">{t.lab.ctl.eyeHighlight}</span>
-                          <span className="flex items-center gap-2">
-                            <EyeSectionReset section="eyeHighlight" own={ownEyeHighlight} label={t.lab.ctl.reset} onReset={(part) => patchCastEyes([eyeModel.id], "eyeHighlight", part)} />
-                            <Switch size="sm" checked={ownEyeHighlight.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "eyeHighlight", { enabled: v })} />
-                          </span>
+                          <Switch size="sm" checked={ownEyeHighlight.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "eyeHighlight", { enabled: v })} />
                         </div>
                         <Fold open={ownEyeHighlight.enabled}>
                           <ColorRow
@@ -12494,10 +12455,7 @@ function Lab() {
                         {/* Glowing eyes: the irises give off light. */}
                         <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2.5">
                           <span className="text-xs">{t.lab.ctl.eyeGlow}</span>
-                          <span className="flex items-center gap-2">
-                            <EyeSectionReset section="eyeGlow" own={ownEyeGlow} label={t.lab.ctl.reset} onReset={(part) => patchCastEyes([eyeModel.id], "eyeGlow", part)} />
-                            <Switch size="sm" checked={ownEyeGlow.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "eyeGlow", { enabled: v })} />
-                          </span>
+                          <Switch size="sm" checked={ownEyeGlow.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "eyeGlow", { enabled: v })} />
                         </div>
                         <Fold open={ownEyeGlow.enabled}>
                           <SliderRow

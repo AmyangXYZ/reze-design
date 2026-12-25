@@ -91,7 +91,7 @@ export function OverlayDials({
       />
       {/* Which layer it is, 1 at the bottom: slid past another, it goes over it. */}
       {count > 1 && (
-        <div className="mt-1.5">
+        <div className="mt-2.5">
           <SliderRow
             label={layerLabel}
             value={at + 1}
@@ -100,8 +100,6 @@ export function OverlayDials({
             step={1}
             onChange={(n) => onLayer(Math.round(n) - 1)}
             fmt={(n) => `${Math.round(n)} / ${count}`}
-            dense
-            labelClass="w-[4.75rem]"
           />
         </div>
       )}

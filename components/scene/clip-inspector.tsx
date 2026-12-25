@@ -1569,6 +1569,7 @@ function DialKeyBody({ dial }: { dial: DialEditing }) {
               dial.onSelect([0])
             }}
             frameNow={dial.frameNow}
+            dense
           />
         </Group>
         {!holds && (

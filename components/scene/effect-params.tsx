@@ -85,6 +85,8 @@ export function EffectParams({
   frameNow,
   boneNames,
   onPreview,
+  dense,
+  labelClass,
 }: {
   decls: EffectParamDecl[]
   /** Only what this scene moved. Anything absent shows the shader's own default,
@@ -119,10 +121,23 @@ export function EffectParams({
    *  dial's keys with that value keyed at the playhead when the dial is keyed.
    *  Given, a drag commits through onChange or onKeys once, where it ends. */
   onPreview?: (name: string, value: EffectParamValue, keys: DialKey[] | null) => void
+  /** The timeline inspector's tighter, smaller rows. Without it, the dock's own
+   *  row: its type, its gaps, its select. */
+  dense?: boolean
+  /** The label column, when the names are an author's and run longer than the
+   *  dock's own words. */
+  labelClass?: string
 }) {
   const { t, locale } = useI18n()
   const zh = locale === "zh"
   const labelOf = (d: EffectParamDecl) => (zh ? (d.labelZh ?? d.label) : d.label) ?? d.name
+  // One row's parts, as SliderRow and ColorRow set theirs, so a switch, a list
+  // and a slider in one column are one list.
+  const widthClass = labelClass ?? (dense ? "w-[4.75rem]" : "w-16")
+  const rowClass = cn("flex items-center", dense ? "gap-1.5" : "gap-2")
+  const nameClass = cn("shrink-0 truncate", dense ? "text-2xs" : "text-xs", widthClass)
+  const gapClass = dense ? "mt-1.5" : "mt-2.5"
+  const selectClass = cn("ml-auto max-w-[9.5rem] min-w-0", dense ? "text-2xs data-[size=sm]:h-5" : "data-[size=sm]:h-4")
   // The playhead, followed while any dial is keyed, so a keyed dial shows the
   // value it has under the playhead as someone scrubs or plays.
   const anyKeyed = keys !== undefined && Object.values(keys).some((k) => k.length > 0)
@@ -197,8 +212,8 @@ export function EffectParams({
     if (d.kind === "bool") {
       const value = typeof set === "number" ? set : typeof d.value === "number" ? d.value : 0
       return (
-        <div className="flex items-center gap-1.5">
-          <span className="w-[4.75rem] shrink-0 truncate text-2xs">{labelOf(d)}</span>
+        <div className={rowClass}>
+          <span className={nameClass}>{labelOf(d)}</span>
           <Switch size="sm" className="ml-auto" checked={value >= 0.5} onCheckedChange={(v) => change(d, v ? 1 : 0)} />
         </div>
       )
@@ -208,10 +223,10 @@ export function EffectParams({
       const value = typeof set === "number" ? set : typeof d.value === "number" ? d.value : 0
       const at = Math.min(options.length - 1, Math.max(0, Math.round(value)))
       return (
-        <div className="flex items-center gap-1.5">
-          <span className="w-[4.75rem] shrink-0 truncate text-2xs">{labelOf(d)}</span>
+        <div className={rowClass}>
+          <span className={nameClass}>{labelOf(d)}</span>
           <Select value={String(at)} onValueChange={(v) => change(d, Number(v))}>
-            <SelectTrigger size="sm" className="ml-auto max-w-[9.5rem] min-w-0 text-2xs data-[size=sm]:h-5">
+            <SelectTrigger size="sm" className={selectClass}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -228,13 +243,16 @@ export function EffectParams({
     if (d.kind === "text") {
       const value = typeof set === "string" ? set : typeof d.value === "string" ? d.value : ""
       return (
-        <div className="flex items-center gap-1.5">
-          <span className="w-[4.75rem] shrink-0 truncate text-2xs">{labelOf(d)}</span>
+        <div className={rowClass}>
+          <span className={nameClass}>{labelOf(d)}</span>
           <Input
             variant="bare"
             value={value}
             onChange={(e) => change(d, e.target.value)}
-            className="ml-auto block h-4 min-w-0 flex-1 rounded-none border-0 border-b border-line bg-transparent p-0 text-right text-2xs leading-4 outline-none focus:border-foreground"
+            className={cn(
+              "ml-auto block h-4 min-w-0 flex-1 rounded-none border-0 border-b border-line bg-transparent p-0 text-right leading-4 outline-none focus:border-foreground",
+              dense ? "text-2xs" : "text-xs",
+            )}
           />
         </div>
       )
@@ -246,8 +264,8 @@ export function EffectParams({
           label={labelOf(d)}
           value={set === undefined ? fallback : vecToHex(set)}
           onChange={(hex) => change(d, hexToVec(hex))}
-          dense
-          labelClass="w-[4.75rem]"
+          dense={dense}
+          labelClass={widthClass}
         />
       )
     }
@@ -257,11 +275,11 @@ export function EffectParams({
       const list = names.includes(v.bone) || !v.bone ? names : [v.bone, ...names]
       const FIRST = "\u0000first"
       return (
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-1.5">
-            <span className="w-[4.75rem] shrink-0 truncate text-2xs">{labelOf(d)}</span>
+        <div className={cn("flex flex-col", dense ? "gap-1" : "gap-2.5")}>
+          <div className={rowClass}>
+            <span className={nameClass}>{labelOf(d)}</span>
             <Select value={v.model ?? FIRST} onValueChange={(m) => change(d, { ...v, model: m === FIRST ? null : m })}>
-              <SelectTrigger size="sm" className="ml-auto max-w-[9.5rem] min-w-0 text-2xs data-[size=sm]:h-5">
+              <SelectTrigger size="sm" className={selectClass}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -274,10 +292,10 @@ export function EffectParams({
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-[4.75rem] shrink-0" />
+          <div className={rowClass}>
+            <span className={nameClass} />
             <Select value={v.bone} onValueChange={(b) => change(d, { ...v, bone: b })}>
-              <SelectTrigger size="sm" className="ml-auto max-w-[9.5rem] min-w-0 text-2xs data-[size=sm]:h-5">
+              <SelectTrigger size="sm" className={selectClass}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="max-h-72">
@@ -314,18 +332,18 @@ export function EffectParams({
               onChange={(n) => change(d, { ...v, [axis]: n })}
               onPreview={preview && ((n) => preview(d, { ...v, [axis]: n }))}
               fmt={(n) => n.toFixed(2)}
-              dense
-              labelClass="w-[4.75rem]"
+              dense={dense}
+              labelClass={widthClass}
             />
           ))}
           {d.kind === "point" && cast.length > 0 && (
-            <div className="mt-1.5 flex items-center gap-1.5">
-              <span className="w-[4.75rem] shrink-0 truncate text-2xs">{t.lab.ctl.follow}</span>
+            <div className={cn(gapClass, rowClass)}>
+              <span className={nameClass}>{t.lab.ctl.follow}</span>
               <Select
                 value={v.model ?? NOBODY}
                 onValueChange={(m) => change(d, { x: v.x, y: v.y, z: v.z, ...(m === NOBODY ? {} : { model: m }) })}
               >
-                <SelectTrigger size="sm" className="ml-auto max-w-[9.5rem] min-w-0 text-2xs data-[size=sm]:h-5">
+                <SelectTrigger size="sm" className={selectClass}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -359,8 +377,8 @@ export function EffectParams({
         onChange={(n) => change(d, whole ? Math.round(n) : n)}
         onPreview={preview && ((n) => preview(d, whole ? Math.round(n) : n))}
         fmt={(n) => (whole ? String(Math.round(n)) : Math.abs(n) >= 10 ? n.toFixed(1) : n.toFixed(2))}
-        dense
-        labelClass="w-[4.75rem]"
+        dense={dense}
+        labelClass={widthClass}
       />
     )
   }
@@ -372,13 +390,13 @@ export function EffectParams({
       {aimable && (
         // One row like a dial's: who it is on, summed up, and a list of ticks
         // behind it that stays open while you pick.
-        <div className="mb-1.5 flex items-center gap-1.5">
-          <span className="w-[4.75rem] shrink-0 truncate text-2xs">{t.lab.ctl.onModels}</span>
+        <div className={cn(dense ? "mb-1.5" : "mb-2.5", rowClass)}>
+          <span className={nameClass}>{t.lab.ctl.onModels}</span>
           <Popover>
             <PopoverTrigger asChild>
               <Button
                 variant="bare"
-                className="ml-auto flex h-5 max-w-[9.5rem] min-w-0 items-center gap-1 text-xs"
+                className={cn("ml-auto flex max-w-[9.5rem] min-w-0 items-center gap-1 text-xs", dense ? "h-5" : "h-4")}
               >
                 <span className="min-w-0 truncate">{onSummary}</span>
                 <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
@@ -449,7 +467,7 @@ export function EffectParams({
         // What the dial shows: its value under the playhead when it is keyed.
         const set = keyed ? (dialAt(keyed, frame, HOLDING_KINDS.has(d.kind)) ?? plain) : plain
         return (
-          <div key={d.name} className="mt-1.5 first:mt-0">
+          <div key={d.name} className={cn(gapClass, "first:mt-0")}>
             {dialControl(d, set)}
           </div>
         )
