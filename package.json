@@ -19,6 +19,7 @@
     "db:users": "node --env-file=.env.local scripts/db-users.mjs",
     "db:refresh": "node --env-file=.env.local scripts/db-refresh.mjs",
     "db:styles": "node --env-file=.env.local scripts/db-styles.mjs",
+    "engine:release": "node scripts/engine-release.mjs",
     "db:swap-scene": "node --env-file=.env.local scripts/db-swap-scene-content.mjs",
     "bili:daily": "esbuild scripts/bili-daily.ts --bundle --platform=node --format=esm --tsconfig=tsconfig.json --packages=external --alias:server-only=./scripts/server-only-stub.mjs --outfile=node_modules/.cache/bili-daily.mjs --log-level=warning && node --env-file=.env.local node_modules/.cache/bili-daily.mjs"
   },
@@ -43,7 +44,7 @@
     "react-dom": "19.2.4",
     "react-resizable-panels": "^4.12.2",
     "react-syntax-highlighter": "^16.1.1",
-    "reze-engine": "^0.87.2",
+    "reze-engine": "^0.88.0",
     "server-only": "^0.0.1",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.6.0",

@@ -1683,8 +1683,13 @@ function modelPath(m: ModelRef): string {
   return `${m.source.dir}/${m.file}`
 }
 
-/** The pinned engine dependency ("^0.26.0" → "0.26.0") — stamped into documents. */
-const ENGINE_VERSION = pkg.dependencies["reze-engine"].replace(/^[~^]/, "")
+/**
+ * The pinned engine version, stamped into documents. The dependency is either
+ * a range ("^0.26.0") or a release tarball's URL (".../v0.88.0/reze-engine-0.88.0.tgz",
+ * what `npm run engine:release` writes); both carry the version.
+ */
+const ENGINE_VERSION =
+  pkg.dependencies["reze-engine"].match(/\d+\.\d+\.\d+/)?.[0] ?? pkg.dependencies["reze-engine"]
 
 /**
  * Snapshot the live editor into the AUTHORED document — the inverse of
