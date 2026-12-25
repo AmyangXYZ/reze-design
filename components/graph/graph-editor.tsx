@@ -22,7 +22,7 @@ import {
 } from "@xyflow/react"
 import { ON_MARK } from "@/components/editor/editor-header"
 import "@xyflow/react/dist/style.css"
-import { compileGraph, validateGraph, type CompileOptions, type Diagnostic, type ShaderGraph } from "reze-engine"
+import { NODE_REGISTRY, compileGraph, validateGraph, type CompileOptions, type Diagnostic, type ShaderGraph } from "reze-engine"
 import { Check, Download, Grip, Maximize2, Minimize2, RotateCcw, Upload, Workflow, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/notice"
@@ -396,11 +396,19 @@ export function GraphEditor({
   const [renamingId, setRenamingId] = useState<string | null>(null)
   // A dial is an unlinked literal: a wire into one takes the dial away (it
   // comes back if the wire goes, until the graph is saved without it).
+  // Likewise a dial whose node is gone. The Delete key removes a node through
+  // React Flow, not through deleteNodes, so its dial stayed behind: the graph
+  // then failed to compile ("targets missing node") with no node left to take
+  // the dial off. A string, so dragging a node does not make a new dial list.
+  const nodeIdKey = useMemo(() => nodes.map((n) => n.id).join("\n"), [nodes])
   const liveParams = useMemo(() => {
+    const here = new Set(nodeIdKey.split("\n"))
     const linked = new Set(edges.map((e) => `${e.target}.${e.targetHandle}`))
-    const kept = base.params?.filter((p) => !linked.has(`${p.target.node}.${p.target.socket}`))
+    const kept = base.params?.filter((p) => here.has(p.target.node) && !linked.has(`${p.target.node}.${p.target.socket}`))
     return kept?.length ? kept : undefined
-  }, [base.params, edges])
+  }, [base.params, edges, nodeIdKey])
+  // The opacity socket too: one left on a deleted node does not resolve.
+  const liveOpacity = base.opacity && nodeIdKey.split("\n").includes(base.opacity.node) ? base.opacity : undefined
   const dials = useMemo(() => new Set((liveParams ?? []).map((p) => `${p.target.node}.${p.target.socket}`)), [liveParams])
   const nodeRenameOps = useMemo(
     () => ({ rename: renameNode, renamingId, setRenaming: setRenamingId, dials }),
@@ -419,7 +427,11 @@ export function GraphEditor({
           return { ...b, params: rest.length ? rest : undefined }
         }
         if (params.length >= MAX_DIALS) return b
-        const literal = nodes.find((n) => n.id === nodeId)?.data.graphNode.inputs?.[socket]
+        // A socket left at its default is often absent from `inputs` (the
+        // stock graphs omit them): the range is set round the registry's value
+        // then, as the card shows it, not round 0.
+        const gn = nodes.find((n) => n.id === nodeId)?.data.graphNode
+        const literal = gn?.inputs?.[socket] ?? (gn && NODE_REGISTRY[gn.type]?.inputs[socket]?.default)
         const n = typeof literal === "number" ? literal : 0
         let id = slugId(`${nodeId}_${socket}`)
         for (let i = 2; params.some((p) => p.id === id); i++) id = slugId(`${nodeId}_${socket}_${i}`)
@@ -574,7 +586,10 @@ export function GraphEditor({
     restoring.current = true // the state swap itself is not an undo step
   }, [])
 
-  const currentGraph: ShaderGraph = useMemo(() => fromFlow({ ...base, params: liveParams }, nodes, edges), [base, liveParams, nodes, edges])
+  const currentGraph: ShaderGraph = useMemo(
+    () => fromFlow({ ...base, params: liveParams, opacity: liveOpacity }, nodes, edges),
+    [base, liveParams, liveOpacity, nodes, edges],
+  )
 
   // ── Graph as a file ──────────────────────────────────────────────────────
   // A graph is small, self-contained JSON, which makes it the natural unit to
@@ -625,14 +640,32 @@ export function GraphEditor({
   )
 
   // Inject the output/preview badges for rendering only (kept out of `nodes` state so graph
+  // Which inputs a wire feeds comes from the edges as they are NOW. Read from
+  // the node's own data it was only true at open: a socket wired in this
+  // session kept a field that did nothing until the editor was reopened, and
+  // one unwired here stayed without its field for as long.
+  const linkedByNode = useMemo(() => {
+    const by = new Map<string, string[]>()
+    for (const e of edges) {
+      if (!e.targetHandle) continue
+      const list = by.get(e.target)
+      if (list) list.push(e.targetHandle)
+      else by.set(e.target, [e.targetHandle])
+    }
+    return by
+  }, [edges])
   const displayNodes = useMemo(
     () =>
       nodes.map((n) => {
         const isOutput = n.id === base.output.node
         const isPreview = n.id === previewId
-        return isOutput || isPreview ? { ...n, data: { ...n.data, isOutput, isPreview } } : n
+        const linked = linkedByNode.get(n.id) ?? []
+        const was = n.data.linkedInputs
+        const sameLinks = was.length === linked.length && linked.every((s) => was.includes(s))
+        if (sameLinks && !isOutput && !isPreview) return n
+        return { ...n, data: { ...n.data, linkedInputs: sameLinks ? was : linked, isOutput, isPreview } }
       }),
-    [nodes, base.output.node, previewId],
+    [nodes, linkedByNode, base.output.node, previewId],
   )
 
   const onGraphChangeRef = useRef(onGraphChange)
