@@ -140,6 +140,17 @@ scrolling body and a footer holding the submit, all capped at the viewport.
 
 - `npm run dev` / `npm run build`: both first run `scripts/engine-stamp.mjs`.
 - `npm run lint`: ESLint. `npm run lint:chrome`: the chrome's class scales.
+- `npm run engine:release -- "what it brings"`: releases the engine
+  (`../reze-engine/engine`, at the version its package.json already says) and
+  moves the app onto it. It builds, tests and packs the engine, commits and
+  pushes it, creates the GitHub release with the tarball, installs that
+  tarball's URL here and commits and pushes `package.json` +
+  `package-lock.json`. The `reze-engine` dependency is therefore a release
+  tarball's URL, not a range: never `npm publish` by hand or wait on the
+  registry. The engine repo's `publish.yml` puts the same tarball on npm a few
+  minutes later (trusted publishing). `--dry` stops after packing; `--install`
+  redoes only the app's step. Local testing is unchanged: copy the engine's
+  `dist` into `node_modules/reze-engine`.
 - Tests are plain `*.test.mts` files under `lib/`, with no test runner. Each
   says how to run it at the top, always in this form:
   `npx esbuild <file> --bundle --platform=node --format=esm --tsconfig=tsconfig.json --outfile=/tmp/t.mjs && node /tmp/t.mjs`
