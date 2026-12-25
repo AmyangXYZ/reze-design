@@ -559,7 +559,7 @@ export const DEFAULT_JELLY: CastJelly = { enabled: false, strength: 1, motion: t
 /** And the eye highlight: off, as every scene before it. */
 export const DEFAULT_EYE_HIGHLIGHT: CastEyeHighlight = { enabled: false, strength: 2, size: 1, glow: 0.2, shake: 1, shakeSpeed: 1, rotation: 0, color: "#ffffff" }
 /** And glowing eyes. */
-export const DEFAULT_EYE_GLOW: CastEyeGlow = { enabled: false, strength: 1, range: 1, color: "#ffffff" }
+export const DEFAULT_EYE_GLOW: CastEyeGlow = { enabled: false, strength: 1, range: 1, color: "#2b7fff" }
 
 /** A cast member's eye sections, by the name each is stored under. */
 export type CastEyeSections = { eyes: CastEyes; blink: CastBlink; jelly: CastJelly; eyeHighlight: CastEyeHighlight; eyeGlow: CastEyeGlow }

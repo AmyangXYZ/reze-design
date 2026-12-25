@@ -199,6 +199,18 @@ test("groups and hidden are labelled by model", () => {
   assert.equal(step?.label, "Kaguya materials")
 })
 
+test("a cast member's eyes are a step, labelled by model; one arriving is not", () => {
+  const h = new SceneHistory((id) => (id === "m1" ? "Kaguya" : id))
+  const eyes = (glow: number) => ({ m1: { eyeGlow: { enabled: true, strength: glow } } })
+  const a = { ...base(), eyes: eyes(1) } as unknown as SceneSnapshot
+  h.observe(a, 0)
+  const step = h.observe({ ...a, eyes: eyes(2) } as unknown as SceneSnapshot, 1000)
+  assert.equal(step?.label, "Kaguya eyes")
+  assert.deepEqual(h.undo()?.eyes, eyes(1))
+  // A second model's eyes appearing is that model arriving, not an edit.
+  assert.deepEqual(changedParts(a, { ...a, eyes: { ...eyes(1), m2: { eyeGlow: { enabled: false, strength: 1 } } } } as unknown as SceneSnapshot), [])
+})
+
 test(`history keeps at most ${MAX_STEPS} steps`, () => {
   const h = new SceneHistory()
   let s = base()

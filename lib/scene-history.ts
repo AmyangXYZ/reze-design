@@ -3,7 +3,8 @@
 // What it covers is the document's configuration: settings, camera, effects
 // (their clips included), lamps (their keys included), style groups, hidden
 // materials, who is on stage when, where the overlays sit and in what order,
-// and where the planes stand — each object's keys and lanes included. Not the clips (they have their own history, in
+// where the planes stand — each object's keys and lanes included — and each
+// cast member's Eyes pane. Not the clips (they have their own history, in
 // clip-history.tsx) and not the assets (a model or a stage is added or removed,
 // not undone).
 //
@@ -23,7 +24,7 @@ import type { StyleGroup } from "reze-engine"
 import type { AppliedEffect } from "@/lib/effects"
 import type { SceneCamera, SceneLight, SceneOverlay, ScenePlane } from "@/lib/scene"
 import type { VisibilityWindow } from "@/lib/timeline"
-import type { SceneSettings } from "@/lib/scene-settings"
+import type { CastEyeSections, SceneSettings } from "@/lib/scene-settings"
 
 export type SceneSnapshot = {
   settings: SceneSettings
@@ -40,6 +41,9 @@ export type SceneSnapshot = {
   overlays: OverlayPlacement[]
   /** The planes' placements, by model id. */
   planes: PlanePlacement[]
+  /** Each cast member's Eyes pane, per model id: every section in full, so a
+   *  section left at its defaults and one never touched read the same. */
+  eyes: Record<string, CastEyeSections>
 }
 
 /** A plane without its picture or its size. */
@@ -86,6 +90,10 @@ export function changedParts(a: SceneSnapshot, b: SceneSnapshot): string[] {
   }
   if (!same(a.overlays ?? [], b.overlays ?? [])) parts.push("overlays")
   if (!same(a.planes ?? [], b.planes ?? [])) parts.push("planes")
+  for (const id of new Set([...Object.keys(a.eyes ?? {}), ...Object.keys(b.eyes ?? {})])) {
+    // A model in only one of them arrived or left: an asset matter, not a step.
+    if (a.eyes?.[id] && b.eyes?.[id] && !same(a.eyes[id], b.eyes[id])) parts.push(`eyes.${id}`)
+  }
   return parts
 }
 
@@ -112,6 +120,7 @@ export function labelFor(parts: string[], modelName: (id: string) => string = (i
     if (head === "groups") return `${modelName(rest)} materials`
     if (head === "hidden") return `${modelName(rest)} hidden materials`
     if (head === "visibility") return `${modelName(rest)} on stage`
+    if (head === "eyes") return `${modelName(rest)} eyes`
     return p
   })
   const unique = [...new Set(names)]

@@ -7335,6 +7335,23 @@ function Lab() {
       })),
     [planes],
   )
+  // Each cast member's Eyes pane, every section in full.
+  const eyesByModel = useMemo(
+    () =>
+      Object.fromEntries(
+        cast.map((m) => [
+          m.id,
+          {
+            eyes: { ...DEFAULT_EYES, ...m.eyes },
+            blink: { ...DEFAULT_BLINK, ...m.blink },
+            jelly: { ...DEFAULT_JELLY, ...m.jelly },
+            eyeHighlight: { ...DEFAULT_EYE_HIGHLIGHT, ...m.eyeHighlight },
+            eyeGlow: { ...DEFAULT_EYE_GLOW, ...m.eyeGlow },
+          },
+        ]),
+      ),
+    [cast],
+  )
   const historySnapshot = useMemo<SceneSnapshot>(
     () => ({
       settings,
@@ -7346,8 +7363,9 @@ function Lab() {
       visibility: visibilityByModel,
       overlays: overlayPlacements,
       planes: planePlacements,
+      eyes: eyesByModel,
     }),
-    [settings, camera, documentEffects, lights, groupsByModel, hiddenByModel, visibilityByModel, overlayPlacements, planePlacements],
+    [settings, camera, documentEffects, lights, groupsByModel, hiddenByModel, visibilityByModel, overlayPlacements, planePlacements, eyesByModel],
   )
   const sceneHistory = useSceneHistory({
     scene,
@@ -7379,6 +7397,13 @@ function Lab() {
       }
       // Only models still in the scene: one removed since cannot take its groups back.
       for (const m of models) {
+        const eyes = target.eyes?.[m.id]
+        const eyesNow = current.eyes?.[m.id]
+        if (eyes && eyesNow) {
+          for (const section of Object.keys(eyes) as (keyof CastEyeSections)[]) {
+            if (JSON.stringify(eyes[section]) !== JSON.stringify(eyesNow[section])) patchCastEyes([m.id], section, eyes[section])
+          }
+        }
         const groups = target.groups[m.id]
         if (groups && groups !== current.groups[m.id]) void applyGroups(m.id, groups)
         const want = new Set(target.hidden[m.id] ?? [])
