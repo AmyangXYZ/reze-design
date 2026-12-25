@@ -39,10 +39,11 @@ export function LayerRow({
 export function Fold({ open, children }: { open: boolean; children: ReactNode }) {
   return (
     <div className={cn("grid shrink-0 transition-[grid-template-rows] duration-233", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
-      {/* pt-2.5: a row sheds its top margin where it comes first, and here
-          the first one follows the switch above the fold. */}
+      {/* pt-1.5: a row sheds its top margin where it comes first, and here
+          the first one follows the switch above the fold, at the compact
+          rows' gap. */}
       <div className="min-h-0 overflow-hidden" inert={!open}>
-        <div className="pt-2.5">{children}</div>
+        <div className="pt-1.5">{children}</div>
       </div>
     </div>
   )

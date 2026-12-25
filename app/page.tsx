@@ -12280,21 +12280,23 @@ function Lab() {
                       {eyeModel && (
                         <>
                         <div className="flex items-center justify-between">
-                          <span className="text-xs">{t.lab.ctl.eyesOnCamera}</span>
+                          <span className="text-2xs">{t.lab.ctl.eyesOnCamera}</span>
                           <Switch size="sm" checked={ownEyes.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "eyes", { enabled: v })} />
                         </div>
-                        <div className="mt-2.5 flex items-center justify-between">
-                          <span className="text-xs">{t.lab.ctl.headOnCamera}</span>
+                        <div className="mt-1.5 flex items-center justify-between">
+                          <span className="text-2xs">{t.lab.ctl.headOnCamera}</span>
                           <Switch size="sm" checked={ownEyes.head} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "eyes", { head: v })} />
                         </div>
                         {/* Eyes through hair, past a hairline: its switch, then
                             its dial, folded away while it is off. */}
-                        <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2.5">
-                          <span className="text-xs">{t.lab.ctl.eyesThroughHair}</span>
+                        <div className="mt-2 flex items-center justify-between border-t border-line pt-2">
+                          <span className="text-2xs">{t.lab.ctl.eyesThroughHair}</span>
                           <Switch size="sm" checked={ownEyes.throughHair} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "eyes", { throughHair: v })} />
                         </div>
                         <Fold open={ownEyes.throughHair}>
                           <SliderRow
+                            dense
+                            labelClass="w-[4.75rem]"
                             label={t.lab.ctl.hairOverEyes}
                             value={ownEyes.hairOverEyes}
                             min={0}
@@ -12309,12 +12311,14 @@ function Lab() {
                         </Fold>
                         {/* Auto blink, past a hairline: its switch, then its
                             dials, folded away while it is off. */}
-                        <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2.5">
-                          <span className="text-xs">{t.lab.ctl.autoBlink}</span>
+                        <div className="mt-2 flex items-center justify-between border-t border-line pt-2">
+                          <span className="text-2xs">{t.lab.ctl.autoBlink}</span>
                           <Switch size="sm" checked={ownBlink.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "blink", { enabled: v })} />
                         </div>
                         <Fold open={ownBlink.enabled}>
                           <SliderRow
+                            dense
+                            labelClass="w-[4.75rem]"
                             label={t.lab.ctl.blinkInterval}
                             value={ownBlink.interval}
                             min={1}
@@ -12327,6 +12331,8 @@ function Lab() {
                             fmt={(v) => `${v.toFixed(1)} s`}
                           />
                           <SliderRow
+                            dense
+                            labelClass="w-[4.75rem]"
                             label={t.lab.ctl.blinkSpeed}
                             value={ownBlink.speed}
                             min={0.5}
@@ -12341,12 +12347,14 @@ function Lab() {
                         </Fold>
                         {/* Jelly eyes, past a hairline: its switch, then its two
                             dials, folded away while it is off. */}
-                        <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2.5">
-                          <span className="text-xs">{t.lab.ctl.jellyEyes}</span>
+                        <div className="mt-2 flex items-center justify-between border-t border-line pt-2">
+                          <span className="text-2xs">{t.lab.ctl.jellyEyes}</span>
                           <Switch size="sm" checked={ownJelly.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "jelly", { enabled: v })} />
                         </div>
                         <Fold open={ownJelly.enabled}>
                           <SliderRow
+                            dense
+                            labelClass="w-[4.75rem]"
                             label={t.lab.ctl.jellyStrength}
                             value={ownJelly.strength}
                             min={0}
@@ -12358,8 +12366,8 @@ function Lab() {
                             onChange={(v) => patchCastEyes([eyeModel.id], "jelly", { strength: v })}
                             fmt={(v) => v.toFixed(2)}
                           />
-                          <div className="mt-2.5 flex items-center justify-between">
-                            <span className="text-xs">{t.lab.ctl.jellyMotion}</span>
+                          <div className="mt-1.5 flex items-center justify-between">
+                            <span className="text-2xs">{t.lab.ctl.jellyMotion}</span>
                             <Switch
                               size="sm"
                               checked={ownJelly.motion}
@@ -12367,8 +12375,8 @@ function Lab() {
                               onCheckedChange={(v) => patchCastEyes([eyeModel.id], "jelly", { motion: v })}
                             />
                           </div>
-                          <div className="mt-2.5 flex items-center justify-between">
-                            <span className="text-xs">{t.lab.ctl.jellyIdle}</span>
+                          <div className="mt-1.5 flex items-center justify-between">
+                            <span className="text-2xs">{t.lab.ctl.jellyIdle}</span>
                             <Switch
                               size="sm"
                               checked={ownJelly.idle}
@@ -12380,18 +12388,22 @@ function Lab() {
                         {/* The eye highlight, past a hairline: its switch, then
                             its dials, folded away while it is off. It lies
                             over whatever look the eyes wear. */}
-                        <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2.5">
-                          <span className="text-xs">{t.lab.ctl.eyeHighlight}</span>
+                        <div className="mt-2 flex items-center justify-between border-t border-line pt-2">
+                          <span className="text-2xs">{t.lab.ctl.eyeHighlight}</span>
                           <Switch size="sm" checked={ownEyeHighlight.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "eyeHighlight", { enabled: v })} />
                         </div>
                         <Fold open={ownEyeHighlight.enabled}>
                           <ColorRow
+                            dense
+                            labelClass="w-[4.75rem]"
                             label={t.lab.ctl.color}
                             value={ownEyeHighlight.color}
                             disabled={!ownEyeHighlight.enabled}
                             onChange={(hex) => patchCastEyes([eyeModel.id], "eyeHighlight", { color: hex })}
                           />
                           <SliderRow
+                            dense
+                            labelClass="w-[4.75rem]"
                             label={t.lab.ctl.strength}
                             value={ownEyeHighlight.strength}
                             min={0}
@@ -12402,6 +12414,8 @@ function Lab() {
                             fmt={(v) => v.toFixed(2)}
                           />
                           <SliderRow
+                            dense
+                            labelClass="w-[4.75rem]"
                             label={t.lab.ctl.eyeHighlightSize}
                             value={ownEyeHighlight.size}
                             min={0.25}
@@ -12412,6 +12426,8 @@ function Lab() {
                             fmt={(v) => v.toFixed(2)}
                           />
                           <SliderRow
+                            dense
+                            labelClass="w-[4.75rem]"
                             label={t.lab.ctl.eyeHighlightRotation}
                             value={ownEyeHighlight.rotation}
                             min={-180}
@@ -12422,6 +12438,8 @@ function Lab() {
                             fmt={(v) => `${v.toFixed(0)}°`}
                           />
                           <SliderRow
+                            dense
+                            labelClass="w-[4.75rem]"
                             label={t.lab.ctl.eyeHighlightGlow}
                             value={ownEyeHighlight.glow}
                             min={0}
@@ -12432,6 +12450,8 @@ function Lab() {
                             fmt={(v) => v.toFixed(2)}
                           />
                           <SliderRow
+                            dense
+                            labelClass="w-[4.75rem]"
                             label={t.lab.ctl.eyeHighlightShake}
                             value={ownEyeHighlight.shake}
                             min={0}
@@ -12442,6 +12462,8 @@ function Lab() {
                             fmt={(v) => v.toFixed(2)}
                           />
                           <SliderRow
+                            dense
+                            labelClass="w-[4.75rem]"
                             label={t.lab.ctl.eyeHighlightShakeSpeed}
                             value={ownEyeHighlight.shakeSpeed}
                             min={0.25}
@@ -12453,12 +12475,14 @@ function Lab() {
                           />
                         </Fold>
                         {/* Glowing eyes: the irises give off light. */}
-                        <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2.5">
-                          <span className="text-xs">{t.lab.ctl.eyeGlow}</span>
+                        <div className="mt-2 flex items-center justify-between border-t border-line pt-2">
+                          <span className="text-2xs">{t.lab.ctl.eyeGlow}</span>
                           <Switch size="sm" checked={ownEyeGlow.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "eyeGlow", { enabled: v })} />
                         </div>
                         <Fold open={ownEyeGlow.enabled}>
                           <SliderRow
+                            dense
+                            labelClass="w-[4.75rem]"
                             label={t.lab.ctl.strength}
                             value={ownEyeGlow.strength}
                             min={0}
@@ -12469,6 +12493,8 @@ function Lab() {
                             fmt={(v) => v.toFixed(2)}
                           />
                           <SliderRow
+                            dense
+                            labelClass="w-[4.75rem]"
                             label={t.lab.ctl.eyeGlowRange}
                             value={ownEyeGlow.range}
                             min={0.25}
@@ -12479,6 +12505,8 @@ function Lab() {
                             fmt={(v) => v.toFixed(2)}
                           />
                           <ColorRow
+                            dense
+                            labelClass="w-[4.75rem]"
                             label={t.lab.ctl.eyeGlowTint}
                             value={ownEyeGlow.color}
                             disabled={!ownEyeGlow.enabled}
