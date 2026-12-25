@@ -42,12 +42,16 @@ import {
   DEFAULT_BLINK,
   DEFAULT_EYES,
   DEFAULT_JELLY,
+  DEFAULT_EYE_HIGHLIGHT,
+  DEFAULT_EYE_GLOW,
   DEFAULT_AO,
   DEFAULT_RIM,
   rimPower,
   type CastBlink,
   type CastEyes,
   type CastJelly,
+  type CastEyeHighlight,
+  type CastEyeGlow,
   type SceneSettings,
   type FillLight,
 } from "@/lib/scene-settings"
@@ -192,7 +196,7 @@ export function useSceneSync({
   hdri?: File | null
   exportBackground?: ExportBackground
   castIds?: string[]
-  castEyes?: { id: string; instance: number; eyes?: CastEyes; blink?: CastBlink; jelly?: CastJelly }[]
+  castEyes?: { id: string; instance: number; eyes?: CastEyes; blink?: CastBlink; jelly?: CastJelly; eyeHighlight?: CastEyeHighlight; eyeGlow?: CastEyeGlow }[]
   castFillsKey?: string
   unbloomedIds?: string[]
   stageSuns?: { id: string; sun: { color: string; strength: number } | null }[]
@@ -643,6 +647,8 @@ export function useSceneSync({
   const eyesKey = JSON.stringify(castIds.map((id) => [id, own.get(id)?.instance, { ...DEFAULT_EYES, ...own.get(id)?.eyes }]))
   const blinkKey = JSON.stringify(castIds.map((id) => [id, own.get(id)?.instance, { ...DEFAULT_BLINK, ...own.get(id)?.blink }]))
   const jellyKey = JSON.stringify(castIds.map((id) => [id, own.get(id)?.instance, { ...DEFAULT_JELLY, ...own.get(id)?.jelly }]))
+  const eyeHighlightKey = JSON.stringify(castIds.map((id) => [id, own.get(id)?.instance, { ...DEFAULT_EYE_HIGHLIGHT, ...own.get(id)?.eyeHighlight }]))
+  const eyeGlowKey = JSON.stringify(castIds.map((id) => [id, own.get(id)?.instance, { ...DEFAULT_EYE_GLOW, ...own.get(id)?.eyeGlow }]))
   useEffect(() => {
     const engine = engineRef.current
     if (!engine || !ready) return
@@ -696,6 +702,31 @@ export function useSceneSync({
       engine.setModelJellyEyes(id, enabled ? { strength, motion, idle } : null)
     }
   }, [engineRef, ready, jellyKey])
+
+  // ── Eye highlight ──
+  //
+  // The dial's 1 is EYE_HIGHLIGHT_SIZE of the engine's own size: the engine's
+  // spots were judged too large as a default, and a size dial rests at 1.
+  //
+  // The same shape. A model whose eye bones carry no iris takes none.
+  useEffect(() => {
+    const engine = engineRef.current
+    if (!engine || !ready) return
+    for (const [id, , h] of JSON.parse(eyeHighlightKey) as [string, number, CastEyeHighlight][]) {
+      const c = hexToLinearVec3(h.color)
+      engine.setModelEyeHighlight(id, h.enabled ? { strength: h.strength, size: h.size * EYE_HIGHLIGHT_SIZE, glow: h.glow, shake: h.shake, shakeSpeed: h.shakeSpeed, rotation: h.rotation, color: [c.x, c.y, c.z] } : null)
+    }
+  }, [engineRef, ready, eyeHighlightKey])
+
+  // ── Glowing eyes ──
+  useEffect(() => {
+    const engine = engineRef.current
+    if (!engine || !ready) return
+    for (const [id, , g] of JSON.parse(eyeGlowKey) as [string, number, CastEyeGlow][]) {
+      const c = hexToLinearVec3(g.color)
+      engine.setModelEyeGlow(id, g.enabled ? { strength: g.strength, range: g.range, color: [c.x, c.y, c.z] } : null)
+    }
+  }, [engineRef, ready, eyeGlowKey])
 
   // ── The cast takes the sky flat ──
   //
@@ -1076,8 +1107,11 @@ export function useSceneSync({
  * row's `instance`: a model replaced by a file of the same name keeps its id on
  * a new engine Model, which holds none of what was pushed to the old one.
  */
+/** What the eye highlight's Size dial reads as 1, in the engine's sizes. */
+const EYE_HIGHLIGHT_SIZE = 0.7
+
 export function useSceneCast<
-  M extends { id: string; instance: number; fill?: false | FillLight; bloom?: false; eyes?: CastEyes; blink?: CastBlink; jelly?: CastJelly },
+  M extends { id: string; instance: number; fill?: false | FillLight; bloom?: false; eyes?: CastEyes; blink?: CastBlink; jelly?: CastJelly; eyeHighlight?: CastEyeHighlight; eyeGlow?: CastEyeGlow },
 >(
   models: M[],
   stages: { id: string; partOf?: string; sun?: { color: string; strength: number } | null }[],
@@ -1098,7 +1132,7 @@ export function useSceneCast<
     const first = stages.find((s) => !s.partOf)
     return first ? [{ id: first.id, sun: first.sun ?? null }] : []
   }, [stages])
-  // Each cast member's own eyes, blink and jelly, for useSceneSync.
-  const castEyes = useMemo(() => cast.map((m) => ({ id: m.id, instance: m.instance, eyes: m.eyes, blink: m.blink, jelly: m.jelly })), [cast])
+  // Each cast member's own eyes, blink, jelly and eye highlight, for useSceneSync.
+  const castEyes = useMemo(() => cast.map((m) => ({ id: m.id, instance: m.instance, eyes: m.eyes, blink: m.blink, jelly: m.jelly, eyeHighlight: m.eyeHighlight, eyeGlow: m.eyeGlow })), [cast])
   return { stageIds, cast, castIds, castEyes, castFillsKey, unbloomedIds, stageSuns }
 }

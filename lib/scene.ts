@@ -12,7 +12,7 @@ import {
   DEFAULT_AO,
   DEFAULT_RIM,
   DEFAULT_OUTLINE,
-  DEFAULT_EYES, DEFAULT_JELLY, DEFAULT_BLINK, DEFAULT_MOTION_BLUR, DEFAULT_PLAYBACK, playbackSpeedFrom, markersFrom, DEFAULT_PHYSICS,
+  DEFAULT_EYES, DEFAULT_JELLY, DEFAULT_EYE_HIGHLIGHT, DEFAULT_EYE_GLOW, DEFAULT_BLINK, DEFAULT_MOTION_BLUR, DEFAULT_PLAYBACK, playbackSpeedFrom, markersFrom, DEFAULT_PHYSICS,
   castSectionDoc,
   castSectionFrom,
   castFillFrom,
@@ -20,6 +20,8 @@ import {
   type CastBlink,
   type CastEyes,
   type CastJelly,
+  type CastEyeHighlight,
+  type CastEyeGlow,
   LEGACY_VIEW,
   audioFrom,
   bloomFrom,
@@ -174,6 +176,10 @@ export type SceneModel = {
   blink?: CastBlink
   /** Its own jelly eyes. Absent = DEFAULT_JELLY. */
   jelly?: CastJelly
+  /** Its own eye highlight. Absent = DEFAULT_EYE_HIGHLIGHT. */
+  eyeHighlight?: CastEyeHighlight
+  /** Its own glowing eyes. Absent = DEFAULT_EYE_GLOW. */
+  eyeGlow?: CastEyeGlow
 }
 
 export type SceneAssets = {
@@ -622,10 +628,12 @@ export type SceneModelDoc = {
   look?: string
   /** The tag of the scene patch it came in with. See SceneModel.origin. */
   origin?: string
-  /** Its own eyes, blink and jelly. Absent = the defaults. See SceneModel. */
+  /** Its own eyes, blink, jelly and eye highlight. Absent = the defaults. See SceneModel. */
   eyes?: CastEyes
   blink?: CastBlink
   jelly?: CastJelly
+  eyeHighlight?: CastEyeHighlight
+  eyeGlow?: CastEyeGlow
   /** This model's Materials-tab state. Absent = auto-group at load. */
   materials?: SceneModelMaterialsDoc
 }
@@ -909,13 +917,15 @@ function stageFieldsOf(
   m: Pick<
     SceneModel,
     | "stage" | "partOf" | "prop" | "sun" | "attach" | "parentKeys" | "transform" | "morphs" | "visibility" | "materialVisibility" | "normals"
-    | "castShadow" | "layers" | "fill" | "bloom" | "look" | "origin" | "eyes" | "blink" | "jelly"
+    | "castShadow" | "layers" | "fill" | "bloom" | "look" | "origin" | "eyes" | "blink" | "jelly" | "eyeHighlight" | "eyeGlow"
   >,
 ) {
   const eyes = castSectionDoc(m.eyes, DEFAULT_EYES)
   const fill = castFillFrom(m.fill)
   const blink = castSectionDoc(m.blink, DEFAULT_BLINK)
   const jelly = castSectionDoc(m.jelly, DEFAULT_JELLY)
+  const eyeHighlight = castSectionDoc(m.eyeHighlight, DEFAULT_EYE_HIGHLIGHT)
+  const eyeGlow = castSectionDoc(m.eyeGlow, DEFAULT_EYE_GLOW)
   const sun = m.sun
   return {
     ...(m.stage ? { stage: true as const } : {}),
@@ -946,6 +956,8 @@ function stageFieldsOf(
     ...(eyes ? { eyes } : {}),
     ...(blink ? { blink } : {}),
     ...(jelly ? { jelly } : {}),
+    ...(eyeHighlight ? { eyeHighlight } : {}),
+    ...(eyeGlow ? { eyeGlow } : {}),
   }
 }
 

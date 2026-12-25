@@ -519,27 +519,67 @@ export function playbackSpeedFrom(v: unknown): number {
   return PLAYBACK_SPEEDS.reduce((best, s) => (Math.abs(s - v) < Math.abs(best - v) ? s : best), 1)
 }
 
+/**
+ * One cast member's eye highlight (Engine.setModelEyeHighlight): two constant
+ * catchlights on each iris, over whatever look the eyes wear.
+ */
+export type CastEyeHighlight = {
+  enabled: boolean
+  /** How bright the spots are: 1 is white, more blooms. */
+  strength: number
+  /** Their size, as a multiple of the painted one. */
+  size: number
+  /** A soft glow round each spot, 0 none. */
+  glow: number
+  /** How far they tremble while the scene plays, 0 still. */
+  shake: number
+  /** How fast, as a multiple of the usual. */
+  shakeSpeed: number
+  /** The pair of spots turned about the iris's centre, in degrees. */
+  rotation: number
+  /** Their colour, "#rrggbb". */
+  color: string
+}
+
+/**
+ * One cast member's glowing eyes (Engine.setModelEyeGlow): the irises give off
+ * light in their own colour, and the bloom carries it.
+ */
+export type CastEyeGlow = {
+  enabled: boolean
+  strength: number
+  /** A tint on the light, "#rrggbb": white leaves it the iris's own colour. */
+  color: string
+  /** How far the light reaches over her face and hair. */
+  range: number
+}
+
 /** Same for jelly eyes: every scene before them had still ones. */
 export const DEFAULT_JELLY: CastJelly = { enabled: false, strength: 1, motion: true, idle: true }
+/** And the eye highlight: off, as every scene before it. */
+export const DEFAULT_EYE_HIGHLIGHT: CastEyeHighlight = { enabled: false, strength: 2, size: 1, glow: 0.2, shake: 1, shakeSpeed: 1, rotation: 0, color: "#ffffff" }
+/** And glowing eyes. */
+export const DEFAULT_EYE_GLOW: CastEyeGlow = { enabled: false, strength: 1, range: 1, color: "#ffffff" }
 
-/** A cast member's three eye sections, by the name each is stored under. */
-export type CastEyeSections = { eyes: CastEyes; blink: CastBlink; jelly: CastJelly }
-export const CAST_EYE_DEFAULTS: CastEyeSections = { eyes: DEFAULT_EYES, blink: DEFAULT_BLINK, jelly: DEFAULT_JELLY }
+/** A cast member's eye sections, by the name each is stored under. */
+export type CastEyeSections = { eyes: CastEyes; blink: CastBlink; jelly: CastJelly; eyeHighlight: CastEyeHighlight; eyeGlow: CastEyeGlow }
+export const CAST_EYE_DEFAULTS: CastEyeSections = { eyes: DEFAULT_EYES, blink: DEFAULT_BLINK, jelly: DEFAULT_JELLY, eyeHighlight: DEFAULT_EYE_HIGHLIGHT, eyeGlow: DEFAULT_EYE_GLOW }
 
 /** A stored section as the full one: each field the default's type, else the
  *  default's. A document is a file on someone else's disk. */
-export function castSectionFrom<T extends Record<string, boolean | number>>(v: unknown, fallback: T): T {
+export function castSectionFrom<T extends Record<string, boolean | number | string>>(v: unknown, fallback: T): T {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>
   const out = { ...fallback }
   for (const k of Object.keys(fallback) as (keyof T & string)[]) {
     const x = o[k]
-    if (typeof x === typeof fallback[k] && (typeof x !== "number" || Number.isFinite(x))) out[k] = x as T[typeof k]
+    // The only strings are colours.
+    if (typeof x === typeof fallback[k] && (typeof x !== "number" || Number.isFinite(x)) && (typeof x !== "string" || /^#[0-9a-f]{6}$/i.test(x))) out[k] = x as T[typeof k]
   }
   return out
 }
 
 /** The section as a document writes it: absent when it is the default. */
-export function castSectionDoc<T extends Record<string, boolean | number>>(v: T | undefined, fallback: T): T | undefined {
+export function castSectionDoc<T extends Record<string, boolean | number | string>>(v: T | undefined, fallback: T): T | undefined {
   if (!v) return undefined
   const full = castSectionFrom(v, fallback)
   return (Object.keys(fallback) as (keyof T)[]).every((k) => full[k] === fallback[k]) ? undefined : full

@@ -25,7 +25,7 @@ import { loadParticleTextures } from "@/lib/effect-textures"
 import { stageMaterialRig } from "@/lib/gltf-stage"
 import { setStageTint } from "@/lib/timeline/stage-tint"
 import { BACKDROP_VIDEO_RE, openAnimatedImage } from "@/lib/backdrop"
-import { groundExtent, hexToLinearVec3, type CastBlink, type CastEyes, type CastJelly, type FillLight } from "@/lib/scene-settings"
+import { groundExtent, hexToLinearVec3, type CastBlink, type CastEyes, type CastJelly, type CastEyeHighlight, type CastEyeGlow, type FillLight } from "@/lib/scene-settings"
 import { castRotationToEngine, placePlane, pushTimeline, seedLane, seedMaterialLanes, timelineOf, visibleAt, type VisibilityWindow } from "@/lib/timeline"
 import type { DialKey } from "@/lib/effects"
 import { mediaLightOf } from "@/lib/media-light"
@@ -740,6 +740,8 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
       if (entry.eyes) info.eyes = entry.eyes
       if (entry.blink) info.blink = entry.blink
       if (entry.jelly) info.jelly = entry.jelly
+      if (entry.eyeHighlight) info.eyeHighlight = entry.eyeHighlight
+      if (entry.eyeGlow) info.eyeGlow = entry.eyeGlow
       if (entry.bloom === false) info.bloom = false
       // Its materials' own normal maps, out of the bundle. The model is still
       // out of sight here, so the wait is not frames without them.
@@ -1028,10 +1030,12 @@ export type EngineModelInfo = {
   fill?: false | FillLight
   /** Left out of the bloom — see SceneModel.bloom. */
   bloom?: false
-  /** Its own eyes, blink and jelly — see SceneModel.eyes. Absent = the defaults. */
+  /** Its own eyes, blink, jelly and eye highlight — see SceneModel.eyes. Absent = the defaults. */
   eyes?: CastEyes
   blink?: CastBlink
   jelly?: CastJelly
+  eyeHighlight?: CastEyeHighlight
+  eyeGlow?: CastEyeGlow
   /** Every bone's name, in rig order — what a prop's bone picker lists. Kept
    *  here rather than read off the live model in render, which the row cannot
    *  do without reaching into a ref. */

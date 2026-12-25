@@ -32,6 +32,23 @@ export function LayerRow({
 }
 
 /**
+ * A switch's own dials, folded away while it is off: the pane stays as long as
+ * what is in use. Opens and closes in the one duration; closed, its controls
+ * are out of reach as well as out of sight.
+ */
+export function Fold({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <div className={cn("grid shrink-0 transition-[grid-template-rows] duration-233", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
+      {/* pt-2.5: a row sheds its top margin where it comes first, and here
+          the first one follows the switch above the fold. */}
+      <div className="min-h-0 overflow-hidden" inert={!open}>
+        <div className="pt-2.5">{children}</div>
+      </div>
+    </div>
+  )
+}
+
+/**
  * Presets before parameters — the pattern the libraries already use, applied
  * inside a row. Picking one renames the row above, which is the whole point:
  * the summary reports a decision the user made, not a number they scrolled past.

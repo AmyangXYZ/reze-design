@@ -111,7 +111,7 @@ import { exportDims, RenderPanel } from "@/components/editor/render-panel"
 import { CommandPalette } from "@/components/editor/command-palette"
 import { RECENT_DEPTH, type PaletteItem, type SceneGap } from "@/lib/command-search"
 import { SceneName } from "@/components/editor/scene-name"
-import { LayerRow, StackGroup } from "@/components/editor/layer-row"
+import { Fold, LayerRow, StackGroup } from "@/components/editor/layer-row"
 import { Cover, useCover } from "@/components/ui/cover"
 import {
   ColorRow,
@@ -342,7 +342,7 @@ import { toast } from "sonner"
 import { fetchJson, fetchMedia } from "@/lib/net"
 import { lipSyncVmdFile } from "@/lib/lipsync"
 import { lipSyncVmdFromLyricsAndMusic, lipSyncVmdFromMusic } from "@/lib/lipsync-audio"
-import { FOLLOW_BONE, FOLLOW_OFFSET_DEFAULT, GRID_SIZE_DEFAULT, GROUND_FADE, TARGET_DEFAULT, WIND_MAX, azElToDirection, windDirection, hexToLinearVec3, windFreqFromSlider, windSliderFromFreq, sceneOwned, NO_FILL, VIEW_TRANSFORMS, PLAYBACK_SPEEDS, playbackSpeedFrom, markersFrom, DEFAULT_BLINK, DEFAULT_EYES, DEFAULT_JELLY, type CastEyeSections, type FillLight, type SceneSettings, type TimelineMarker } from "@/lib/scene-settings"
+import { FOLLOW_BONE, FOLLOW_OFFSET_DEFAULT, GRID_SIZE_DEFAULT, GROUND_FADE, TARGET_DEFAULT, WIND_MAX, azElToDirection, windDirection, hexToLinearVec3, windFreqFromSlider, windSliderFromFreq, sceneOwned, NO_FILL, VIEW_TRANSFORMS, PLAYBACK_SPEEDS, playbackSpeedFrom, markersFrom, DEFAULT_BLINK, DEFAULT_EYES, DEFAULT_JELLY, DEFAULT_EYE_HIGHLIGHT, DEFAULT_EYE_GLOW, CAST_EYE_DEFAULTS, type CastEyeSections, type FillLight, type SceneSettings, type TimelineMarker } from "@/lib/scene-settings"
 import { cn } from "@/lib/utils"
 import { storageKey } from "@/lib/storage"
 
@@ -375,6 +375,37 @@ function Slot({ text, mark, end }: { text: string; mark: string; end?: boolean }
 
 /** An action set as a line of type on the cover: a glyph and a word, muted,
  *  ink on hover. Every button in the console wears it — no fill, no outline. */
+/**
+ * A subsection of the Eyes pane back to its defaults, its switch left as it
+ * is. Beside the switch, and inert while the section is off or already there.
+ */
+function EyeSectionReset<K extends keyof CastEyeSections>({
+  section,
+  own,
+  label,
+  onReset,
+}: {
+  section: K
+  own: CastEyeSections[K]
+  label: string
+  onReset: (part: Partial<CastEyeSections[K]>) => void
+}) {
+  const fresh = CAST_EYE_DEFAULTS[section]
+  const moved = (Object.keys(fresh) as (keyof CastEyeSections[K])[]).some((k) => k !== "enabled" && own[k] !== fresh[k])
+  return (
+    <Button
+      variant="bare"
+      aria-label={label}
+      title={label}
+      disabled={!own.enabled || !moved}
+      onClick={() => onReset({ ...fresh, enabled: own.enabled })}
+      className="flex size-5 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-40"
+    >
+      <RotateCcw className="size-3.5" />
+    </Button>
+  )
+}
+
 const LINE_ACTION =
   "flex h-7 w-fit items-center gap-1.5 rounded-none border-0 px-0 text-xs font-normal text-muted-foreground ring-0 hover:bg-transparent hover:text-foreground"
 
@@ -3402,6 +3433,8 @@ function Lab() {
   const ownEyes = { ...DEFAULT_EYES, ...eyeModel?.eyes }
   const ownBlink = { ...DEFAULT_BLINK, ...eyeModel?.blink }
   const ownJelly = { ...DEFAULT_JELLY, ...eyeModel?.jelly }
+  const ownEyeHighlight = { ...DEFAULT_EYE_HIGHLIGHT, ...eyeModel?.eyeHighlight }
+  const ownEyeGlow = { ...DEFAULT_EYE_GLOW, ...eyeModel?.eyeGlow }
   const cameraInput = useRef<HTMLInputElement | null>(null)
   /** A camera .vmd into the scene's camera slot. */
   const loadCameraFile = (file: File) => {
@@ -7007,6 +7040,8 @@ function Lab() {
       eyes: cast.some((m) => (m.eyes ?? DEFAULT_EYES).enabled),
       blink: cast.some((m) => (m.blink ?? DEFAULT_BLINK).enabled),
       jelly: cast.some((m) => (m.jelly ?? DEFAULT_JELLY).enabled),
+      eyeHighlight: cast.some((m) => (m.eyeHighlight ?? DEFAULT_EYE_HIGHLIGHT).enabled),
+      eyeGlow: cast.some((m) => (m.eyeGlow ?? DEFAULT_EYE_GLOW).enabled),
     },
     camera,
     stage: stage ? { scale: stage.transform.scale, position: stage.transform.position, rotation: stage.transform.rotation } : null,
@@ -7371,7 +7406,7 @@ function Lab() {
     // Eyes, head, blink and jelly are each cast member's own: the AI's patch
     // reaches the whole cast.
     patchSettings: (section, part) => {
-      if (section === "eyes" || section === "blink" || section === "jelly") {
+      if (section === "eyes" || section === "blink" || section === "jelly" || section === "eyeHighlight" || section === "eyeGlow") {
         patchCastEyes(castIdList, section, part as Partial<CastEyeSections[typeof section]>)
         return
       }
@@ -12237,7 +12272,7 @@ function Lab() {
                       {/* The cast heads the pane as its tabs, as it heads Motion:
                           each one's eyes are its own. */}
                       {cast.length > 0 && (
-                        <Tabs value={eyeModel?.id} onValueChange={setEyeTab}>
+                        <Tabs value={eyeModel?.id} onValueChange={setEyeTab} className="shrink-0">
                           <TabsList className="mb-2 w-full">
                             {cast.map((m) => (
                               <TabsTrigger key={m.id} value={m.id} className="min-w-0">
@@ -12258,89 +12293,215 @@ function Lab() {
                           <Switch size="sm" checked={ownEyes.head} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "eyes", { head: v })} />
                         </div>
                         {/* Eyes through hair, past a hairline: its switch, then
-                            its dial, always there and inert while off. */}
+                            its dial, folded away while it is off. */}
                         <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2.5">
                           <span className="text-xs">{t.lab.ctl.eyesThroughHair}</span>
                           <Switch size="sm" checked={ownEyes.throughHair} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "eyes", { throughHair: v })} />
                         </div>
-                        <SliderRow
-                          label={t.lab.ctl.hairOverEyes}
-                          value={ownEyes.hairOverEyes}
-                          min={0}
-                          max={1}
-                          step={0.05}
-                          inputMin={0}
-                          inputMax={1}
-                          disabled={!ownEyes.throughHair}
-                          onChange={(v) => patchCastEyes([eyeModel.id], "eyes", { hairOverEyes: v })}
-                          fmt={(v) => `${Math.round(v * 100)}%`}
-                        />
+                        <Fold open={ownEyes.throughHair}>
+                          <SliderRow
+                            label={t.lab.ctl.hairOverEyes}
+                            value={ownEyes.hairOverEyes}
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            inputMin={0}
+                            inputMax={1}
+                            disabled={!ownEyes.throughHair}
+                            onChange={(v) => patchCastEyes([eyeModel.id], "eyes", { hairOverEyes: v })}
+                            fmt={(v) => `${Math.round(v * 100)}%`}
+                          />
+                        </Fold>
                         {/* Auto blink, past a hairline: its switch, then its
-                            dials, always there and inert while off. */}
+                            dials, folded away while it is off. */}
                         <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2.5">
                           <span className="text-xs">{t.lab.ctl.autoBlink}</span>
-                          <Switch size="sm" checked={ownBlink.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "blink", { enabled: v })} />
+                          <span className="flex items-center gap-2">
+                            <EyeSectionReset section="blink" own={ownBlink} label={t.lab.ctl.reset} onReset={(part) => patchCastEyes([eyeModel.id], "blink", part)} />
+                            <Switch size="sm" checked={ownBlink.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "blink", { enabled: v })} />
+                          </span>
                         </div>
-                        <SliderRow
-                          label={t.lab.ctl.blinkInterval}
-                          value={ownBlink.interval}
-                          min={1}
-                          max={10}
-                          step={0.5}
-                          inputMin={1}
-                          inputMax={10}
-                          disabled={!ownBlink.enabled}
-                          onChange={(v) => patchCastEyes([eyeModel.id], "blink", { interval: v })}
-                          fmt={(v) => `${v.toFixed(1)} s`}
-                        />
-                        <SliderRow
-                          label={t.lab.ctl.blinkSpeed}
-                          value={ownBlink.speed}
-                          min={0.5}
-                          max={2}
-                          step={0.05}
-                          inputMin={0.5}
-                          inputMax={2}
-                          disabled={!ownBlink.enabled}
-                          onChange={(v) => patchCastEyes([eyeModel.id], "blink", { speed: v })}
-                          fmt={(v) => v.toFixed(2)}
-                        />
+                        <Fold open={ownBlink.enabled}>
+                          <SliderRow
+                            label={t.lab.ctl.blinkInterval}
+                            value={ownBlink.interval}
+                            min={1}
+                            max={10}
+                            step={0.5}
+                            inputMin={1}
+                            inputMax={10}
+                            disabled={!ownBlink.enabled}
+                            onChange={(v) => patchCastEyes([eyeModel.id], "blink", { interval: v })}
+                            fmt={(v) => `${v.toFixed(1)} s`}
+                          />
+                          <SliderRow
+                            label={t.lab.ctl.blinkSpeed}
+                            value={ownBlink.speed}
+                            min={0.5}
+                            max={2}
+                            step={0.05}
+                            inputMin={0.5}
+                            inputMax={2}
+                            disabled={!ownBlink.enabled}
+                            onChange={(v) => patchCastEyes([eyeModel.id], "blink", { speed: v })}
+                            fmt={(v) => v.toFixed(2)}
+                          />
+                        </Fold>
                         {/* Jelly eyes, past a hairline: its switch, then its two
-                            dials, always there and inert while off. */}
+                            dials, folded away while it is off. */}
                         <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2.5">
                           <span className="text-xs">{t.lab.ctl.jellyEyes}</span>
-                          <Switch size="sm" checked={ownJelly.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "jelly", { enabled: v })} />
+                          <span className="flex items-center gap-2">
+                            <EyeSectionReset section="jelly" own={ownJelly} label={t.lab.ctl.reset} onReset={(part) => patchCastEyes([eyeModel.id], "jelly", part)} />
+                            <Switch size="sm" checked={ownJelly.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "jelly", { enabled: v })} />
+                          </span>
                         </div>
-                        <SliderRow
-                          label={t.lab.ctl.jellyStrength}
-                          value={ownJelly.strength}
-                          min={0}
-                          max={2}
-                          step={0.05}
-                          inputMin={0}
-                          inputMax={2}
-                          disabled={!ownJelly.enabled}
-                          onChange={(v) => patchCastEyes([eyeModel.id], "jelly", { strength: v })}
-                          fmt={(v) => v.toFixed(2)}
-                        />
-                        <div className="mt-2.5 flex items-center justify-between">
-                          <span className="text-xs">{t.lab.ctl.jellyMotion}</span>
-                          <Switch
-                            size="sm"
-                            checked={ownJelly.motion}
+                        <Fold open={ownJelly.enabled}>
+                          <SliderRow
+                            label={t.lab.ctl.jellyStrength}
+                            value={ownJelly.strength}
+                            min={0}
+                            max={2}
+                            step={0.05}
+                            inputMin={0}
+                            inputMax={2}
                             disabled={!ownJelly.enabled}
-                            onCheckedChange={(v) => patchCastEyes([eyeModel.id], "jelly", { motion: v })}
+                            onChange={(v) => patchCastEyes([eyeModel.id], "jelly", { strength: v })}
+                            fmt={(v) => v.toFixed(2)}
                           />
+                          <div className="mt-2.5 flex items-center justify-between">
+                            <span className="text-xs">{t.lab.ctl.jellyMotion}</span>
+                            <Switch
+                              size="sm"
+                              checked={ownJelly.motion}
+                              disabled={!ownJelly.enabled}
+                              onCheckedChange={(v) => patchCastEyes([eyeModel.id], "jelly", { motion: v })}
+                            />
+                          </div>
+                          <div className="mt-2.5 flex items-center justify-between">
+                            <span className="text-xs">{t.lab.ctl.jellyIdle}</span>
+                            <Switch
+                              size="sm"
+                              checked={ownJelly.idle}
+                              disabled={!ownJelly.enabled}
+                              onCheckedChange={(v) => patchCastEyes([eyeModel.id], "jelly", { idle: v })}
+                            />
+                          </div>
+                        </Fold>
+                        {/* The eye highlight, past a hairline: its switch, then
+                            its dials, folded away while it is off. It lies
+                            over whatever look the eyes wear. */}
+                        <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2.5">
+                          <span className="text-xs">{t.lab.ctl.eyeHighlight}</span>
+                          <span className="flex items-center gap-2">
+                            <EyeSectionReset section="eyeHighlight" own={ownEyeHighlight} label={t.lab.ctl.reset} onReset={(part) => patchCastEyes([eyeModel.id], "eyeHighlight", part)} />
+                            <Switch size="sm" checked={ownEyeHighlight.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "eyeHighlight", { enabled: v })} />
+                          </span>
                         </div>
-                        <div className="mt-2.5 flex items-center justify-between">
-                          <span className="text-xs">{t.lab.ctl.jellyIdle}</span>
-                          <Switch
-                            size="sm"
-                            checked={ownJelly.idle}
-                            disabled={!ownJelly.enabled}
-                            onCheckedChange={(v) => patchCastEyes([eyeModel.id], "jelly", { idle: v })}
+                        <Fold open={ownEyeHighlight.enabled}>
+                          <ColorRow
+                            label={t.lab.ctl.color}
+                            value={ownEyeHighlight.color}
+                            disabled={!ownEyeHighlight.enabled}
+                            onChange={(hex) => patchCastEyes([eyeModel.id], "eyeHighlight", { color: hex })}
                           />
+                          <SliderRow
+                            label={t.lab.ctl.strength}
+                            value={ownEyeHighlight.strength}
+                            min={0}
+                            max={6}
+                            step={0.05}
+                            disabled={!ownEyeHighlight.enabled}
+                            onChange={(v) => patchCastEyes([eyeModel.id], "eyeHighlight", { strength: v })}
+                            fmt={(v) => v.toFixed(2)}
+                          />
+                          <SliderRow
+                            label={t.lab.ctl.eyeHighlightSize}
+                            value={ownEyeHighlight.size}
+                            min={0.25}
+                            max={3}
+                            step={0.05}
+                            disabled={!ownEyeHighlight.enabled}
+                            onChange={(v) => patchCastEyes([eyeModel.id], "eyeHighlight", { size: v })}
+                            fmt={(v) => v.toFixed(2)}
+                          />
+                          <SliderRow
+                            label={t.lab.ctl.eyeHighlightRotation}
+                            value={ownEyeHighlight.rotation}
+                            min={-180}
+                            max={180}
+                            step={1}
+                            disabled={!ownEyeHighlight.enabled}
+                            onChange={(v) => patchCastEyes([eyeModel.id], "eyeHighlight", { rotation: v })}
+                            fmt={(v) => `${v.toFixed(0)}°`}
+                          />
+                          <SliderRow
+                            label={t.lab.ctl.eyeHighlightGlow}
+                            value={ownEyeHighlight.glow}
+                            min={0}
+                            max={2}
+                            step={0.05}
+                            disabled={!ownEyeHighlight.enabled}
+                            onChange={(v) => patchCastEyes([eyeModel.id], "eyeHighlight", { glow: v })}
+                            fmt={(v) => v.toFixed(2)}
+                          />
+                          <SliderRow
+                            label={t.lab.ctl.eyeHighlightShake}
+                            value={ownEyeHighlight.shake}
+                            min={0}
+                            max={2}
+                            step={0.05}
+                            disabled={!ownEyeHighlight.enabled}
+                            onChange={(v) => patchCastEyes([eyeModel.id], "eyeHighlight", { shake: v })}
+                            fmt={(v) => v.toFixed(2)}
+                          />
+                          <SliderRow
+                            label={t.lab.ctl.eyeHighlightShakeSpeed}
+                            value={ownEyeHighlight.shakeSpeed}
+                            min={0.25}
+                            max={3}
+                            step={0.05}
+                            disabled={!ownEyeHighlight.enabled || ownEyeHighlight.shake === 0}
+                            onChange={(v) => patchCastEyes([eyeModel.id], "eyeHighlight", { shakeSpeed: v })}
+                            fmt={(v) => v.toFixed(2)}
+                          />
+                        </Fold>
+                        {/* Glowing eyes: the irises give off light. */}
+                        <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2.5">
+                          <span className="text-xs">{t.lab.ctl.eyeGlow}</span>
+                          <span className="flex items-center gap-2">
+                            <EyeSectionReset section="eyeGlow" own={ownEyeGlow} label={t.lab.ctl.reset} onReset={(part) => patchCastEyes([eyeModel.id], "eyeGlow", part)} />
+                            <Switch size="sm" checked={ownEyeGlow.enabled} onCheckedChange={(v) => patchCastEyes([eyeModel.id], "eyeGlow", { enabled: v })} />
+                          </span>
                         </div>
+                        <Fold open={ownEyeGlow.enabled}>
+                          <SliderRow
+                            label={t.lab.ctl.strength}
+                            value={ownEyeGlow.strength}
+                            min={0}
+                            max={4}
+                            step={0.05}
+                            disabled={!ownEyeGlow.enabled}
+                            onChange={(v) => patchCastEyes([eyeModel.id], "eyeGlow", { strength: v })}
+                            fmt={(v) => v.toFixed(2)}
+                          />
+                          <SliderRow
+                            label={t.lab.ctl.eyeGlowRange}
+                            value={ownEyeGlow.range}
+                            min={0.25}
+                            max={3}
+                            step={0.05}
+                            disabled={!ownEyeGlow.enabled}
+                            onChange={(v) => patchCastEyes([eyeModel.id], "eyeGlow", { range: v })}
+                            fmt={(v) => v.toFixed(2)}
+                          />
+                          <ColorRow
+                            label={t.lab.ctl.eyeGlowTint}
+                            value={ownEyeGlow.color}
+                            disabled={!ownEyeGlow.enabled}
+                            onChange={(hex) => patchCastEyes([eyeModel.id], "eyeGlow", { color: hex })}
+                          />
+                        </Fold>
                         </>
                       )}
                     </>

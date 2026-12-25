@@ -1311,6 +1311,8 @@ export function useEngine(
             ...(m.eyes ? { eyes: m.eyes } : {}),
             ...(m.blink ? { blink: m.blink } : {}),
             ...(m.jelly ? { jelly: m.jelly } : {}),
+            ...(m.eyeHighlight ? { eyeHighlight: m.eyeHighlight } : {}),
+            ...(m.eyeGlow ? { eyeGlow: m.eyeGlow } : {}),
           }
         }),
       )
