@@ -44,7 +44,7 @@
     "react-dom": "19.2.4",
     "react-resizable-panels": "^4.12.2",
     "react-syntax-highlighter": "^16.1.1",
-    "reze-engine": "https://github.com/AmyangXYZ/reze-engine/releases/download/v0.89.4/reze-engine-0.89.4.tgz",
+    "reze-engine": "https://github.com/AmyangXYZ/reze-engine/releases/download/v0.89.5/reze-engine-0.89.5.tgz",
     "server-only": "^0.0.1",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.6.0",
