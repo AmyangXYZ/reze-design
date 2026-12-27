@@ -534,8 +534,10 @@ export const MaterialsPanel = memo(function MaterialsPanel({
                           )}
                         >
                           {shownLabel(g)}
-                          {/* Groups open closed: the count says what is inside. */}
-                          <span className="font-normal tabular-nums"> ({g.materials.length})</span>
+                          {/* Groups open closed: the count says what is inside. Only
+                              the names this model has: a group can keep one from
+                              another version of the model, and it draws no row. */}
+                          <span className="font-normal tabular-nums"> ({g.materials.filter((n) => byName.has(n)).length})</span>
                         </span>
                       )}
 

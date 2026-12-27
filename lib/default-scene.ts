@@ -97,7 +97,7 @@ const DEMO_SCENE_DOC: SceneDoc = {
               materials: ["shirt", "shorts", "ribbon", "bozi", "cloth01.001"],
               graph: "AG Smooth Cloth",
             },
-            { id: "cloth_rough", label: "Rough Cloth", materials: ["Rubber", "Leather", "thigh_socks"], graph: "AG Rough Cloth" },
+            { id: "cloth_rough", label: "Rough Cloth", materials: ["Rubber", "Leather", "thighhigh_cloth"], graph: "AG Rough Cloth" },
             { id: "hair", label: "Hair", materials: ["头发"], graph: "AG Hair", renderClass: "hair" },
             { id: "face", label: "Face", materials: ["face01", "唇", "齿", "口腔", "舌"], graph: "AG Face" },
             {
