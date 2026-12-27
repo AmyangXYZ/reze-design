@@ -58,27 +58,38 @@ const FIGURE_ROLES = new Set<Role>(["eye", "face", "hair", "body"])
 // of the stocking words, 袜子 before the bare 袜 that 丝袜 still reaches.
 // Bare 口 is not a face word (it is in 袖口, a cuff), and simplified 发 is hair
 // on its own but not in 发光 / 发亮 / 发射 (glow, shine, emit — an emissive
-// panel in the hair pass).
+// panel in the hair pass) nor in 发带, a hair band, which is cloth.
+//
+// The words added on 2026-12-27 come from the public scenes: where 64 makers
+// keep each material against what this table said (analysis/material-survey).
+// Only words several makers agree on, or another script's spelling of a word
+// already here (襪, 金屬, 劉海). A word makers split on (发饰, 饰, 项圈, 角) is
+// left out.
 const ROLE_HINTS: [Role, (string | RegExp)[]][] = [
-  ["cloth_rough", ["靴下", "ソックス", "ニーソ", "袜子", "短袜", "棉袜", "socks", "sock"]],
-  ["stockings", ["タイツ", "ストッキング", "袜", "stocking", "tights", "pantyhose"]],
-  ["eye", ["白目", "目影", "二重", "睫", "まつげ", "まゆ", "眉", "目", "瞳", "眼", "eye", "iris", "pupil", "lash", "brow"]],
+  ["cloth_rough", ["靴下", "ソックス", "ニーソ", "袜子", "襪子", "短袜", "短襪", "棉袜", "socks", "sock"]],
+  ["stockings", ["タイツ", "ストッキング", "袜", "襪", "黑丝", "白丝", "stocking", "tights", "pantyhose"]],
+  ["eye", [/^hl\d*$/, "白目", "目影", "二重", "睫", "まつげ", "まゆ", "眉", "目", "瞳", "眼", "eye", "iris", "pupil", "lash", "brow"]],
   [
     "face",
-    ["顔", "颜", "顏", "脸", "臉", "かお", "face", "舌", "tongue", "牙", "牙齿", "齿", "歯", "teeth", "tooth", "口腔", "口内", "mouth", "嘴", "唇", "歯茎", "gums"],
+    ["顔", "颜", "顏", "脸", "臉", "かお", "face", "舌", "tongue", "牙", "牙齿", "齿", "歯", "teeth", "tooth", "口腔", "口内", "mouth", "嘴", "唇", "歯茎", "gums",
+     "齒", "鼻", "cheek", "照れ", "facial"],
   ],
   [
     "hair",
-    ["前髪", "後髪", "髪", "髮", "頭髪", "もみあげ", "アホ毛", "ヘア", /发(?![光亮射])/, "刘海", "辫", "马尾", "hair", "ahoge", "bang"],
+    ["前髪", "後髪", "髪", "髮", "頭髪", "もみあげ", "アホ毛", "ヘア", /[发發](?![光亮射带帶])/, "刘海", "劉海", "流海", "鬓", "鬢", "辫", "马尾", "hair", "ahoge", "bang", "fringe", "twintail"],
   ],
   ["body", ["肌", "皮肤", "skin", "指甲", "nail"]],
-  ["metal", ["金属", "メタル", "metal", "earring", "耳环", "耳環"]],
+  // A gem is polished, so it wears Metal: left to the stage table, the 石 in 宝石
+  // made a character's jewels concrete.
+  ["metal", ["金属", "金屬", "メタル", "metal", "earring", "耳环", "耳環", "戒指", "拉链", "拉鏈", "宝石", "寶石", "钻石", "鑽石", "jewel", "gem", "diamond"]],
   [
     "cloth_smooth",
     [
       "服", "衣", "裙", "裤", "スカート", "ワンピ", "リボン", "袖", "靴", "鞋", "帽", "体", "飾", "饰", "尾",
-      "套", "腿", "带", "绳", "纱", "巾", "布", "背球", "腰花", "花蕊",
-      "skirt", "dress", "ribbon", "sleeve", "shoes", "shirt", "short", "boot", "hat", "cloth", "accessor", "trigger",
+      "套", "腿", "带", "帶", "绳", "纱", "巾", "布", "背球", "腰花", "花蕊",
+      "蝴蝶结", "蝴蝶結", "披风", "披風", "翼", "翅", "领", "領", "襟", "花边", "花邊", "フリル", "包",
+      "skirt", "dress", "ribbon", "sleeve", "shoe", "shirt", "short", "boot", "hat", "cloth", "accessor", "trigger",
+      "pants", "belt", "glove", "collar", "choker", "coat", "bow",
     ],
   ],
 ]
@@ -115,7 +126,11 @@ export function withEyeShadows(groups: StyleGroup[]): StyleGroup[] {
 
 /** Whole names that are body parts — skin by another name. Whole, never
  *  substrings: 手 is a hand, 手套 the glove it wears. */
-const BODY_PART_NAMES = new Set(["手", "手部", "腕", "足", "脚", "腿", "爪", "hand", "hands", "arm", "arms", "leg", "legs", "body"])
+const BODY_PART_NAMES = new Set(["手", "手部", "腕", "足", "脚", "腿", "爪", "首", "hand", "hands", "arm", "arms", "leg", "legs", "body", "neck"])
+
+/** Whole names that are the face: 面 is a face and 口 a mouth on their own,
+ *  and neither inside 面板 (a panel) or 袖口 (a cuff). */
+const FACE_PART_NAMES = new Set(["面", "口"])
 
 /** Head bones, in the names PMX and its converters use. */
 const HEAD_BONES = new Set(["頭", "头", "head"])
@@ -131,7 +146,9 @@ export function isFigure(boneNames: Iterable<string>): boolean {
  *  roles — cloth, metal, socks, stockings — can answer. */
 export function roleFor(material: string, figure: boolean): Role | null {
   const lower = material.toLowerCase()
-  if (figure && BODY_PART_NAMES.has(lower.replace(/[\s_.\-0-9]+$/, ""))) return "body"
+  const whole = lower.replace(/[\s_.\-0-9]+$/, "")
+  if (figure && BODY_PART_NAMES.has(whole)) return "body"
+  if (figure && FACE_PART_NAMES.has(whole)) return "face"
   for (const [role, hints] of ROLE_HINTS) {
     if (!figure && FIGURE_ROLES.has(role)) continue
     if (hints.some((h) => (typeof h === "string" ? lower.includes(h) : h.test(lower)))) return role
