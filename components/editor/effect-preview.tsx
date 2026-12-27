@@ -1232,7 +1232,7 @@ function paramsBlock(wgsl: string): string {
     ? "struct RzBoneParam { pos: vec3f, fwd: vec3f, valid: bool, }\n" +
       bones.map((n) => `fn rzBone_${n}() -> RzBoneParam { return RzBoneParam(params.${n}, params.${n}__fwd, params.${n}__ok > 0.5); }\n`).join("")
     : ""
-  const textFns = texts.map((n) => `fn rzText_${n}(uv: vec2f) -> f32 { return 0.0; }\nfn rzTextAspect_${n}() -> f32 { return 1.0; }\nfn rzTextCount_${n}() -> f32 { return 0.0; }\n`).join("")
+  const textFns = texts.map((n) => `fn rzText_${n}(uv: vec2f) -> f32 { return 0.0; }\nfn rzTextAspect_${n}() -> f32 { return 1.0; }\nfn rzTextCount_${n}() -> f32 { return 0.0; }\nfn rzTextCell_${n}(i: i32, uv: vec2f) -> f32 { return 0.0; }\nfn rzTextCellAspect_${n}() -> f32 { return 1.0; }\n`).join("")
   return `struct EffectParams {\n${fields.join("\n")}\n}\nvar<private> params: EffectParams = EffectParams(${values.join(", ")});\n${boneFns}${textFns}`
 }
 

@@ -40,8 +40,10 @@ export function graphDialCount(payload: unknown): number {
   return Array.isArray(params) ? params.length : 0
 }
 
-/** How many dials an effect's WGSL declares: its `#param` lines. */
-export const effectDialCount = (wgsl: string) => wgsl.split("\n").filter((line) => /^\s*#param\s/.test(line)).length
+/** How many dials an effect's WGSL puts on the panel: its `#param` lines,
+ *  less the ones named with a leading `_`, which the panel does not show (an
+ *  effect's own working text, such as the figures a clock is set from). */
+export const effectDialCount = (wgsl: string) => wgsl.split("\n").filter((line) => /^\s*#param\s+\S+\s+(?!_)/.test(line)).length
 
 /** An effect payload's dial count; 0 for anything that is not one. */
 export function payloadDialCount(payload: unknown): number {

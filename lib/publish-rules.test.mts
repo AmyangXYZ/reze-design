@@ -14,6 +14,8 @@ const dials = (n: number) => [...Array.from({ length: n }, (_, i) => `#param flo
 assert.equal(effectDialCount(dials(0)), 0)
 assert.equal(effectDialCount(dials(MAX_EFFECT_DIALS + 1)), MAX_EFFECT_DIALS + 1)
 assert.equal(effectDialCount("  #param color TINT #ffffff\r\n#param enum MODE a|b"), 2)
+// A dial named with a leading _ is off the panel, and is not counted.
+assert.equal(effectDialCount("#param text NAME Reze\n#param text _D0 0\n#param text _D1 1\n#param float SIZE 1 0 2"), 2)
 assert.equal(payloadDialCount({ wgsl: dials(5) }), 5)
 for (const p of [null, {}, { wgsl: 3 }, { graph: {} }]) assert.equal(payloadDialCount(p), 0)
 console.log("all passed")
