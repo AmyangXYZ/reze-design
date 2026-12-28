@@ -236,7 +236,7 @@ export function useSceneSync({
   useEffect(() => {
     const engine = engineRef.current
     if (!ready || !engine) return
-    const { world, sun, bloom, dof, outline, background, ground, grade, physics, view, grain, stageGrade, stageView } = settings
+    const { world, sun, bloom, dof, outline, background, ground, grade, physics, view, grain, stageGrade, stageView, ik } = settings
     // A different engine is a first run, whatever the settings say.
     const p = prev.current?.engine === engine ? prev.current : null
     const modeChanged = !p || p.backdrop !== hasBackdrop || p.green !== exportBackground
@@ -285,6 +285,7 @@ export function useSceneSync({
         aperture: dof.aperture,
       })
     }
+    if (!p || p.settings.ik !== ik) engine.setIkMode(ik?.mode ?? "auto")
     if (!p || p.settings.outline !== outline) {
       engine.setOutlineEnabled(outline.enabled)
       engine.setOutlineWidth(outline.width)

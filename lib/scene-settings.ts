@@ -1,6 +1,6 @@
 // Scene settings: the appearance-colors + world/sun/bloom TYPE and its sRGB↔linear
 
-import { HAIR_OVER_EYES_DEFAULT, Vec3 } from "reze-engine"
+import { HAIR_OVER_EYES_DEFAULT, Vec3, type IkMode } from "reze-engine"
 import type { GradeSettings } from "@/lib/grade"
 import type { FootstepSound } from "@/lib/footsteps"
 
@@ -297,6 +297,11 @@ export type SceneSettings = {
      */
     floor: boolean
   }
+  /** Who decides which IK chains run, for every model (Engine.setIkMode).
+   *  Absent is auto: a motion's own IK records, and for a motion without any,
+   *  every chain but the ones it keys bone by bone (a Blender bake). On and off
+   *  force every chain. Palette-only. */
+  ik?: { mode: IkMode }
   /**
    * Motion blur. Live in the engine (Engine.setMotionBlur): per pixel, from
    * the pose and the camera, in the editor and in an export. Palette-only.

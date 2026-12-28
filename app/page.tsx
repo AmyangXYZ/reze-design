@@ -1363,6 +1363,17 @@ function commandsFor(t: Dictionary): PaletteItem[] {
       altLabels: [alt.cmd.language],
       keywords: ["english", "中文", "chinese", "translate", "locale", "切换语言"],
     },
+    // Which IK chains run, scene-wide. Palette-only: auto reads the motion,
+    // and this is for the motion it reads wrong.
+    {
+      id: "ik",
+      repeatable: true,
+      section: "command",
+      icon: Footprints,
+      label: l.cmd.ik,
+      altLabels: [alt.cmd.ik],
+      keywords: ["ik", "inverse kinematics", "fk", "legs", "feet", "knees", "blender", "solver", "反向动力学", "腿", "脚", "膝", "足", "ＩＫ"],
+    },
     // A viewing preference, kept in this browser: a black overlay behind the
     // docks for a scene too busy to read type over.
     {
@@ -6969,6 +6980,7 @@ function Lab() {
   })
   const shownVisibilityRows = visibilityRows.filter((r) => sectionModels.has((r.uid ?? r.id).split("\u0000")[0]))
   const [langOpen, setLangOpen] = useState(false)
+  const [ikOpen, setIkOpen] = useState(false)
   const [backing, setBacking] = usePanelBacking()
   const [inkChoice, setInkChoice] = useInkChoice()
   // The left column folded to its title. Only while there is a backing to
@@ -7242,6 +7254,7 @@ function Lab() {
               label: timelineUnfolded ? t.lab.cmd.timelineHide : t.lab.cmd.timelineShow,
             }
           if (c.id === "language") return { ...c, hint: LOCALE_LABELS[valuesShown.locale] }
+          if (c.id === "ik") return { ...c, hint: t.lab.cmd.ikMode[valuesShown.settings.ik?.mode ?? "auto"] }
           if (c.id === "backing") return { ...c, hint: backing ? `${backing}%` : t.lab.cmd.backingOff }
           // Same as language: the row says what it is SET TO, so the palette
           // answers "which style am I on" without opening anything.
@@ -8823,6 +8836,7 @@ function Lab() {
       else if (item.id === "edit-morph") editClipRef.current(clipTargetRef.current, "morph")
       else if (item.id === "edit-camera") editClipRef.current(clipTargetRef.current, "camera")
       else if (item.id === "language") setLangOpen(true)
+      else if (item.id === "ik") setIkOpen(true)
       else if (item.id === "backing") setBackingOpen(true)
       else if (item.id === "look") setStyleOpen(true)
       // The same dialog the Share pill opens — one publish surface, two doors.
@@ -9497,6 +9511,38 @@ function Lab() {
                 {code === locale && <Check className="size-3.5 shrink-0" />}
               </Button>
             ))}
+          </ChoiceList>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={ikOpen} onOpenChange={setIkOpen}>
+        <DialogContent
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          paper
+          showCloseButton={false}
+          className="max-w-sm rounded-surface border-line-strong bg-surface-raised backdrop-blur-xs"
+        >
+          <DialogHeader className="relative flex h-8 flex-row items-center justify-between px-3.5">
+            <DialogTitle className="font-mono text-2xs font-semibold tracking-wide text-foreground uppercase">{t.lab.cmd.ik}</DialogTitle>
+          </DialogHeader>
+          <ChoiceList className="relative space-y-0 border-t border-line py-1">
+            {(["auto", "on", "off"] as const).map((mode) => {
+              const current = (settings.ik?.mode ?? "auto") === mode
+              return (
+                <Button variant="bare"
+                  key={mode}
+                  data-current={current}
+                  onClick={() => {
+                    patch("ik", { mode })
+                    setIkOpen(false)
+                  }}
+                  className="relative mx-1 flex h-7 w-[calc(100%-0.5rem)] cursor-pointer items-center justify-between gap-2.5 rounded-interior px-2.5 text-left text-xs text-foreground hover:bg-foreground/[0.07] focus-visible:bg-foreground/[0.07]"
+                >
+                  {t.lab.cmd.ikMode[mode]}
+                  {current && <Check className="size-3.5 shrink-0" />}
+                </Button>
+              )
+            })}
           </ChoiceList>
         </DialogContent>
       </Dialog>
