@@ -394,15 +394,20 @@ export function collectSceneSlots(input: SceneSlotsInput): SceneSlots {
   // this is the backstop, and it keeps the FIRST because that is the one the
   // document's paths were built against.
   const seen = new Set<string>()
+  const repeated: string[] = []
   const unique = entries.filter((e) => {
-    if (seen.has(e.path)) return false
+    if (seen.has(e.path)) {
+      repeated.push(e.path)
+      return false
+    }
     seen.add(e.path)
     return true
   })
-  if (unique.length !== entries.length) {
+  if (repeated.length) {
     console.warn(
-      `[reze] ${entries.length - unique.length} duplicate bundle path(s) dropped — ` +
+      `[reze] ${repeated.length} duplicate bundle path(s) dropped — ` +
         `two assets packed to the same name. The scene is fine; the packer is not.`,
+      repeated,
     )
   }
 

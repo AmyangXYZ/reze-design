@@ -35,6 +35,8 @@ One piece of the **Reze MMD family**, covering the whole MMD workflow on the web
 
 **[User manual](./docs/manual/en.md)** · [简体中文](./docs/manual/zh.md) — what MMD is, every panel, and how to author grades, WGSL background effects and shader graphs.
 
+**[Writing an effect](./docs/manual/en.md#23-scene-effects-in-wgsl)** · [简体中文](./docs/manual/zh.md#23-用-wgsl-写场景特效) — the WGSL effect API and the design rules every effect follows: few dials, one tint, labels in both languages, shapes that hold at any aspect. The AI art director reads the same pages.
+
 ## License
 
 [AGPL-3.0-or-later](LICENSE), with the additional terms in [NOTICE](NOTICE):

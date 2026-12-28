@@ -703,6 +703,12 @@ Most effects are asked for with a reference: a few frames, a clip, a name
 - **What belongs to the world stays in it.** A prop takes X/Y/Z dials and
   does not follow her; a distance is in world units through `rzProject`, so it
   holds when the camera zooms.
+- **Shapes keep their shape at every aspect.** `uv` runs 0–1 across the frame
+  whatever its proportions, so a circle, a grid or a heart laid out in it
+  stretches when the frame is not square. Lay them out in units of the frame's
+  short side: with `let size = rzResolution() / min(rzResolution().x,
+  rzResolution().y);`, `uv * size` is a point in square units. What follows
+  the frame's edges (a vignette, letterbox bars) reads `uv` as it is.
 - **Light or matter.** Smoke and anything that darkens needs the default
   alpha-over layer; `#layer additive` is for light only, and over a pale
   backdrop it washes to white.
@@ -730,6 +736,11 @@ This runs every frame behind a full character render, at up to 4K.
 **Effect library → New effect** starts from a commented template; **Edit shader**
 on any effect forks it. **⌘Enter compiles and applies.** On failure the previous
 shader stays live and diagnostics point at your line and column.
+
+WGSL reserves many ordinary words, and a function or variable named with one
+does not compile ("is a reserved keyword"): `layout`, `filter`, `target`,
+`pass`, `patch`, `smooth`, `mod`, `ref`, `set`, `type`, `from`, `move` and
+`new` among them. Pick another name.
 
 ### The built-ins as worked examples
 
@@ -933,6 +944,8 @@ Grades, effects and graphs share one lifecycle.
   **private**. A private item is visible only to you; a public one cannot be
   made private again. To publish a private item, right-click its library card,
   choose **Make public…** and confirm. Names are unique per author per kind.
+- **An item made from someone else's** takes a name of its own and credits
+  the original at the end of its description: `After Love Meter by @aileen_71.`
 - **Publishing over your own item replaces it**, and scenes that reference it by
   id follow: retune your grade or effect and scenes using it retune too.
 - **Graphs are the exception.** A style group keeps its own copy of the graph, so

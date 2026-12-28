@@ -57,6 +57,17 @@ Start with the least: what the frames show and nothing else.
   direction or a look is a named `enum`; a colour is a colour dial, default
   from the reference (lavender `#b89cff`, blue-300 `#8ec5ff` have been
   picked). No "colour mode" unless asked. A dial that cannot be seen goes.
+- **One tint for one thing.** Colours that are one hue at different
+  lightness (a ground, its edge, its shadow, its bars) come from one colour
+  dial with `mix(TINT, white, k)` and `TINT * k`; a second dial only for
+  something really different (the heart on that ground). Love Meter shipped
+  with thirteen colour dials, all set to one crimson by hand; Love Gauge does
+  the same picture with two.
+- **Shapes hold at every aspect.** `uv` is 0–1 across the frame, so anything
+  laid out in it stretches off 1:1 ("its grid and heart scaling with
+  resolution which is bad"). Lay shapes out in units of the short side
+  (`uv * rzResolution() / min(res.x, res.y)`); only a vignette or letterbox
+  bars follow the frame.
 - **World things stay in the world.** A prop (tree) sits at fixed X/Y/Z dials
   and never follows her; a gap between copies is in world units at her depth
   so it holds under zoom; a mark on her face goes between the eyes
@@ -84,6 +95,10 @@ glyph), say so and propose the engine addition; shader workarounds for a
 missing host feature were rejected ("blur", "broken").
 
 ## 3. Compile, film, look
+
+Before compiling, check names against WGSL's reserved words: `layout`,
+`filter`, `target`, `pass`, `patch`, `smooth`, `mod`, `ref`, `set`, `type`,
+`from`, `move`, `new`. A helper named `layout` failed on install.
 
 Work in `analysis/<topic>/` (git-ignored): `<topic>.wgsl`, `site/shot.mjs`,
 one output folder that is overwritten each run.
@@ -115,7 +130,11 @@ one output folder that is overwritten each run.
 
 - Write the card beside the WGSL, `analysis/<topic>/<topic>.json`: `name`
   (short and plain), `nameZh`, a **one-sentence** `description` and
-  `descriptionZh`, `tags` in both languages. Then
+  `descriptionZh`, `tags` in English only (their Chinese labels are `TAGS` in
+  `lib/stock-text.ts`). The description says what it is, with no usage tips.
+  An effect made from another maker's takes a name of its own (a public
+  effect of the same name blocks `--public`), never writes over their row,
+  and ends its description `After <their effect> by @<them>.` Then
   `node --env-file=.env.local scripts/db-effect.mjs analysis/<topic>/<topic>.wgsl --write`
   makes or updates a **private** row on the stock account (no flag: a dry run).
 - `npm run db:refresh` so reze.design serves it (add
