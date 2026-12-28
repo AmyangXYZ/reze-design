@@ -12,8 +12,6 @@ import {
   getFirstEncodableAudioCodec,
   getFirstEncodableVideoCodec,
   Mp4OutputFormat,
-  VideoSample,
-  VideoSampleSource,
   WebMOutputFormat,
   Output,
 } from "mediabunny"
@@ -23,6 +21,7 @@ import { openOverlayFrames, overlayAnchor, type LiveOverlay } from "./overlays"
 import { backdropBlur, drawBackdropFrame } from "./lens-blur"
 import { GREEN, isCompositingBackground, type ExportBackground } from "./export-background"
 import { PngSequenceWriter } from "./png-sequence"
+import { avcDescriptionAsBt709 } from "./h264-colour"
 import { mixFootsteps, footstepsNow, type Footstep, type FootstepSource } from "./footsteps"
 import { timeStretch } from "./time-stretch"
 import { visibilityAt } from "./timeline/visibility"
@@ -811,11 +810,6 @@ type FrameSink = {
   cancel(): Promise<void>
 }
 
-/** The composite's pixels as an encoder reads them for a BT.709 stream: RGB,
- *  and limited range named so the stream is written limited (full range here
- *  writes a full-range flag most players do not expect). */
-const BT709_RGB: VideoColorSpaceInit = { primaries: "bt709", transfer: "bt709", matrix: "rgb", fullRange: false }
-
 /** Whether the software AAC encoder is registered: once per page. */
 let softwareAac = false
 
@@ -854,50 +848,29 @@ async function muxerSink(opts: {
     // StreamTarget is FileSystemWritableFileStream-compatible
     target: fileStream ? new StreamTarget(fileStream, { chunked: true }) : new BufferTarget(),
   })
-  const encoding = { codec: videoCodec, ...(hevcCodec ? { fullCodecString: hevcCodec } : {}), bitrate }
-  // An MP4 is tagged plain BT.709 (primaries, transfer and matrix, limited
-  // range): what every player and upload pipeline expects of SDR video.
-  //
-  // A frame made from the canvas is sRGB, and the encoder passes that on as
-  // the stream's transfer (iec61966-2-1). The pixels are right, but a site
-  // that re-encodes may convert "sRGB" to "BT.709" and shift the picture.
-  // The same pixels handed over as BT.709 come out tagged 1-1-1 and nothing
-  // downstream has a conversion to make. Measured in Chrome: identical decoded
-  // values either way, about 15 ms more per 4K frame for the read-back.
-  const tagged = !webm
-  const canvasSource = tagged
-    ? null
-    : new CanvasSource(composite, {
-        ...encoding,
-        // mediabunny splits colour and alpha on the CPU when the encoder cannot
-        // keep alpha itself, and emits the alpha as VP9 side data — which is what
-        // makes the track come out marked transparent.
-        alpha: settings.background === "alpha" ? "keep" : "discard",
-      })
-  const sampleSource = tagged ? new VideoSampleSource(encoding) : null
-  const videoSource = (sampleSource ?? canvasSource)!
+  const videoSource = new CanvasSource(composite, {
+    codec: videoCodec,
+    ...(hevcCodec ? { fullCodecString: hevcCodec } : {}),
+    bitrate,
+    // mediabunny splits colour and alpha on the CPU when the encoder cannot
+    // keep alpha itself, and emits the alpha as VP9 side data — which is what
+    // makes the track come out marked transparent.
+    alpha: settings.background === "alpha" ? "keep" : "discard",
+    // An H.264 stream is named plain BT.709, in its own header and in the
+    // container (lib/h264-colour.ts). The encoder is given the canvas frame
+    // itself, the conversion that measured closest to the PNG.
+    ...(videoCodec === "avc"
+      ? {
+          onEncodedPacket: (_packet: unknown, meta: EncodedVideoChunkMetadata | undefined) => {
+            const config = meta?.decoderConfig
+            const description = config?.description && avcDescriptionAsBt709(config.description)
+            if (!config || !description) return
+            meta.decoderConfig = { ...config, description, colorSpace: { ...config.colorSpace, transfer: "bt709" } }
+          },
+        }
+      : {}),
+  })
   output.addVideoTrack(videoSource, { frameRate: fps })
-  let pixels: Uint8Array<ArrayBuffer> | null = null
-  const addTagged = async (time: number) => {
-    const timestamp = Math.round(time * 1e6)
-    const duration = Math.round(1e6 / fps)
-    const src = new VideoFrame(composite, { timestamp, duration })
-    try {
-      const size = src.allocationSize({ format: "RGBA" })
-      if (!pixels || pixels.byteLength !== size) pixels = new Uint8Array(size)
-      await src.copyTo(pixels, { format: "RGBA" })
-    } finally {
-      src.close()
-    }
-    const sample = new VideoSample(
-      new VideoFrame(pixels, { format: "RGBA", codedWidth: width, codedHeight: height, timestamp, duration, colorSpace: BT709_RGB }),
-    )
-    try {
-      await sampleSource!.add(sample)
-    } finally {
-      sample.close()
-    }
-  }
 
   let audioSource: AudioBufferSource | null = null
   if (audioBuffer) {
@@ -927,7 +900,7 @@ async function muxerSink(opts: {
   }
 
   return {
-    add: (_index, time) => (canvasSource ? canvasSource.add(time, 1 / fps).then(() => undefined) : addTagged(time)),
+    add: (_index, time) => videoSource.add(time, 1 / fps).then(() => undefined),
     bytes: () => undefined,
     async finish() {
       videoSource.close()
