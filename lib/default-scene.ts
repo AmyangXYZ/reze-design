@@ -76,16 +76,17 @@ const DEMO_SCENE_DOC: SceneDoc = {
       {
         id: "reze",
         model: `${MODEL}/reze.pmx`,
-        // 人は猫 — a dance, the expressions that go with it, and the track they
-        // were timed to. A first-time visitor should land on a scene doing all
-        // three at once: a character dancing in silence, staring straight ahead,
-        // is a demo of a loader.
+        // 人是猫 — a dance and the track it was timed to. A first-time visitor
+        // should land on a scene doing both at once: a character dancing in
+        // silence is a demo of a loader.
         //
         // 29 seconds, and it opens on the downbeat — no standing around at the
         // top of the take, which is the part a visitor watches before deciding
         // whether to stay.
-        animation: `${DEMO}/animations-gz/Demo.vmd`,
-        morph: `${DEMO}/animations-gz/Demo_morph.vmd`,
+        //
+        // The file names are what the editor shows, so they carry the credit:
+        // the song's name, and the motion's maker after it.
+        animation: `${DEMO}/animations-gz/人是猫-Aileen_71.vmd`,
         // Her eyes follow the camera: the first thing a visitor sees should look back.
         eyes: { ...DEFAULT_EYES, enabled: true },
         materials: {
@@ -124,11 +125,11 @@ const DEMO_SCENE_DOC: SceneDoc = {
     // MP3, not the WAV the scene was authored against: 29 seconds of 1536kbps
     // PCM is 5.6MB, and the same track at 192k is 0.7MB. Nobody can hear the
     // difference over a dance loop, and everybody waits for the download.
-    audio: `${DEMO}/audios/Demo.mp3`,
+    audio: `${DEMO}/audios/人是猫.mp3`,
     midi: null,
     // The track is sung, so the demo shows the lyric line doing its work rather
     // than describing it — this is the one scene most visitors will ever see.
-    lyrics: `${DEMO}/audios/Demo.lrc`,
+    lyrics: `${DEMO}/audios/人是猫.lrc`,
     backdrop: null,
     skybox: null,
   },
@@ -187,6 +188,7 @@ const DEMO_SCENE_DOC: SceneDoc = {
       effects: [
         { source: "Floating Stars" },
         { source: "Hand Sparks" },
+        { source: "Cute Pops" },
         { source: "Lyrics" },
         { source: "Pochita", params: { ROAM: 2 } },
       ],
