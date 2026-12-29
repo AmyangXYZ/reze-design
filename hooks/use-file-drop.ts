@@ -66,6 +66,21 @@ export function useFileDrop(onFiles: ((files: File[]) => void) | undefined) {
   return { over, props }
 }
 
+/** A slot that takes ONE file of a kind: the first dropped file whose name
+ *  `accept` matches goes to `onFile`, as its picker's choice would; a drop
+ *  with none goes to `onRefused`, named by its first file. */
+export function useOneFileDrop(accept: RegExp, onFile: ((file: File) => void) | undefined, onRefused?: (name: string) => void) {
+  return useFileDrop(
+    onFile
+      ? (files) => {
+          const file = files.find((f) => accept.test(f.name))
+          if (file) onFile(file)
+          else onRefused?.(files[0].name.split("/").pop() ?? files[0].name)
+        }
+      : undefined,
+  )
+}
+
 /**
  * A file let go anywhere that is not a slot does nothing.
  *

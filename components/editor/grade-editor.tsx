@@ -2,6 +2,7 @@
 
 // Grade editor — a free-floating, draggable, resizable panel (FloatingPanel), the same idiom
 
+import { useOneFileDrop } from "@/hooks/use-file-drop"
 import { useRef, useState } from "react"
 import { Download, Palette, RotateCcw, Upload } from "lucide-react"
 import { FloatingPanel, type Rect } from "@/components/editor/floating-panel"
@@ -119,8 +120,15 @@ function EditorBody({
   // a node drag.
   const { scopeProps } = useHistory(subject, onChange, { scope: "grade" })
 
+  // A grade file dropped anywhere on the editor is imported, as the button's
+  // picker would; the button draws the bound.
+  const drop = useOneFileDrop(
+    /\.json$/i,
+    (file) => void importSpec(file),
+    () => setImportError(t.gradeLibrary.importNotJson),
+  )
   return (
-    <div className="flex h-full min-h-0 flex-col" {...scopeProps}>
+    <div className="flex h-full min-h-0 flex-col" {...scopeProps} {...drop.props}>
       <EditorHeader
         icon={Palette}
         title={name || t.gradeLibrary.untitled}
@@ -134,6 +142,7 @@ function EditorBody({
               icon={Upload}
               label={t.gradeLibrary.importJson}
               onClick={() => fileInputRef.current?.click()}
+              dropOver={drop.over}
             />
             <input
               ref={fileInputRef}

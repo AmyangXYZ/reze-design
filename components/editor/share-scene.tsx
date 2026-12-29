@@ -41,6 +41,7 @@ import { useSession } from "@/lib/auth-client"
 import type { UnpublishedUse } from "@/lib/refs"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { useOneFileDrop } from "@/hooks/use-file-drop"
 import { MAX_VIDEO_URL, parseVideoLink, VIDEO_PLATFORM_NAMES } from "@/lib/video-link"
 
 const MAX_TAGS = 5
@@ -285,6 +286,7 @@ function ShareSceneForm({
       .finally(() => setCapturing(false))
   }
   const posterInputRef = useRef<HTMLInputElement>(null)
+  const posterDrop = useOneFileDrop(/\.(png|jpe?g|webp)$/i, takePoster, () => setError(t.share.thumbnailNotPicture))
   const [step, setStep] = useState<Step>("idle")
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -651,7 +653,11 @@ function ShareSceneForm({
                   onClick={() => posterInputRef.current?.click()}
                   disabled={capturing}
                   data-publish-thumb
-                  className="relative mt-0.5 block h-auto aspect-video w-full cursor-pointer overflow-hidden rounded-interior border border-line-strong bg-white/5 p-0 font-normal transition-colors hover:border-white/25 hover:bg-white/10 dark:hover:bg-white/10"
+                  {...posterDrop.props}
+                  className={cn(
+                    "relative mt-0.5 block h-auto aspect-video w-full cursor-pointer overflow-hidden rounded-interior border border-line-strong bg-white/5 p-0 font-normal transition-colors hover:border-white/25 hover:bg-white/10 dark:hover:bg-white/10",
+                    posterDrop.over && "border-foreground",
+                  )}
                 >
                   {(posterUrl ?? updatesPoster) ? (
                     // Any shape is fine: the card crops to fill, so authors aren't

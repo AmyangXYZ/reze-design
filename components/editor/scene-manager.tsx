@@ -13,6 +13,9 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { RenameField } from "@/components/editor/library-shell"
+import { SCENE_FILE } from "@/components/editor/scene-file-menu"
+import { toast } from "sonner"
+import { DROP_BOUND, useOneFileDrop } from "@/hooks/use-file-drop"
 import { PUBLISH_DIALOG } from "@/components/editor/publish-button"
 import type { LocalAsset } from "@/lib/asset-store"
 import { useI18n } from "@/lib/i18n"
@@ -87,6 +90,7 @@ export function SceneManager({
   const [deleting, setDeleting] = useState<SceneRow | null>(null)
   const [deletingAll, setDeletingAll] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const drop = useOneFileDrop(SCENE_FILE, onImport, (name) => toast.error(name, { description: t.sceneFile.badFile }))
 
   const sceneName = useMemo(() => new Map(scenes.map((r) => [r.id, r.name])), [scenes])
   const counts: Record<Tab, number> = {
@@ -216,6 +220,9 @@ export function SceneManager({
 
   return (
     <DialogContent
+      // A scene file dropped anywhere on the sheet is imported, as the button's
+      // picker would; the button draws the bound.
+      {...drop.props}
       onOpenAutoFocus={(e) => e.preventDefault()}
       onCloseAutoFocus={(e) => e.preventDefault()}
       aria-describedby={undefined}
@@ -249,7 +256,7 @@ export function SceneManager({
         <div className="flex items-center gap-2">
           {act(Plus, s.newEmpty, onNewEmpty)}
           {act(LayoutTemplate, s.newDemo, onNewDemo)}
-          <Button variant="bare" onClick={() => input.current?.click()} className={ACT}>
+          <Button variant="bare" onClick={() => input.current?.click()} className={cn(ACT, DROP_BOUND, drop.over ? "outline-foreground" : "outline-transparent")}>
             <Upload className="size-3.5" />
             {s.importZip}
           </Button>

@@ -35,6 +35,7 @@ import { useUndoScope } from "@/hooks/use-undo-scope"
 import { useT } from "@/lib/i18n"
 import { slug } from "@/lib/scene-file"
 import { cn } from "@/lib/utils"
+import { DROP_BOUND, useOneFileDrop } from "@/hooks/use-file-drop"
 import { MAX_GRAPH_DIALS } from "@/lib/publish-rules"
 
 const nodeTypes = { reze: RezeNode }
@@ -814,8 +815,15 @@ export function GraphEditor({
     return () => ro.disconnect()
   }, [])
 
+  // A graph file dropped anywhere on the editor is imported, as the button's
+  // picker would; the button draws the bound.
+  const drop = useOneFileDrop(
+    /\.json$/i,
+    (file) => void importGraph(file),
+    () => setDiagnostics([{ severity: "error", message: t.graph.importNotJson }]),
+  )
   return (
-    <div className="flex h-full flex-col" {...undoScope}>
+    <div className="flex h-full flex-col" {...undoScope} {...drop.props}>
       {/* Header — same language as the pill: slot icon + label, icons for everything else. */}
       {/* The whole header is the window drag surface (buttons still work */}
       <header
@@ -853,7 +861,7 @@ export function GraphEditor({
           <Button aria-label={t.graph.importJson}
             variant="ghost"
             size="icon"
-            className="size-6 text-foreground"
+            className={cn("size-6 text-foreground", DROP_BOUND, drop.over ? "outline-foreground" : "outline-transparent")}
             onClick={() => fileInputRef.current?.click()}
           >
             <Upload className="size-3.5" />

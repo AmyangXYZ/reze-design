@@ -2,6 +2,7 @@
 
 // The ONE header every floating editor wears — graph, WGSL, grade.
 
+import { DROP_BOUND } from "@/hooks/use-file-drop"
 import type { ComponentType, ReactNode } from "react"
 import { Grip, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -15,12 +16,15 @@ export function EditorHeaderButton({
   onClick,
   disabled,
   active,
+  dropOver,
 }: {
   icon: ComponentType<{ className?: string }>
   label: string
   onClick?: () => void
   disabled?: boolean
   active?: boolean
+  /** For a button whose editor takes its file by drop: whether one hovers. */
+  dropOver?: boolean
 }) {
   return (
     <Button aria-label={label}
@@ -28,7 +32,7 @@ export function EditorHeaderButton({
       size="icon"
       disabled={disabled}
       onClick={onClick}
-      className={cn("size-6 text-foreground", active && ON_MARK)}
+      className={cn("size-6 text-foreground", active && ON_MARK, dropOver !== undefined && DROP_BOUND, dropOver !== undefined && (dropOver ? "outline-foreground" : "outline-transparent"))}
     >
       <Icon className="size-3.5" />
     </Button>

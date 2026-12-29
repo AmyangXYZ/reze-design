@@ -13,6 +13,8 @@ import { useRef, useState, type ReactNode } from "react"
 import { ArrowDownToLine, ArrowUpFromLine, FilePlus2, GalleryThumbnails, RotateCcw } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { useCover } from "@/components/ui/cover"
+import { toast } from "sonner"
+import { DROP_BOUND, useOneFileDrop } from "@/hooks/use-file-drop"
 import { useT } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
@@ -38,6 +40,9 @@ export function Row({
 }
 
 /** The chrome's raised surface, so a palette's print and picture reach the menu too. */
+/** What Import reads: an exported scene zip, or the older bare document. */
+export const SCENE_FILE = /\.(zip|json)$/i
+
 const MENU_SKIN = "w-fit min-w-40 border-line-strong bg-surface-raised p-1 shadow-float"
 
 export type SceneMenuHandlers = {
@@ -59,12 +64,15 @@ export type SceneMenuHandlers = {
  */
 export function LogoMenu({
   trigger,
+  onDropFile,
   open,
   onOpenChange,
   align = "start",
   children,
 }: {
   trigger: ReactNode
+  /** A scene file dropped on the trigger: the menu's Import, without opening it. */
+  onDropFile?: (file: File) => void
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Where the panel hangs from the trigger: a centred wordmark opens centred. */
@@ -73,14 +81,20 @@ export function LogoMenu({
 }) {
   const t = useT()
   const cover = useCover()
+  const drop = useOneFileDrop(SCENE_FILE, onDropFile, (name) => toast.error(name, { description: t.sceneFile.badFile }))
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <Button variant="bare"
           type="button"
           aria-label={t.sceneFile.label}
+          {...drop.props}
           // On the cover the wordmark's own ink is the hover.
-          className={cn("cursor-pointer rounded-chip outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50", !cover && "hover:bg-white/10")}
+          className={cn(
+            "cursor-pointer rounded-chip transition-colors focus-visible:ring-2 focus-visible:ring-ring/50",
+            onDropFile ? cn(DROP_BOUND, drop.over ? "outline-foreground" : "outline-transparent") : "outline-none",
+            !cover && "hover:bg-white/10",
+          )}
         >
           {trigger}
         </Button>
@@ -132,7 +146,7 @@ export function SceneFileMenu({
           if (file) onImport(file)
         }}
       />
-      <LogoMenu open={open} onOpenChange={setOpen} trigger={trigger} align={align}>
+      <LogoMenu open={open} onOpenChange={setOpen} trigger={trigger} align={align} onDropFile={onImport}>
         <Row icon={FilePlus2} label={t.sceneFile.newScene} onClick={run(onNew)} />
         <Row icon={ArrowUpFromLine} label={t.sceneFile.export} onClick={run(onExport)} />
         <Row icon={ArrowDownToLine} label={t.sceneFile.import} onClick={pickFile} />
