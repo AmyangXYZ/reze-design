@@ -1,4 +1,5 @@
 import { cache } from "react"
+import { preload } from "react-dom"
 import { notFound, permanentRedirect } from "next/navigation"
 import { headers } from "next/headers"
 import { unstable_cache } from "next/cache"
@@ -107,6 +108,10 @@ export default async function ScenePage({ params }: { params: Promise<{ user: st
   if (handle !== canonical) permanentRedirect(`/${canonical}/${row.id}`)
 
   const doc = (row.payload as ScenePayload).doc
+  // The bundle starts downloading with the HTML, while the page's code loads
+  // and the engine starts; the loader's own fetch then finds it arriving or kept.
+  const bundle = doc.assets?.bundle
+  if (bundle?.startsWith("https://")) preload(bundle, { as: "fetch", crossOrigin: "anonymous" })
   return (
     <SceneViewer
       doc={doc}

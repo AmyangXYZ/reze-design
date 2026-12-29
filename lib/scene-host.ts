@@ -415,6 +415,12 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
   // is the list that tells the UI which of them are scenery.
   const stageList: StageInfo[] = []
   const propList: PropInfo[] = []
+  // Where an open spends its time, printed once as `[open]` when the last look
+  // lands: the bundle, then each model's files, load, maps and look.
+  const opened = performance.now()
+  const since = (t: number) => Math.round(performance.now() - t)
+  const bundleTimes: string[] = []
+  const modelTimes: { file: string; files: number; load: number; maps: number; look: number }[] = []
 
   // ── Stage first, models after ──
   // Ground, framing and (via onStage) the render loop go up BEFORE any model
@@ -458,7 +464,9 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
   const idbId = idbBundleId(scene.assets.bundle)
   const held = scene.assets.bundle ? heldBundle(scene.assets.bundle) : undefined
   if (idbId) {
+    const t = performance.now()
     bundle = await loadLocalBundle(idbId)
+    bundleTimes.push(`local bundle ${since(t)}ms`)
     if (stale()) return null
   } else if (held) {
     // An import this tab opened already (lib/uploads holdBundle).
@@ -468,9 +476,12 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
     // This is the dominant cost of opening someone else's scene — measured at
     // 5.5s of a 6.1s open for a 165MB bundle — and an unmoving "loading…" for
     // that long is indistinguishable from a hang.
+    const tDownload = performance.now()
     const downloaded = await downloadBundle(scene.assets.bundle, stale, onBytes)
     if (!downloaded) return null
     let blob: Blob = downloaded
+    bundleTimes.push(`download ${since(tDownload)}ms (${(blob.size / 1048576).toFixed(1)} MB)`)
+    const tUnpack = performance.now()
     // Not null: the wait is not over, it has changed kind — briefly now that
     // only the zip's directory is read — and reporting "no download" here would
     // send the pill back to the name it uses before one has started.
@@ -479,6 +490,7 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
     // published before sealing — or by a tab that predates it — is a plain zip.
     blob = await bundleZip(blob, scene.assets.bundle)
     bundle = await openZip(blob, "assets.zip")
+    bundleTimes.push(`unpack ${since(tUnpack)}ms`)
     if (stale()) return null
   }
   // The bundle is what clips, audio and a background image resolve out of, and
@@ -527,6 +539,8 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
     const src = entry.model.source
     let model
     onLoading?.({ index, total: scene.assets.models.length, file: entry.model.file })
+    const times = { file: entry.model.file, files: 0, load: 0, maps: 0, look: 0 }
+    modelTimes.push(times)
     if (src.kind === "bundle") {
       const packed = bundle?.find((f) => f.name === src.path)
       if (!packed) {
@@ -541,9 +555,12 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
       // name, and a .pmx in a subfolder can name ..\tex\body.png.
       const dir = bundleRoot(src.path)
       // Read out of the zip here, this folder only, all at once.
+      const tFiles = performance.now()
       const files = await readBundleFiles(bundle!.filter((f) => f.name.startsWith(dir)))
+      times.files = since(tFiles)
       if (stale()) return null
       const pmxFile = files.find((f) => f.name === src.path)!
+      const tLoad = performance.now()
       // A stage has to go in through the stage door, or it comes back as an
       // ordinary cast member: physics, IK, a spawn offset, and no ground
       // suppression. The document's `stage` flag is the only thing that knows.
@@ -559,9 +576,12 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
       // files, which is how a stage appeared unstyled, hung there, and then
       // vanished the moment the hide finally landed.
       engine.setModelTransform(entry.model.id, { visible: false })
+      times.load = since(tLoad)
+      const tMaps = performance.now()
       const maps = await loadMaterialMaps(entry.model.id, files, pmxFile.name, (f) => f.name, model)
       // the pictures its particle systems draw (lib/effect-textures.ts)
       await loadParticleTextures(files, pmxFile.name, (f) => f.name)
+      times.maps = since(tMaps)
       // A converted stage's materials take the layers its lamps are grouped by,
       // and its lamp-carried glows leave the probe, as at upload (page.tsx) —
       // from its rig, since the .glb they were read from is not in the bundle.
@@ -597,8 +617,10 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
       clearMaterialMaps(entry.model.id)
       const pmxUrl = modelPmxUrl(entry.model)
       if (!pmxUrl) throw new Error(`Zip-sourced models aren't loadable from a URL yet: ${entry.model.file}`)
+      const tLoad = performance.now()
       model = await engine.loadModel(entry.model.id, pmxUrl)
       engine.setModelTransform(entry.model.id, { visible: false })
+      times.load = since(tLoad)
     }
     if (stale()) return null
     // A cast member's placement, filled in by the branch below and carried into
@@ -669,6 +691,7 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
     inFlight.add(entry.model.file)
     onStyling?.(entry.model.file)
     const style = async () => {
+      const tLook = performance.now()
       // Styling: a document carrying groups for this model (a restored or imported scene)
       const docGroups = scene.state.groups?.[entry.model.id]?.map((g) => ({ ...g, graph: withoutUnknownNodes(g.graph, entry.model.file) }))
       if (docGroups) {
@@ -774,6 +797,7 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
       // standing in each other.
       if (!entry.animation)
         engine.setModelTransform(entry.model.id, { visible: visibleAt(entry.visibility, 0) })
+      times.look = since(tLook)
       onModel?.(info, modelGroups, stageRow, propRow)
     }
     const task = style().finally(() => {
@@ -789,6 +813,11 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
   onLoading?.(null)
   await Promise.all(styling)
   if (stale()) return null
+  console.info(
+    `[open] ${since(opened)}ms, begun ${Math.round(opened)}ms after the page started` +
+      (bundleTimes.length ? ` — ${bundleTimes.join(" · ")}` : "") +
+      modelTimes.map((m) => `\n  ${m.file}: files ${m.files}ms · load ${m.load}ms · maps ${m.maps}ms · look ${m.look}ms`).join(""),
+  )
   for (const info of slots) if (info) infos.push(info)
 
   // Every model is in, so every parent a prop's track names exists.
