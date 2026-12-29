@@ -47,6 +47,10 @@ await test("every message the providers and the loop send lands on a plain kind"
     ["the reply was cut off", "network"],
     ["model error 400: messages.3: tool_use ids must be unique", "broken"],
     ["something nobody planned for", "unknown"],
+    ["Failed to load chunk /_next/static/chunks/1x9ekc8h02cs.js from module 123", "stale"],
+    ["Loading chunk 812 failed.", "stale"],
+    ["Failed to fetch dynamically imported module: https://reze.design/_next/static/chunks/a.js", "stale"],
+    ["Importing a module script failed.", "stale"],
   ]
   for (const [error, kind] of cases) assert.equal(errorKind(error), kind, error)
 })
@@ -57,6 +61,7 @@ await test("faults that a second try can fix offer one; setup refusals do not", 
   assert.equal(noticeOf("error", "no model", null)?.action, undefined)
   assert.equal(noticeOf("error", "model error 401: bad key", null)?.action, undefined)
   assert.equal(noticeOf("error", "model error 400: bad", null)?.action, "newChat")
+  assert.equal(noticeOf("error", "Failed to load chunk /_next/static/chunks/x.js", null)?.action, "reload")
 })
 
 await test("only a general message carries the raw detail", () => {

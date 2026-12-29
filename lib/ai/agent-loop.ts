@@ -24,6 +24,7 @@ import type Anthropic from "@anthropic-ai/sdk"
 import type { ToolResult } from "@/lib/ai/scene-tools"
 import { TurnError, type Provider, type Target } from "@/lib/ai/providers/types"
 import { summarizeStep } from "@/lib/ai/agent-summary"
+import { staleBuild } from "@/lib/ai/agent-notice"
 
 export type AgentMessage = Anthropic.Beta.BetaMessageParam
 
@@ -338,7 +339,9 @@ export async function runAgent(opts: {
         await send(messages)
       }
     } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : String(e), retryable: e instanceof TurnError ? e.retryable : true }
+      const error = e instanceof Error ? e.message : String(e)
+      // A chunk gone with an old build is not there on a second try either.
+      return { ok: false, error, retryable: e instanceof TurnError ? e.retryable : !staleBuild(error) }
     }
     return done ?? { ok: false, error: "the reply was cut off", retryable: true }
   }

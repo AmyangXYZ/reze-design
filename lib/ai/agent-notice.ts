@@ -21,9 +21,10 @@ export type NoticeKind =
   | "busy" // the provider is overloaded or rate-limiting
   | "network" // the connection dropped, or the reply was cut off
   | "broken" // the provider refused the conversation itself (a 4xx)
+  | "stale" // the site was updated since this page loaded; its code is gone
   | "unknown"
 
-export type NoticeAction = "retry" | "continue" | "newChat"
+export type NoticeAction = "retry" | "continue" | "newChat" | "reload"
 
 export type Notice = {
   kind: NoticeKind
@@ -41,12 +42,24 @@ const ACTION: Partial<Record<NoticeKind, NoticeAction>> = {
   busy: "retry",
   network: "retry",
   broken: "newChat",
+  stale: "reload",
   unknown: "retry",
+}
+
+/** Whether an error is this page failing to load a piece of its own code.
+ *  The agent's prompt and providers load on first use, so a deploy between
+ *  opening the editor and sending a request leaves the page asking for a
+ *  chunk the new build no longer has. Trying again asks for the same chunk;
+ *  only loading the page again helps. Turbopack, webpack and the browsers'
+ *  own words for it. */
+export function staleBuild(error: string): boolean {
+  return /failed to load chunk|loading chunk .* failed|chunkloaderror|failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module/i.test(error)
 }
 
 /** Which situation an error message describes. */
 export function errorKind(error: string): NoticeKind {
   const e = error.toLowerCase()
+  if (staleBuild(error)) return "stale"
   if (e === "no model") return "noModel"
   if (/model error 40[13]/.test(e) || e === "no key") return "badKey"
   if (e.includes("busy") || e.includes("overloaded") || /model error 5\d\d/.test(e) || /model error 429/.test(e)) return "busy"

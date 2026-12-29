@@ -691,9 +691,11 @@ const en = {
         network: "Lost the connection to the AI.",
         broken: "The AI couldn’t continue this conversation.",
         unknown: "Something went wrong.",
+        stale: "Reze was updated since this page opened. Reload the page to use the new version; this conversation is kept.",
       },
       kept: "Changes made before this are kept.",
       retry: "Try again",
+      reload: "Reload page",
       continue: "Continue",
       settings: {
         menu: "Models and keys",
@@ -2025,9 +2027,11 @@ const zh: Dictionary = {
         network: "与 AI 的连接断开了。",
         broken: "AI 无法继续这段对话。",
         unknown: "出错了。",
+        stale: "页面打开后 Reze 已更新。请刷新页面以使用新版本，这段对话会保留。",
       },
       kept: "之前的修改已保留。",
       retry: "重试",
+      reload: "刷新页面",
       continue: "继续",
       settings: {
         menu: "模型与密钥",

@@ -42,6 +42,7 @@ export type AgentPanelText = {
   notices: Record<NoticeKind, string>
   kept: string
   retry: string
+  reload: string
   continue: string
   newChat: string
   setup: string
@@ -679,10 +680,10 @@ export function AgentPanel({
               <Button
                 size="xs"
                 variant="ghost"
-                onClick={notice.action === "newChat" ? onNewChat : onRetry}
+                onClick={notice.action === "newChat" ? onNewChat : notice.action === "reload" ? () => window.location.reload() : onRetry}
                 className={cn("mt-1.5", cover ? COVER_ACTION : "h-6 rounded-chip border border-line-strong px-2 text-xs text-foreground hover:bg-white/10")}
               >
-                {notice.action === "retry" ? text.retry : notice.action === "continue" ? text.continue : text.newChat}
+                {notice.action === "retry" ? text.retry : notice.action === "reload" ? text.reload : notice.action === "continue" ? text.continue : text.newChat}
               </Button>
             )}
           </Row>
