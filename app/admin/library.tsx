@@ -5,9 +5,14 @@
 
 import { Stamp } from "@/components/stamp"
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { Check, Clapperboard, Copy, ExternalLink, Eye, Heart, Lock, Search } from "lucide-react"
+import { Check, Clapperboard, Copy, Download, ExternalLink, Eye, Heart, Loader2, Lock, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { buildZip } from "@/lib/bundle"
+import { bundleZip } from "@/lib/bundle-cipher"
+import type { SceneDoc } from "@/lib/scene"
+import { downloadBlob, sceneZipFileName } from "@/lib/scene-file"
+import { openZip } from "@/lib/uploads"
 import { cn } from "@/lib/utils"
 import type { KindKey } from "./kinds"
 import type { ItemRow } from "./types"
@@ -92,6 +97,51 @@ function CopyLink({ path }: { path: string }) {
   )
 }
 
+/** A scene as the zip the editor imports: its bundle's files with `scene.json`
+ *  beside them, the layout the editor's own export writes. */
+async function sceneZip(id: string): Promise<{ name: string; zip: Blob }> {
+  const res = await fetch(`/api/admin/items/${id}`)
+  const d = (await res.json()) as { name?: string; doc?: SceneDoc; error?: string }
+  if (!res.ok || !d.doc) throw new Error(d.error ?? `HTTP ${res.status}`)
+  const url = d.doc.assets.bundle
+  let files: Awaited<ReturnType<typeof openZip>> = []
+  if (url) {
+    const got = await fetch(url)
+    if (!got.ok) throw new Error(`the bundle: HTTP ${got.status}`)
+    files = await openZip(await bundleZip(await got.blob(), url), "bundle")
+  }
+  // bundle: null, as an export writes it: the assets travel beside the doc.
+  const doc: SceneDoc = { ...d.doc, assets: { ...d.doc.assets, bundle: null } }
+  const zip = await buildZip([
+    ...files.filter((f) => f.name !== "scene.json").map((f) => ({ path: f.name, file: f })),
+    { path: "scene.json", file: new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" }) },
+  ])
+  return { name: d.name ?? d.doc.name, zip }
+}
+
+function DownloadScene({ id }: { id: string }) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <Button
+      size="icon-xs"
+      variant="ghost"
+      aria-label="Download the scene as a zip"
+      title="Download the scene as a zip"
+      disabled={busy}
+      className="text-muted-foreground hover:bg-accent hover:text-foreground"
+      onClick={() => {
+        setBusy(true)
+        void sceneZip(id)
+          .then(({ name, zip }) => downloadBlob(zip, sceneZipFileName(name)))
+          .catch((e: Error) => alert(`The download failed: ${e.message}`))
+          .finally(() => setBusy(false))
+      }}
+    >
+      {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
+    </Button>
+  )
+}
+
 /** What an item's poster says about who can reach it: private, or (a scene)
  *  watch-only. Public and forkable carries no mark. */
 export function Reach({ item }: { item: ItemRow }) {
@@ -160,6 +210,7 @@ export function ItemsView({ kind, noun }: { kind: KindKey; noun: string }) {
                           </a>
                         </Button>
                         <CopyLink path={path} />
+                        <DownloadScene id={s.id} />
                       </>
                     )}
                     <DeleteItemAction id={s.id} name={s.name} variant="icon" onDone={() => void reload()} />
