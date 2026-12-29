@@ -16,6 +16,8 @@
 //   CAMERA='{"distance":52,"beta":1.45,"alpha":0,"target":[0,11,0]}'   any of these
 //   EVAL='__eng.setGroundVisible(false)'   run in the page before filming
 //   COLS=5 SCALE=0.25          the sheet's columns and thumbnail scale
+//   WIDTH=720 HEIGHT=1280      the window, for a vertical screen (the sheet's tiles stay 16:9)
+//   EXTRA=other.wgsl           a second effect installed after it, to see two together
 //
 // The effect is installed once to compile it and again right before the first
 // frame, so its clock starts with the film. Prints the install result (the
@@ -32,12 +34,14 @@ const wgsl = file === "-" ? null : readFileSync(file, "utf8").replace(/\r\n/g, "
 const dir = out ?? join(file === "-" ? "analysis/site-shot" : dirname(file), "shots")
 const STEP = Number(E.STEP ?? 0.5)
 const SPAN = Number(E.SPAN ?? 6)
-const install = wgsl && `__eng.setEffects([{ wgsl: ${JSON.stringify(wgsl)}, params: ${E.PARAMS ?? "{}"} }]).then((r) => JSON.stringify(r.map((x) => ({ ok: x.ok, diagnostics: (x.diagnostics ?? []).slice(0, 4) }))))`
+// EXTRA=<file.wgsl>: a second effect installed after it, to see two together.
+const extra = E.EXTRA ? `, { wgsl: ${JSON.stringify(readFileSync(E.EXTRA, "utf8").replace(/\r\n/g, "\n"))}, params: {} }` : ""
+const install = wgsl && `__eng.setEffects([{ wgsl: ${JSON.stringify(wgsl)}, params: ${E.PARAMS ?? "{}"} }${extra}]).then((r) => JSON.stringify(r.map((x) => ({ ok: x.ok, diagnostics: (x.diagnostics ?? []).slice(0, 4) }))))`
 
 rmSync(dir, { recursive: true, force: true })
 mkdirSync(dir, { recursive: true })
 const release = await chromeLock()
-const b = await open({ port: Number(E.PORT ?? 9341) })
+const b = await open({ port: Number(E.PORT ?? 9341), width: Number(E.WIDTH ?? 1280), height: Number(E.HEIGHT ?? 720) })
 let failed = false
 try {
   await b.send("Page.navigate", { url: E.URL ?? "https://reze.design/" })

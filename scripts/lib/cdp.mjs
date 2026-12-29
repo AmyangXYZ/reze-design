@@ -53,7 +53,7 @@ export async function open({ port = 9341, width = 1280, height = 720 } = {}) {
   const chromePath = CHROMES.find((p) => p && existsSync(p))
   if (!chromePath) throw new Error("no Chrome found; set CHROME to its path")
   const profile = mkdtempSync(join(tmpdir(), "rz-cdp-"))
-  const chrome = spawn(chromePath, ["--headless=new", "--enable-unsafe-webgpu", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${width},${height}`, "about:blank"], { stdio: "ignore" })
+  const chrome = spawn(chromePath, ["--headless=new", "--mute-audio", "--enable-unsafe-webgpu", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${width},${height}`, "about:blank"], { stdio: "ignore" })
   let ws
   for (let i = 0; i < 75 && !ws; i++) {
     try {

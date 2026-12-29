@@ -7,7 +7,10 @@
 //
 //   { "name": "Bokeh Opening", "nameZh": "虚化开场",
 //     "description": "One sentence.", "descriptionZh": "一句话。",
-//     "tags": ["bokeh", "opening", "虚化", "开场"] }
+//     "tags": ["bokeh", "opening"] }
+//
+// Tags are English keys of TAGS in lib/stock-text.ts, written once: the app
+// shows each in the reader's language. Both languages here shows them twice.
 //
 // DRY RUN by default: it says what it would do. --write makes the row (private)
 // or updates the row of that name in place: its WGSL, descriptions and tags.

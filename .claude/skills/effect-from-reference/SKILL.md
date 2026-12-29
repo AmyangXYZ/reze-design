@@ -112,7 +112,9 @@ one output folder that is overwritten each run.
    and one `sheet.jpg` into `analysis/<topic>/shots/`. It installs the effect
    again just before the first frame, so the clock starts there. `STEP`/`SPAN`
    in seconds, `PARAMS='{"LENGTH":10}'` sets dials, `DARK=1` a night backdrop,
-   `CAMERA='{"distance":52}'` frames it (the script's header lists the rest).
+   `CAMERA='{"distance":52}'` frames it, `WIDTH=720 HEIGHT=1280` a vertical
+   screen, `EXTRA=other.wgsl` a second effect with it (the script's header
+   lists the rest). Chrome runs with `--mute-audio`: filming is silent.
    - A short effect cannot be filmed at speed: stretch its length dial to
      ~10 s and film that.
    - **One Chrome at a time**, and other agents film too. The script takes
@@ -131,7 +133,10 @@ one output folder that is overwritten each run.
 - Write the card beside the WGSL, `analysis/<topic>/<topic>.json`: `name`
   (short and plain), `nameZh`, a **one-sentence** `description` and
   `descriptionZh`, `tags` in English only (their Chinese labels are `TAGS` in
-  `lib/stock-text.ts`). The description says what it is, with no usage tips.
+  `lib/stock-text.ts`): each tag once, never in both languages, or the card
+  shows it twice. Pick keys already in `TAGS`, five at most; a new key needs
+  its Chinese added there (a code change to commit, so ask first). The
+  description says what it is, with no usage tips.
   An effect made from another maker's takes a name of its own (a public
   effect of the same name blocks `--public`), never writes over their row,
   and ends its description `After <their effect> by @<them>.` Then
