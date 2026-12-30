@@ -341,6 +341,7 @@ import { GpuErrorNotice } from "@/components/gpu-error-notice"
 import { toast } from "sonner"
 import { fetchJson, fetchMedia } from "@/lib/net"
 import { lipSyncVmdFile } from "@/lib/lipsync"
+import { mergeMorphVmd } from "@/lib/morph-merge"
 import { lipSyncVmdFromLyricsAndMusic, lipSyncVmdFromMusic } from "@/lib/lipsync-audio"
 import { FOLLOW_BONE, FOLLOW_OFFSET_DEFAULT, GRID_SIZE_DEFAULT, GROUND_FADE, TARGET_DEFAULT, WIND_MAX, azElToDirection, windDirection, hexToLinearVec3, windFreqFromSlider, windSliderFromFreq, sceneOwned, NO_FILL, VIEW_TRANSFORMS, PLAYBACK_SPEEDS, playbackSpeedFrom, markersFrom, DEFAULT_BLINK, DEFAULT_EYES, DEFAULT_JELLY, DEFAULT_EYE_HIGHLIGHT, DEFAULT_EYE_GLOW, type CastEyeSections, type FillLight, type SceneSettings, type TimelineMarker } from "@/lib/scene-settings"
 import { cn } from "@/lib/utils"
@@ -2778,12 +2779,15 @@ function Lab() {
     if (worn) void (typeof worn.src === "string" ? loadMorphUrl(id, worn.name, worn.src) : loadMorphFile(id, worn.src))
   }
   const morphTarget = useRef<string | null>(null)
+  /** The morph input's next file is added to the worn morph, not worn in its place. */
+  const morphAdds = useRef(false)
   /** A morph .vmd onto a model: your stored motions first, as the motion slot
    *  offers them (a face track is a .vmd under motions/ like any other). */
   // A callback, as pickAnimation is: it writes a ref.
   const pickMorph = useCallback(
     (id: string) => {
       morphTarget.current = id
+      morphAdds.current = false
       choose(
         "motion",
         () => morphInput.current?.click(),
@@ -2801,6 +2805,40 @@ function Lab() {
           [id]: { name, src: file },
         }))
     })
+  }
+  /** Another morph .vmd onto the one a model wears: a blink file beside a lip
+   *  file. Merged by morph name into one file, which the model then wears. */
+  const addMorphFile = async (id: string, file: File) => {
+    const worn = morphRef.current[id]
+    if (!worn) return wearMorphFile(id, file)
+    try {
+      const under = worn.src instanceof File ? await worn.src.arrayBuffer() : await fetch(worn.src).then((r) => r.arrayBuffer())
+      const merged = mergeMorphVmd(under, worn.name, await file.arrayBuffer(), file.name)
+      if (!merged) {
+        toast.message(file.name, { description: t.lab.morphAddNothing })
+        return
+      }
+      const name = await loadMorphFile(id, merged.file)
+      if (!name) return
+      setMorphByModel((prev) => ({ ...prev, [id]: { name, src: merged.file } }))
+      toast.success(file.name, { description: t.lab.morphAdded(merged.added, merged.replaced) })
+    } catch (e) {
+      console.error("[morph] add failed:", e)
+      toast.error(file.name, { description: e instanceof Error ? e.message : String(e) })
+    }
+  }
+  /** Pick the file `addMorphFile` takes, as the morph slot picks its own. */
+  const pickMorphToAdd = (id: string) => {
+    morphTarget.current = id
+    morphAdds.current = true
+    choose(
+      "motion",
+      () => morphInput.current?.click(),
+      (files) => {
+        morphAdds.current = false
+        if (files[0]) void addMorphFile(id, files[0])
+      },
+    )
   }
   const removeMorph = (id: string) => {
     setMorphByModel((prev) => {
@@ -9746,8 +9784,11 @@ function Lab() {
           const file = e.target.files?.[0]
           const id = morphTarget.current
           e.target.value = ""
+          const adds = morphAdds.current
+          morphAdds.current = false
           if (!file || !id) return
-          wearMorphFile(id, file)
+          if (adds) void addMorphFile(id, file)
+          else wearMorphFile(id, file)
         }}
       />
 
@@ -10334,10 +10375,8 @@ function Lab() {
                   disabled={!ready}
                   label={t.lab.groups.clips}
                   text={t.lab.attach}
-                  // One item. Uploading a morph moved to the morph ROW, which
-                  // now always exists, so the menu no longer needs to be that
-                  // slot's only door — and a menu holding one obvious action
-                  // beside one derived one made the derived one look optional.
+                  // What lays over the morph a model wears. Uploading one is the
+                  // morph ROW's, which always exists.
                   //
                   // Shown-but-disabled without lyrics rather than hidden:
                   // hiding it teaches nobody that a lyric file turns into a
@@ -10357,6 +10396,13 @@ function Lab() {
                             label: t.lab.lipSyncFromMusic,
                             disabled: !musicClip,
                             onPick: () => void generateLipSync(clipModel.id, "music"),
+                          },
+                          // Beside the lip syncs, which lay over the worn morph the same way.
+                          {
+                            key: "morph-add",
+                            label: t.lab.morphAdd,
+                            disabled: !morphByModel[clipModel.id],
+                            onPick: () => pickMorphToAdd(clipModel.id),
                           },
                         ]
                       : []
