@@ -24,14 +24,20 @@ export function clothBody(materials: readonly string[], worn: readonly string[])
   })
 }
 
-/** `materials` of model `id` simulated as cloth, and nothing else of it.
- *  Returns the ones that started: a material the model no longer has, or one
- *  with no body under it, is left out. */
+/** `materials` of model `id` simulated as cloth, and nothing else of it: one
+ *  sheet, joined where the materials meet. Returns the ones simulated: a
+ *  material the model no longer has is left out, and with no body under them
+ *  the cloth is left as it was. */
 export function wearCloth(engine: Engine, id: string, materials: readonly string[] | undefined): string[] {
   const all = engine.getModel(id)?.getMaterials().map((m) => m.name) ?? []
   const want = (materials ?? []).filter((name) => all.includes(name))
-  const on = new Set(engine.getCloth(id).map((c) => c.material))
-  for (const name of on) if (!want.includes(name)) engine.clearCloth(id, name)
+  const on = engine.getCloth(id).map((c) => c.material)
+  if (want.length === on.length && want.every((name) => on.includes(name))) return on
+  if (!want.length) {
+    engine.clearCloth(id)
+    return []
+  }
   const body = clothBody(all, want)
-  return want.filter((name) => on.has(name) || engine.setCloth(id, name, body))
+  if (!body.length || !engine.setCloth(id, want, body)) return on
+  return engine.getCloth(id).map((c) => c.material)
 }
