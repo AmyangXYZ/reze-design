@@ -2599,6 +2599,7 @@ function Lab() {
     setCastVisibility,
     setMaterialVisibility,
     setMaterialNormal,
+    setMaterialCloth,
     setCastPosition,
     setCastRotation,
     setCastScale,
@@ -10582,6 +10583,10 @@ function Lab() {
                     normals={inspected.normals}
                     normalPicture={(name) => sceneFiles.normals.get(normalKey(inspected.id, name))}
                     onSetNormal={(name, change) => setMaterialNormal(inspected.id, name, change)}
+                    cloth={inspected.cloth}
+                    onSetCloth={(name, on) => {
+                      if (!setMaterialCloth(inspected.id, name, on)) toast.error(name, { description: t.materials.clothFailed })
+                    }}
                     onSetGroupParam={(groupId, paramId, value) => setGroupParam(inspected.id, groupId, paramId, value)}
                     looksSaved={looksSaved}
                     onToggleSavedLooks={inspectedLooksKey ? toggleSavedLooks : undefined}

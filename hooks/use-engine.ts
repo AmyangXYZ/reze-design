@@ -13,6 +13,7 @@ import { carryLooks, fitLooks, modelLooksKey } from "@/lib/model-looks"
 import { referencedFiles, relFilePath, sceneFiles } from "@/lib/scene-files"
 import { clearMaterialMaps, materialMapPaths, engineGroups } from "@/lib/material-maps"
 import { clearAllNormals, clearModelNormals, dropNormal, setNormalDials, wearNormal } from "@/lib/material-normals"
+import { wearCloth } from "@/lib/cloth"
 import { createMediaFollower, type MediaFollower } from "@/lib/media-clock"
 import { azElToDirection, hexToLinearVec3, hexToSrgbVec3, CAST_EYE_DEFAULTS, type CastEyeSections, type FillLight } from "@/lib/scene-settings"
 import {
@@ -1151,6 +1152,24 @@ export function useEngine(
    * would not read, or there is no map to adjust), else to whether the picture
    * looks like a normal map at all.
    */
+  /** Material `material` of model `id` simulated as cloth, or back on its bones.
+   *  False when it could not start: the model has no body under it. */
+  const setMaterialCloth = useCallback((id: string, material: string, on: boolean): boolean => {
+    const engine = engineRef.current
+    if (!engine) return false
+    const before = modelsRef.current.find((m) => m.id === id)?.cloth ?? []
+    const worn = wearCloth(engine, id, on ? [...before.filter((n) => n !== material), material] : before.filter((n) => n !== material))
+    setModels((prev) =>
+      prev.map((m) => {
+        if (m.id !== id) return m
+        const row: EngineModelInfo = { ...m, cloth: worn }
+        if (!worn.length) delete row.cloth
+        return row
+      }),
+    )
+    return !on || worn.includes(material)
+  }, [])
+
   const setMaterialNormal = useCallback(
     async (
       id: string,
@@ -1956,6 +1975,7 @@ export function useEngine(
     setCastVisibility,
     setMaterialVisibility,
     setMaterialNormal,
+    setMaterialCloth,
     planes,
     addPlaneFromFile,
     tickPlanes,

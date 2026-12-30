@@ -21,6 +21,7 @@ import { fitLooks, modelLooksKey } from "@/lib/model-looks"
 import { bundleRoot, sceneFiles } from "@/lib/scene-files"
 import { clearMaterialMaps, loadMaterialMaps, engineGroups } from "@/lib/material-maps"
 import { loadModelNormals } from "@/lib/material-normals"
+import { wearCloth } from "@/lib/cloth"
 import { loadParticleTextures } from "@/lib/effect-textures"
 import { stageMaterialRig } from "@/lib/gltf-stage"
 import { setStageTint } from "@/lib/timeline/stage-tint"
@@ -771,6 +772,8 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
       const normals = await loadModelNormals(engine, entry.model.id, entry.normals, bundle)
       if (stale()) return
       if (normals) info.normals = normals
+      const cloth = wearCloth(engine, entry.model.id, entry.cloth)
+      if (cloth.length) info.cloth = cloth
       const modelGroups = withSpecialGroups(
         docGroups ?? autoGroups ?? [],
         // The character seeds go to whatever has a head — a prop that is a second
@@ -1083,6 +1086,8 @@ export type EngineModelInfo = {
   materialVisibility?: Record<string, VisibilityWindow[]>
   /** Its materials' own normal maps, by material name — see MaterialNormal. */
   normals?: Record<string, MaterialNormal>
+  /** Its materials simulated as cloth — see lib/cloth.ts. */
+  cloth?: string[]
 }
 
 /** A stage's placement — the document's own type, not a parallel one. The value

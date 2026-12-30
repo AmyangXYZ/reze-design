@@ -21,8 +21,9 @@ import { readDroppedFiles } from "@/lib/uploads"
 const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes("Files")
 
 /** The outline a slot draws: always there, transparent until files hover it,
- *  so lighting up never moves a pixel of the row. */
-export const DROP_BOUND = "rounded-chip outline-1 -outline-offset-1 transition-[outline-color]"
+ *  so lighting up never moves a pixel of the row. `outline-solid` replaces a
+ *  Button's `outline-none`, whose style a width alone inherits. */
+export const DROP_BOUND = "rounded-chip outline-1 outline-solid -outline-offset-1 transition-[outline-color]"
 
 export function useFileDrop(onFiles: ((files: File[]) => void) | undefined) {
   const [over, setOver] = useState(false)

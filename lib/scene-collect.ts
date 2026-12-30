@@ -257,6 +257,7 @@ export function collectSceneSlots(input: SceneSlotsInput): SceneSlots {
       // Its materials' own stretches, under the same rule.
       ...(m.materialVisibility && Object.keys(m.materialVisibility).length ? { materialVisibility: m.materialVisibility } : {}),
       ...(Object.keys(normals).length ? { normals } : {}),
+      ...(m.cloth?.length ? { cloth: m.cloth } : {}),
       ...(m.castShadow === false ? { castShadow: false as const } : {}),
       ...(m.layers ? { layers: m.layers } : {}),
       ...(m.fill !== undefined ? { fill: m.fill } : {}),

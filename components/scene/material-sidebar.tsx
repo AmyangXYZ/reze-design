@@ -4,7 +4,7 @@
 
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { StyleGroup } from "reze-engine"
-import { Bookmark, BookmarkCheck, ChevronDown, ChevronRight, Circle, Eye, EyeOff, FolderPlus, Mountain, Pencil, Trash2, Workflow } from "lucide-react"
+import { Bookmark, BookmarkCheck, ChevronDown, ChevronRight, Circle, Eye, EyeOff, FolderPlus, Mountain, Pencil, Shirt, Trash2, Workflow } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { QuickPick } from "@/components/scene/quick-pick"
@@ -85,6 +85,8 @@ export const MaterialsPanel = memo(function MaterialsPanel({
   normals,
   normalPicture,
   onSetNormal,
+  cloth,
+  onSetCloth,
   onSetGroupParam,
   looksSaved,
   onToggleSavedLooks,
@@ -118,6 +120,11 @@ export const MaterialsPanel = memo(function MaterialsPanel({
   onMoveMaterial: (materials: string[], targetId: string | null) => void
   /** The model's materials' own normal maps, by material name. */
   normals?: Record<string, MaterialNormal>
+  /** The model's materials simulated as cloth. */
+  cloth?: string[]
+  /** Simulate a material as cloth, or put it back on its bones. Optional: a
+   *  host without it shows no cloth control. */
+  onSetCloth?: (material: string, on: boolean) => void
   /** The picture a material's normal map is, for its thumbnail. */
   normalPicture?: (material: string) => File | undefined
   /** Give a material a normal map, adjust it, or take it off (null). Optional:
@@ -324,6 +331,22 @@ export const MaterialsPanel = memo(function MaterialsPanel({
         >
           {m.name}
         </span>
+        {onSetCloth && (
+          // Always on the row, like the normal map's and the eye: an outline
+          // while the material moves on its bones, solid while it is simulated.
+          <Button variant="bare"
+            title={cloth?.includes(m.name) ? t.materials.clothOff : t.materials.cloth}
+            aria-pressed={cloth?.includes(m.name) ?? false}
+            className={cn("shrink-0 hover:text-foreground", cloth?.includes(m.name) ? "text-foreground" : "text-muted-foreground")}
+            onClick={(e) => {
+              e.stopPropagation()
+              onSetCloth(m.name, !cloth?.includes(m.name))
+            }}
+          >
+            {/* Filled while on: the cover has one ink, so the state is in the shape. */}
+            <Shirt className={cn("size-3.5", cloth?.includes(m.name) && "fill-current")} />
+          </Button>
+        )}
         {onSetNormal && (
           <NormalMapButton
             material={m.name}
@@ -698,6 +721,12 @@ export const MaterialsPanel = memo(function MaterialsPanel({
                     >
                       <Mountain className="size-3.5" />
                       {t.materials.normalMap}
+                    </ContextMenuItem>
+                  )}
+                  {onSetCloth && (
+                    <ContextMenuItem onSelect={() => onSetCloth(menuTarget.name, !cloth?.includes(menuTarget.name))}>
+                      <Shirt className="size-3.5" />
+                      {cloth?.includes(menuTarget.name) ? t.materials.clothOff : t.materials.cloth}
                     </ContextMenuItem>
                   )}
                   <ContextMenuItem onSelect={() => onToggleVisible(menuTarget.name)}>

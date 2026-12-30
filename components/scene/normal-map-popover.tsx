@@ -118,17 +118,17 @@ function NormalMapBody({
     <div>
       <p className="truncate font-medium">{t.materials.normalMap}</p>
       <p className="truncate text-muted-foreground">{material}</p>
-      <div className="mt-2.5 flex items-center gap-2.5">
+      {/* The whole row takes a dropped picture, its words included: the bound
+          is drawn a step outside it, the row's place unchanged. */}
+      <div
+        {...drop.props}
+        className={cn(DROP_BOUND, "-mx-1 -mb-1 mt-1.5 flex items-center gap-2.5 p-1", drop.over ? "outline-foreground" : "outline-transparent")}
+      >
         <Button
           variant="bare"
           disabled={blocked && !normal}
           onClick={() => input.current?.click()}
-          {...drop.props}
-          className={cn(
-            "flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-interior border border-line-strong bg-white/5 text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-40",
-            DROP_BOUND,
-            drop.over ? "outline-foreground" : "outline-transparent",
-          )}
+          className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-interior border border-line-strong bg-white/5 text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
         >
           {thumb ? (
             // eslint-disable-next-line @next/next/no-img-element -- a local object URL, nothing to optimise

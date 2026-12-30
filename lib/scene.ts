@@ -152,6 +152,8 @@ export type SceneModel = {
   materialVisibility?: Record<string, VisibilityWindow[]>
   /** Its materials' own normal maps, by material name. See MaterialNormal. */
   normals?: Record<string, MaterialNormal>
+  /** Its materials simulated as cloth, by name. See lib/cloth.ts. */
+  cloth?: string[]
   /** Left out of the sun's shadow. Absent = casts, as its PMX materials say. */
   castShadow?: false
   /** The rendering layers it draws on, as a game stage's materials carry them
@@ -616,6 +618,8 @@ export type SceneModelDoc = {
   materialVisibility?: Record<string, VisibilityWindow[]>
   /** Its materials' own normal maps, by material name. */
   normals?: Record<string, MaterialNormal>
+  /** Its materials simulated as cloth, by name. */
+  cloth?: string[]
   /** Left out of the sun's shadow. Absent = casts. */
   castShadow?: false
   /** The rendering layers it draws on. Absent = its kind's own. */
@@ -916,7 +920,7 @@ const dialsOf = (params: StyleGroup["params"] | undefined): { params?: NonNullab
 function stageFieldsOf(
   m: Pick<
     SceneModel,
-    | "stage" | "partOf" | "prop" | "sun" | "attach" | "parentKeys" | "transform" | "morphs" | "visibility" | "materialVisibility" | "normals"
+    | "stage" | "partOf" | "prop" | "sun" | "attach" | "parentKeys" | "transform" | "morphs" | "visibility" | "materialVisibility" | "normals" | "cloth"
     | "castShadow" | "layers" | "fill" | "bloom" | "look" | "origin" | "eyes" | "blink" | "jelly" | "eyeHighlight" | "eyeGlow"
   >,
 ) {
@@ -944,6 +948,7 @@ function stageFieldsOf(
     ...visibilityFieldOf(m.visibility),
     ...materialVisibilityFieldOf(m.materialVisibility),
     ...normalsFieldOf(m.normals),
+    ...clothFieldOf(m.cloth),
     ...(m.castShadow === false ? { castShadow: false as const } : {}),
     ...(typeof m.layers === "number" && Number.isInteger(m.layers) && m.layers > 0 ? { layers: m.layers >>> 0 } : {}),
     ...(fill !== undefined ? { fill } : {}),
@@ -1021,6 +1026,12 @@ export type MaterialNormal = {
 }
 
 /** The normal maps a document actually describes, empty ones written as nothing. */
+function clothFieldOf(cloth: string[] | undefined): { cloth?: string[] } {
+  if (!Array.isArray(cloth)) return {}
+  const kept = [...new Set(cloth.filter((name) => typeof name === "string" && name))]
+  return kept.length > 0 ? { cloth: kept } : {}
+}
+
 function normalsFieldOf(normals: Record<string, MaterialNormal> | undefined): { normals?: Record<string, MaterialNormal> } {
   if (!normals || typeof normals !== "object") return {}
   const kept = Object.entries(normals).flatMap(([material, n]) => {
