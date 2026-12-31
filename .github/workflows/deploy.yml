@@ -1,6 +1,7 @@
-# Every push to main becomes an image on ghcr.io, and (once the box exists) a
-# deploy to it with no dropped request. Rollback: run this workflow by hand
-# with an older commit's sha; its image is still on ghcr.io.
+# Every push to main or dev becomes an image on ghcr.io, and (once the box
+# exists) a deploy with no dropped request: main to reze.design, dev to
+# dev.reze.design (staging, its own copy of the data). Rollback: run this
+# workflow by hand with an older commit's sha; its image is still on ghcr.io.
 #
 # Off until the box is ready: the deploy job runs only when the repository
 # variable DEPLOY_ENABLED is "true". The image is built either way, which also
@@ -20,15 +21,21 @@ name: deploy
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
     inputs:
+      target:
+        description: "Where to deploy"
+        type: choice
+        options: [dev, production]
+        default: dev
       sha:
         description: "Commit to deploy (an image must exist for it). Empty: this run's commit."
         required: false
 
+# One deploy at a time per site; a newer push waits for the one running.
 concurrency:
-  group: deploy
+  group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.ref_name == 'main' && 'production' || 'dev') }}
   cancel-in-progress: false
 
 env:
@@ -91,7 +98,10 @@ jobs:
         env:
           HOST: ${{ secrets.DEPLOY_SSH_HOST }}
           SHA: ${{ inputs.sha || github.sha }}
+          # main → production; dev, or a hand-run aimed at dev → staging.
+          TARGET: ${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.ref_name == 'main' && 'production' || 'dev') }}
         # The box's authorized_keys pins this key to deploy.sh: the only thing
         # it can do is deploy the sha it is sent.
         run: |
-          ssh -i ~/.ssh/deploy -o StrictHostKeyChecking=yes "deploy@$HOST" "$SHA"
+          if [ "$TARGET" = production ]; then ARGS="$SHA"; else ARGS="dev $SHA"; fi
+          ssh -i ~/.ssh/deploy -o StrictHostKeyChecking=yes "deploy@$HOST" "$ARGS"

@@ -1,7 +1,7 @@
 # Handoff: Reze Design onto a VPS, then the community
 
 The site moves off Vercel + Neon onto one Vultr VPS behind Cloudflare, tried
-first at `new.reze.design`. Then come the community features (aspect-true
+first at `dev.reze.design`. Then come the community features (aspect-true
 covers, follows, views, comments, notifications) and the live layer (online
 count, chat, watch parties, coach sessions). No code was changed in the
 session that wrote this. Every fact below was checked against the repo at
@@ -22,13 +22,17 @@ session that wrote this. Every fact below was checked against the repo at
   a deploy under load (580 of 580 requests answered).
 - **Access:** the website only through the Cloudflare tunnel (no ports). SSH
   on 22, keys only, with fail2ban. **No Cloudflare Access** anywhere.
-- **`new.reze.design`:** a short, public test of the deploy mechanics (push a
-  version bump, watch it go live, roll back), behaving as the normal site,
-  `noindex` only. No OAuth changes: logins aren't under test. Anything done
-  there is wiped at the switch. Needs `https://new.reze.design` in the R2
-  bucket's CORS.
+- **`dev` branch → `dev.reze.design`, `main` → `reze.design`.** Staging is a
+  second stack on the same box (`/srv/reze-dev`: its own Postgres with a copy
+  of the data, proxy and tunnel), public and behaving as the normal site,
+  `noindex` only. First it tests the deploy mechanics (push a version bump,
+  watch it go live, roll back); then it stays on as staging for the community
+  features, which ship by merging `dev` into main. No OAuth changes: logins
+  aren't under test. Its data is a copy and can be refreshed at any time.
+  Needs `https://dev.reze.design` in the R2 bucket's CORS.
 - **Deploys:** `.github/workflows/deploy.yml` builds `ghcr.io/amyangxyz/reze-design:<sha>`
-  on every push to main; it deploys only once `DEPLOY_ENABLED=true`. Every
+  on every push to main or dev, and deploys main to production and dev to
+  staging once `DEPLOY_ENABLED=true`. Every
   build's `/_next/static` is kept on the box for 30 days (Caddy serves it
   first), so old tabs keep working, as on Vercel.
 - **Backups:** `deploy/backup.sh` nightly (age-encrypted `pg_dump` to an R2
@@ -79,7 +83,7 @@ which is **public**.
     did not pick between it and Coolify. Ask once before building Phase 1.
   - Images build in GitHub Actions, never on the box.
   - The repo stays public. Public repos get free standard Actions runners.
-  - Test at `new.reze.design` against a **copy** of the database, then switch
+  - Test at `dev.reze.design` against a **copy** of the database, then switch
     `reze.design` over.
 - **Box:** Vultr High Performance (AMD, NVMe), 2 vCPU / 4GB / 100GB / 5TB, $24
   a month, plus automatic backups (about 20% more). It resizes in place. VX1
@@ -240,7 +244,7 @@ the test of this phase.
     Check the Next docs for a cache handler.
   - `caddy`: `reverse_proxy app:3000` with `lb_try_duration` (about 10s) and
     `health_uri /api/health`. A switch then shows up as a pause, never a 502.
-    Sends `X-Robots-Tag: noindex` on `new.reze.design`.
+    Sends `X-Robots-Tag: noindex` on `dev.reze.design`.
   - `cloudflared`: a token from the Zero Trust dashboard; public hostnames map
     to `http://caddy:80`.
 - **Deploys (GitHub Actions)**, on push to `main` only:
@@ -274,20 +278,20 @@ the test of this phase.
 
 ---
 
-## 6. Phase 2: `new.reze.design`
+## 6. Phase 2: `dev.reze.design`
 
 1. **Data.** `pg_dump` from Neon's unpooled URL, then restore on the box. It is
    a copy: production keeps running on Vercel and Neon.
-2. **Env.** `BETTER_AUTH_URL` and `SITE_URL` set to `https://new.reze.design`.
+2. **Env.** `BETTER_AUTH_URL` and `SITE_URL` set to `https://dev.reze.design`.
    **The same `BETTER_AUTH_SECRET`** as production: the copied sessions then
    stay valid, and so will the real ones at the switch.
-3. **The tunnel.** Add the public hostname `new.reze.design`. Cloudflare creates
+3. **The tunnel.** Add the public hostname `dev.reze.design`. Cloudflare creates
    the proxied record, and Universal SSL covers one level of subdomain, which
    WebGPU's secure context needs.
-4. **Cloudflare Access** in front of `new.` (owner only), plus the noindex
+4. **Cloudflare Access** in front of `dev.` (owner only), plus the noindex
    header.
-5. **OAuth.** Add the `new.` callback URLs to the Google and GitHub apps.
-   **R2 CORS:** add `https://new.reze.design` to the asset bucket's GET rule and
+5. **OAuth.** Add the `dev.` callback URLs to the Google and GitHub apps.
+   **R2 CORS:** add `https://dev.reze.design` to the asset bucket's GET rule and
    to the upload PUT rule.
 6. **Publishing writes to the real bucket.** Test with a small scene and delete
    its objects afterwards. Point neither the bili job nor `db:refresh` at it.
@@ -314,7 +318,7 @@ the test of this phase.
 4. Point `.env.prod` and the bili job at the box.
 5. **Keep Vercel and Neon for a week.** Going back means switching the record
    back, but anything written since the switch exists only on the box.
-6. Remove the `new.` entries from OAuth and CORS, then cancel Vercel and Neon.
+6. Remove the `dev.` entries from OAuth and CORS, then cancel Vercel and Neon.
 
 ---
 

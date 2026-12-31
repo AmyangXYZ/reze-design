@@ -7,7 +7,7 @@
 
 :80 {
 	# The test host stays out of search results.
-	@test host new.reze.design
+	@test host dev.reze.design
 	header @test X-Robots-Tag "noindex, nofollow"
 
 	# Every build's static files, kept together (deploy.sh adds each new

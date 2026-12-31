@@ -12,8 +12,9 @@
 #   - SSH by key only (no passwords), fail2ban, a firewall letting in 22 only
 #     (the site itself arrives through the Cloudflare tunnel, which dials out);
 #   - Docker with capped logs, and the docker-rollout plugin;
-#   - /srv/reze with this folder's compose.yml, Caddyfile and scripts, and the
-#     env files to fill in (mode 600);
+#   - two stacks, /srv/reze (production) and /srv/reze-dev (dev.reze.design),
+#     each with this folder's compose.yml, Caddyfile and scripts and its own
+#     env files to fill in (mode 640, root:deploy);
 #   - the `deploy` user, whose one key may only run deploy.sh;
 #   - cron: the nightly backup and the five-minute check.
 #
@@ -85,28 +86,42 @@ curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-rollout \
 chmod +x /usr/local/lib/docker/cli-plugins/docker-rollout
 docker rollout --version
 
-echo "== /srv/reze"
-install -d -m 755 "$SRV" "$SRV/static"
-install -d -m 700 "$SRV/backup"
-for f in compose.yml Caddyfile deploy.sh backup.sh check.sh; do install -m 644 "$HERE/$f" "$SRV/$f"; done
-chmod 755 "$SRV/deploy.sh" "$SRV/backup.sh" "$SRV/check.sh"
-for f in app db cloudflared backup; do
-  [ -e "$SRV/$f.env" ] || install -m 600 "$HERE/$f.env.example" "$SRV/$f.env"
-done
-# The box keeps its database under /srv/reze, not in a Docker volume.
-grep -q '^PGDATA_DIR=' "$SRV/.env" 2>/dev/null || echo "PGDATA_DIR=$SRV/pgdata" >> "$SRV/.env"
-grep -q '^HTTP_BIND=' "$SRV/.env" || echo "HTTP_BIND=127.0.0.1:80" >> "$SRV/.env"
-
-echo "== the deploy user"
 id deploy > /dev/null 2>&1 || useradd -m -s /bin/bash deploy
 usermod -aG docker deploy
-# Only what deploy.sh writes; never pgdata, which belongs to Postgres's own user.
-chown deploy:deploy "$SRV" "$SRV/.env" "$SRV"/*.yml "$SRV/Caddyfile" "$SRV"/*.sh
-chown -R deploy:deploy "$SRV/static"
-chown root:root "$SRV"/*.env "$SRV/backup"
-# The deploy user runs compose, which reads the env files: readable by the
-# group, never by anyone else.
-chgrp deploy "$SRV"/*.env && chmod 640 "$SRV"/*.env
+
+# One stack: a folder with the compose file, its scripts, its env files and
+# its database. Production and staging (dev.reze.design) are two of these,
+# apart in everything: their own Postgres, proxy, tunnel and ports.
+stack() { # dir, name, proxy port, database port
+  local dir=$1
+  echo "== $dir"
+  install -d -m 755 "$dir" "$dir/static"
+  install -d -m 700 "$dir/backup"
+  for f in compose.yml Caddyfile deploy.sh backup.sh check.sh; do install -m 755 "$HERE/$f" "$dir/$f"; done
+  chmod 644 "$dir/compose.yml" "$dir/Caddyfile"
+  for f in app db cloudflared backup; do
+    [ -e "$dir/$f.env" ] || install -m 600 "$HERE/$f.env.example" "$dir/$f.env"
+  done
+  # The stack's own settings; deploy.sh only ever changes IMAGE and TAG here.
+  touch "$dir/.env"
+  grep -q '^STACK=' "$dir/.env" || echo "STACK=$2" >> "$dir/.env"
+  grep -q '^HTTP_BIND=' "$dir/.env" || echo "HTTP_BIND=127.0.0.1:$3" >> "$dir/.env"
+  grep -q '^DB_BIND=' "$dir/.env" || echo "DB_BIND=127.0.0.1:$4" >> "$dir/.env"
+  # The database under the stack's folder, not in a Docker volume.
+  grep -q '^PGDATA_DIR=' "$dir/.env" || echo "PGDATA_DIR=$dir/pgdata" >> "$dir/.env"
+  # Only what deploy.sh writes is the deploy user's; never pgdata, which
+  # belongs to Postgres's own user.
+  chown deploy:deploy "$dir" "$dir/.env" "$dir/compose.yml" "$dir/Caddyfile" "$dir"/*.sh
+  chown -R deploy:deploy "$dir/static"
+  chown root:root "$dir/backup"
+  # compose, run by the deploy user, reads the env files: the group may read
+  # them, nobody else.
+  chown root:deploy "$dir"/*.env && chmod 640 "$dir"/*.env
+}
+stack "$SRV" reze 80 5432
+stack "$SRV-dev" reze-dev 8080 5433
+
+echo "== the deploy key"
 if [ -n "${DEPLOY_PUBKEY:-}" ]; then
   install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
   echo "command=\"$SRV/deploy.sh\",no-port-forwarding,no-agent-forwarding,no-pty,no-X11-forwarding $DEPLOY_PUBKEY" > /home/deploy/.ssh/authorized_keys
@@ -116,17 +131,18 @@ fi
 
 echo "== cron"
 cat > /etc/cron.d/reze <<EOF
-# The nightly backup (03:17 UTC, a quiet hour in China and the US) and the
-# five-minute check.
+# Production only: the nightly backup (03:17 UTC, a quiet hour in China and
+# the US) and the five-minute check. Staging's data is a copy.
 17 3 * * * root $SRV/backup.sh >> /var/log/reze-backup.log 2>&1
 */5 * * * * root $SRV/check.sh >> /var/log/reze-check.log 2>&1
 EOF
 
 cat <<EOF
 
-Done. Still by hand, in $SRV:
-  1. Fill app.env, db.env, cloudflared.env and backup.env (see the comments in each).
+Done. Still by hand, in $SRV (production) and $SRV-dev (dev.reze.design):
+  1. Fill app.env, db.env and cloudflared.env in each (a tunnel each), and
+     backup.env in $SRV. Staging's app.env says https://dev.reze.design.
   2. As deploy: docker login ghcr.io (a token that can only read packages).
-  3. The first deploy: sudo -u deploy $SRV/deploy.sh <sha>
-  4. docker compose --profile box up -d cloudflared
+  3. The first deploys: sudo -u deploy $SRV/deploy.sh dev <sha>, then <sha>.
+  4. In each: docker compose --profile box up -d cloudflared
 EOF
