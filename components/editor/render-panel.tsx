@@ -41,6 +41,7 @@ import { isCompositingBackground, type ExportBackground } from "@/lib/export-bac
 import type { SceneTimeline } from "@/lib/timeline"
 import { formatBytes } from "@/lib/png-sequence"
 import { downloadBlob } from "@/lib/scene-file"
+import { QUALITIES, frameDims, type Quality, type SceneAspect } from "@/lib/aspect"
 import { useT } from "@/lib/i18n"
 import { VALUE_BOX } from "@/components/scene/scene-sidebar"
 import { cn } from "@/lib/utils"
@@ -86,21 +87,14 @@ const MODE_TARGET: Record<OutputMode, ExportTarget> = {
   "alpha-png": "png",
   "alpha-webm": "webm",
 }
-type Aspect = "16:9" | "9:16" | "9:20" | "2.39:1" | "1:1" | "4:5" | "4:3" | "3:2"
-const ASPECTS: Aspect[] = ["16:9", "9:16", "9:20", "2.39:1", "1:1", "4:5", "4:3", "3:2"]
-type Quality = "1080p" | "1440p" | "4k"
-// 1080p is the floor: below it a dance reads as a compression artefact, and
-// every platform these get shared to upscales anyway.
-const QUALITIES: Quality[] = ["1080p", "1440p", "4k"]
 const QUALITY_LABELS: Record<Quality, string> = { "1080p": "1080p", "1440p": "1440p", "4k": "4K" }
 /**
- * Framing and quality, remembered across sessions.
+ * Quality and the rest of how to render, remembered across sessions.
  *
- * These are CHROME, not document state — a scene does not own the shape of a
- * video someone chose to render from it, and two people exporting the same
- * scene want their own frame. Which is exactly why they belong in localStorage
- * rather than in the document, next to where the floating panels keep their
- * rects.
+ * These are CHROME, not document state: two people exporting the same scene
+ * want their own size and codec, which is why they live in localStorage. The
+ * FRAME is the scene's own (settings.aspect, lib/aspect.ts), chosen on the
+ * cover's top row.
  *
  * Read once at mount and written on change, validated on the way in: a
  * hand-edited or half-written entry falls back to the default rather than
@@ -108,7 +102,6 @@ const QUALITY_LABELS: Record<Quality, string> = { "1080p": "1080p", "1440p": "14
  */
 const EXPORT_PREFS_KEY = "reze-design.export"
 type ExportPrefs = {
-  aspect: Aspect
   quality: Quality
   watermark: boolean
   bitrate: ExportBitrate
@@ -125,11 +118,8 @@ type ExportPrefs = {
   markItalic: boolean
   /** The watermark's settings unfolded under its switch. */
   markOpen: boolean
-  /** The frame stays on the canvas after the panel closes (see KeptFrame). */
-  keepFrame: boolean
 }
 const EXPORT_DEFAULTS: ExportPrefs = {
-  aspect: "2.39:1",
   quality: "4k",
   watermark: true,
   bitrate: "standard",
@@ -143,7 +133,6 @@ const EXPORT_DEFAULTS: ExportPrefs = {
   markOpacity: MARK_OPACITY_DEFAULT,
   markItalic: false,
   markOpen: false,
-  keepFrame: false,
 }
 
 function readExportPrefs(): ExportPrefs {
@@ -153,7 +142,6 @@ function readExportPrefs(): ExportPrefs {
     if (!raw) return EXPORT_DEFAULTS
     const p = JSON.parse(raw) as Partial<ExportPrefs>
     return {
-      aspect: ASPECTS.includes(p.aspect as Aspect) ? (p.aspect as Aspect) : EXPORT_DEFAULTS.aspect,
       quality: QUALITIES.includes(p.quality as Quality) ? (p.quality as Quality) : EXPORT_DEFAULTS.quality,
       watermark: typeof p.watermark === "boolean" ? p.watermark : EXPORT_DEFAULTS.watermark,
       bitrate: p.bitrate === "high" ? "high" : "standard",
@@ -167,7 +155,6 @@ function readExportPrefs(): ExportPrefs {
       markOpacity: typeof p.markOpacity === "number" ? Math.min(1, Math.max(0.1, p.markOpacity)) : MARK_OPACITY_DEFAULT,
       markItalic: p.markItalic === true,
       markOpen: p.markOpen === true,
-      keepFrame: p.keepFrame === true,
     }
   } catch {
     return EXPORT_DEFAULTS
@@ -182,54 +169,10 @@ function writeExportPrefs(prefs: ExportPrefs): void {
   }
 }
 
-const DIMS: Record<Aspect, Record<Quality, [number, number]>> = {
-  "16:9": { "1080p": [1920, 1080], "1440p": [2560, 1440], "4k": [3840, 2160] },
-  "9:16": { "1080p": [1080, 1920], "1440p": [1440, 2560], "4k": [2160, 3840] },
-  // Full-screen phones: 1080×2400 and 1440×3200 are most Android screens, and
-  // an iPhone (19.5:9) or a Sony (21:9) shows it with hairline bars. Its 4K
-  // keeps the long edge at 3840, as 2.39:1 does: 2160 across would be
-  // 2160×4800, past the largest frame H.264 allows (level 5.2, 36,864
-  // macroblocks), and the export would fall to AV1 or fail.
-  "9:20": { "1080p": [1080, 2400], "1440p": [1440, 3200], "4k": [1728, 3840] },
-  // Cinemascope (anamorphic ~2.39:1) — the movie-theater frame.
-  "2.39:1": { "1080p": [1920, 804], "1440p": [2560, 1072], "4k": [3840, 1608] },
-  "1:1": { "1080p": [1080, 1080], "1440p": [1440, 1440], "4k": [2160, 2160] },
-  // The feed portrait: Instagram's tallest post, and inside Xiaohongshu's
-  // 3:4 limit, so one file fits both uncropped.
-  "4:5": { "1080p": [1080, 1350], "1440p": [1440, 1800], "4k": [2160, 2700] },
-  "4:3": { "1080p": [1440, 1080], "1440p": [1920, 1440], "4k": [2880, 2160] },
-  // The 35mm still frame: a photo's shape, for stills and prints.
-  "3:2": { "1080p": [1620, 1080], "1440p": [2160, 1440], "4k": [3240, 2160] },
-}
-
-/**
- * The export's frame, kept on the canvas once the panel closes.
- *
- * Composing a vertical shot means picking effects and looks with the frame in
- * view, and those live in the libraries the export panel makes way for. Closing
- * it used to spring the canvas back to the window, so every look was judged at
- * the wrong shape and the shot jumped each time. Kept, the canvas stays the
- * frame until the ratio on the cover is clicked.
- */
-export type KeptFrame = { aspect: number; label: Aspect }
-
-export function keptFrameFromPrefs(): KeptFrame | null {
-  const p = readExportPrefs()
-  if (!p.keepFrame) return null
-  const [w, h] = DIMS[p.aspect][p.quality]
-  return { aspect: w / h, label: p.aspect }
-}
-
-export function writeKeepFrame(on: boolean): void {
-  if (typeof window === "undefined") return
-  writeExportPrefs({ ...readExportPrefs(), keepFrame: on })
-}
-
-/** The export's frame in pixels, as last chosen: what an overlay's exact size
- *  is measured against. */
-export function exportDims(): [number, number] {
-  const p = readExportPrefs()
-  return DIMS[p.aspect][p.quality]
+/** The export's frame in pixels for this frame and the quality last chosen:
+ *  what an overlay's exact size is measured against. */
+export function exportDims(aspect: SceneAspect | undefined, fit: number): [number, number] {
+  return frameDims(aspect, readExportPrefs().quality, fit)
 }
 
 // min-h-6 keeps every row the height of a select trigger, so the switch row (whose control
@@ -452,8 +395,8 @@ export const RenderPanel = memo(function RenderPanel({
   onBackgroundChange,
   onExportingChange,
   onFramePreviewChange,
-  keptFrame,
-  onKeptFrameChange,
+  aspect,
+  fitAspect,
   onProgressChange,
   rasterLyricsAt,
   planes,
@@ -497,9 +440,10 @@ export const RenderPanel = memo(function RenderPanel({
   onExportingChange: (exporting: boolean) => void
   /** Live framing (see FramePreview) — null when this tab closes. */
   onFramePreviewChange: (preview: FramePreview | null) => void
-  /** The frame held on the canvas once this panel closes, null when none. */
-  keptFrame: KeptFrame | null
-  onKeptFrameChange: (kept: KeptFrame | null) => void
+  /** The scene's frame (settings.aspect): a ratio, or undefined for Fit. */
+  aspect: SceneAspect | undefined
+  /** Fit's shape: the window's width over its height. */
+  fitAspect: number
   /** Mirrors the export progress out, for hosts that show it while the panel is hidden. */
   onProgressChange?: (p: ExportProgress | null) => void
   /** Re-rasterise the lyric sheet for a height it is about to be drawn at. The
@@ -513,10 +457,7 @@ export const RenderPanel = memo(function RenderPanel({
   overlays?: readonly LiveOverlay[]
 }) {
   const t = useT()
-  // Cinemascope by default — the whole reze-* series is named for the Chainsaw Man
-  // — then whatever was chosen last, which is what actually gets exported twice.
   const [prefs] = useState(readExportPrefs)
-  const [aspect, setAspect] = useState<Aspect>(prefs.aspect)
   const [quality, setQuality] = useState<Quality>(prefs.quality)
   // Export segment, "m:ss" text; blank = the whole clip (our default
   const [rangeStart, setRangeStart] = useState("")
@@ -563,10 +504,8 @@ export const RenderPanel = memo(function RenderPanel({
   // Written on change, not on export: someone who sets up a frame and then walks
   // away should find it there next time, whether or not they rendered anything.
   useEffect(() => {
-    writeExportPrefs({ aspect, quality, watermark, bitrate, codec, fps, markName, markPlace, markMoving, markColor, markSize, markOpacity, markItalic, markOpen, keepFrame: readExportPrefs().keepFrame })
-    // keepFrame is the page's to write (writeKeepFrame): it restores the kept
-    // frame a moment after mount, and this panel's first write would land first.
-  }, [aspect, quality, watermark, bitrate, codec, fps, markName, markPlace, markMoving, markColor, markSize, markOpacity, markItalic, markOpen])
+    writeExportPrefs({ quality, watermark, bitrate, codec, fps, markName, markPlace, markMoving, markColor, markSize, markOpacity, markItalic, markOpen })
+  }, [quality, watermark, bitrate, codec, fps, markName, markPlace, markMoving, markColor, markSize, markOpacity, markItalic, markOpen])
   // What the frame gets: none on a compositing handoff, where the picture
   // goes on to be composited and a mark would be baked into the plate.
   const markOut = useMemo<Mark | null>(
@@ -579,7 +518,7 @@ export const RenderPanel = memo(function RenderPanel({
 
   // The frame this panel would render, for the rates the Bitrate options print
   // and for asking whether HEVC can be encoded at it.
-  const [frameW, frameH] = DIMS[aspect][quality]
+  const [frameW, frameH] = frameDims(aspect, quality, fitAspect)
   const mbps = (level: ExportBitrate) => Math.round(videoBitrate(frameW, frameH, fps, level) / 1e6)
   // HEVC ENCODES AT THE STANDARD RATE ONLY. Hardware HEVC encoders cap the
   // bitrate by tier and level, and Chrome said yes to 4K at 100 Mbps when asked
@@ -643,7 +582,7 @@ export const RenderPanel = memo(function RenderPanel({
   // over in well under a second; a spinner that fast is noise.
   const capturingRef = useRef(false)
 
-  const [width, height] = DIMS[aspect][quality]
+  const [width, height] = [frameW, frameH]
   const upscaled = backdrop !== null && backdrop.width > 0 && backdrop.width < width
   // Clamp the segment into the clip.
   const segStart = Math.min(Math.max(0, parseClock(rangeStart) ?? 0), Math.max(0, animDuration - 0.1))
@@ -651,13 +590,6 @@ export const RenderPanel = memo(function RenderPanel({
   const segEnd = endParsed !== null && endParsed > segStart ? Math.min(endParsed, animDuration) : animDuration
   const segDuration = Math.max(0, segEnd - segStart)
   const canRender = !!animName && segDuration > 0 && !exporting
-
-  // A kept frame follows the ratio picked here, so closing the panel after
-  // changing it keeps the frame last shown.
-  const kept = keptFrame !== null
-  useEffect(() => {
-    if (kept) onKeptFrameChange({ aspect: width / height, label: aspect })
-  }, [kept, width, height, aspect, onKeptFrameChange])
 
   // While this tab is open, the viewport frames the shot live
   useEffect(() => {
@@ -960,28 +892,6 @@ export const RenderPanel = memo(function RenderPanel({
         {/* No section title — the panel IS the output settings; a heading over
             the only content is furniture. */}
         <div className="cover-enter mt-1">
-          <Row label={t.render.aspect}>
-            <Select value={aspect} onValueChange={(v) => setAspect(v as Aspect)} disabled={exporting}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" align="end">
-                {/* Aspect notation is universal — no translation needed. */}
-                {ASPECTS.map((a) => (
-                  <SelectItem key={a} value={a} className="tabular-nums">
-                    {a}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Row>
-          <Row label={t.render.keepFrame}>
-            <Switch
-              checked={kept}
-              onCheckedChange={(on) => onKeptFrameChange(on ? { aspect: width / height, label: aspect } : null)}
-              className="scale-75"
-            />
-          </Row>
           <Row label={t.render.quality}>
             <Select value={quality} onValueChange={(v) => setQuality(v as Quality)} disabled={exporting}>
               <SelectTrigger>

@@ -3,6 +3,7 @@
 import { HAIR_OVER_EYES_DEFAULT, Vec3, type IkMode } from "reze-engine"
 import type { GradeSettings } from "@/lib/grade"
 import type { FootstepSound } from "@/lib/footsteps"
+import type { SceneAspect } from "@/lib/aspect"
 
 /** What a stage that set a light remembers: which stage, and the light it
  *  replaced. Deleting that stage puts `before` back; any edit to the light drops
@@ -86,6 +87,9 @@ export type SunLight = {
 }
 
 export type SceneSettings = {
+  /** The scene's frame (lib/aspect.ts): a ratio the canvas takes, or absent
+   *  for Fit, the window's own shape. Absent in every scene saved before it. */
+  aspect?: SceneAspect
   /** A stage's own sky claims strength 1 — see StageClaim. */
   world: WorldLight & { stage?: StageClaim<WorldLight> }
   /** A stage's rig claims the sun it sets — see StageClaim. */

@@ -3,9 +3,10 @@
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/lib/i18n"
 
-/** "N online" at the cover's bottom right (`hooks/use-online.ts`). Words for
- * now; given `onOpen` it becomes the door to whatever is live (the chat
- * drawer), on the same pixels. */
+/** "N making MMD now" at the cover's bottom right (`hooks/use-online.ts`).
+ * Words for now; given
+ * `onOpen` it becomes the door to whatever is live (the chat drawer), on the
+ * same pixels. */
 export function OnlineCount({ online, onOpen }: { online: number | null; onOpen?: () => void }) {
   const { t } = useI18n()
   if (online === null) return null

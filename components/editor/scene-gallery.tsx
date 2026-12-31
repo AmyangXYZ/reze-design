@@ -1088,10 +1088,10 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
         {/* The bar: clear over the spotlight, a dark sheet once the page scrolls. */}
         <div
           className={cn(
-            // The editor's top row, to the pixel: 20px down, 28px in from the
-            // left and 24px from the right, a 32px line, so the wordmark stands
-            // where it stands in the editor.
-            "absolute inset-x-0 top-0 z-30 flex h-[4.25rem] items-start gap-7 pt-5 pr-6 pl-7 text-xs transition-[background-color] compact:h-auto compact:flex-wrap compact:gap-x-4 compact:gap-y-0 compact:pb-2",
+            // The editor's top row, to the pixel: 20px down, 28px in from
+            // either side, a 32px line, so the wordmark stands where it stands
+            // in the editor.
+            "absolute inset-x-0 top-0 z-30 flex h-[4.25rem] items-start gap-7 pt-5 pr-7 pl-7 text-xs transition-[background-color] compact:h-auto compact:flex-wrap compact:gap-x-4 compact:gap-y-0 compact:pb-2",
             solid || !home ? "bg-black/80 backdrop-blur-md" : "bg-linear-to-b from-black/60 to-transparent",
           )}
         >

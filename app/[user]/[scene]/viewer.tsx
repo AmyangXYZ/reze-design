@@ -4,6 +4,7 @@
 // editing. Assets come out of the scene's zip (models, motions, audio) — which is
 // why publishing bundles them in the first place.
 
+import { aspectRatio } from "@/lib/aspect"
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -692,6 +693,13 @@ function SceneStage({
     lanes: timeline.visibility,
   })
 
+  // The scene's own frame (settings.aspect): its picture letterboxed at that
+  // ratio, centred, as its maker composed it. Fit fills the window.
+  const ratio = scene.state.settings.aspect ? aspectRatio(scene.state.settings.aspect) : null
+  const frame = ratio
+    ? { inset: 0, margin: "auto", width: `min(100dvw, ${ratio * 100}dvh)`, height: `min(100dvh, ${100 / ratio}dvw)` }
+    : undefined
+
   return (
     // A fragment: the page above owns <main> and the chrome, so nothing here has
     // to wait for anything here.
@@ -705,9 +713,10 @@ function SceneStage({
         videoRef={bgVideoRef}
         blur={backdropBlur(scene.state.settings.dof)}
         className="frame-layer absolute inset-0 h-full w-full object-cover"
+        style={frame}
       />
-      <canvas data-keep ref={canvasRef} className="frame-layer absolute inset-0 h-full w-full touch-none object-contain" />
-      <SceneOverlays overlays={overlays} frameNow={playheadFrame} anchorOf={overlayAnchorOf} className="frame-layer absolute inset-0 h-full w-full" />
+      <canvas data-keep ref={canvasRef} style={frame} className="frame-layer absolute inset-0 h-full w-full touch-none object-contain" />
+      <SceneOverlays overlays={overlays} frameNow={playheadFrame} anchorOf={overlayAnchorOf} style={frame} className="frame-layer absolute inset-0 h-full w-full" />
 
       {!ready && !error && <LoadingPill label={loadingLabel} />}
       {error && <LoadError error={error} failure={downloadFailure} onRetry={() => window.location.reload()} />}
