@@ -76,3 +76,6 @@ scripts/.sealed-bundles.json
 # deploy: the real env files and the local database
 /deploy/*.env
 /deploy/static/
+
+# Any copy of an env file, whatever it is called (a "… - Copy.local" once sat here unignored).
+*.local

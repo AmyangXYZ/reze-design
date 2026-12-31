@@ -1,6 +1,6 @@
 {
   "name": "reze-design",
-  "version": "1.11.0",
+  "version": "1.11.1",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "scripts": {
@@ -14,6 +14,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
+    "db:pull": "node --env-file=.env.local scripts/db-pull.mjs",
+    "db:live": "node --env-file=.env.local scripts/db-live.mjs",
     "db:check": "node --env-file=.env.local scripts/db-check.mjs",
     "r2:check": "node --env-file=.env.local scripts/r2-check.mjs",
     "db:users": "node --env-file=.env.local scripts/db-users.mjs",
@@ -21,7 +23,7 @@
     "db:styles": "node --env-file=.env.local scripts/db-styles.mjs",
     "engine:release": "node scripts/engine-release.mjs",
     "db:swap-scene": "node --env-file=.env.local scripts/db-swap-scene-content.mjs",
-    "bili:daily": "esbuild scripts/bili-daily.ts --bundle --platform=node --format=esm --tsconfig=tsconfig.json --packages=external --alias:server-only=./scripts/server-only-stub.mjs --outfile=node_modules/.cache/bili-daily.mjs --log-level=warning && node --env-file=.env.local node_modules/.cache/bili-daily.mjs"
+    "bili:daily": "esbuild scripts/bili-daily.ts --bundle --platform=node --format=esm --tsconfig=tsconfig.json --packages=external --alias:server-only=./scripts/server-only-stub.mjs --outfile=node_modules/.cache/bili-daily.mjs --log-level=warning && node --env-file=.env.local scripts/db-live.mjs node node_modules/.cache/bili-daily.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.132.0",

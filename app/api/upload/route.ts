@@ -77,7 +77,11 @@ export async function POST(request: Request) {
       Key: key,
       ContentType: poster ? posterType : "application/octet-stream",
     }),
-    { expiresIn: 600 },
+    // The presigner leaves Content-Type out of the signature by default, so the
+    // type above would be a suggestion: anyone signed in could PUT text/html
+    // under a poster's name and have the asset host serve a page. Signed, the
+    // upload must carry exactly this type (the share dialog sends it).
+    { expiresIn: 600, signableHeaders: new Set(["content-type"]) },
   )
   return NextResponse.json({ uploadUrl, key, publicUrl: `${process.env.R2_PUBLIC_BASE_URL}/${key}` })
 }

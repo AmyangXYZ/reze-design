@@ -87,7 +87,11 @@ async function networkFirst(req) {
   // fetch: the saved copy then, as if offline, or the 5xx when there is none.
   if (res.status >= 500) return (await kept()) ?? res
   const streamed = (res.headers.get("Content-Type") ?? "").includes("event-stream")
-  if (res.ok && res.status === 200 && res.type === "basic" && !streamed) cache.put(req, res.clone()).catch(() => {})
+  // An answer the server marks no-store or private (your own list, your
+  // account) is never kept: on a shared computer the next person would get it
+  // offline.
+  const keep = !/no-store|private/i.test(res.headers.get("Cache-Control") ?? "")
+  if (res.ok && res.status === 200 && res.type === "basic" && !streamed && keep) cache.put(req, res.clone()).catch(() => {})
   return res
 }
 

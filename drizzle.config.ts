@@ -8,6 +8,7 @@ export default {
   schema: ["./lib/db/schema.ts", "./lib/db/auth-schema.ts"],
   out: "./drizzle",
   dialect: "postgresql",
-  // UNPOOLED: migrations need a real session, which the pooler can't give them.
-  dbCredentials: { url: process.env.DATABASE_URL_UNPOOLED! },
+  // Plain Postgres now (no pooler in front), so the one URL serves both. On the
+  // box, migrations run from the image (deploy/migrate.mjs), not from here.
+  dbCredentials: { url: process.env.DATABASE_URL! },
 } satisfies Config

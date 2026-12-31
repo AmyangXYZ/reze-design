@@ -91,7 +91,7 @@ usermod -aG docker deploy
 echo "== $SRV"
 install -d -m 755 "$SRV" "$SRV/static"
 install -d -m 700 "$SRV/backup"
-for f in compose.yml Caddyfile deploy.sh backup.sh check.sh; do install -m 755 "$HERE/$f" "$SRV/$f"; done
+for f in compose.yml Caddyfile deploy.sh backup.sh check.sh restore-drill.sh; do install -m 755 "$HERE/$f" "$SRV/$f"; done
 chmod 644 "$SRV/compose.yml" "$SRV/Caddyfile"
 for f in app db cloudflared backup; do
   [ -e "$SRV/$f.env" ] || install -m 600 "$HERE/$f.env.example" "$SRV/$f.env"
@@ -103,6 +103,8 @@ grep -q '^HTTP_BIND=' "$SRV/.env" || echo "HTTP_BIND=127.0.0.1:80" >> "$SRV/.env
 grep -q '^PGDATA_DIR=' "$SRV/.env" || echo "PGDATA_DIR=$SRV/pgdata" >> "$SRV/.env"
 # Only what deploy.sh writes is the deploy user's; never pgdata, which belongs
 # to Postgres's own user.
+# deploy is in the docker group, which is root in all but name, so finer
+# ownership here would protect nothing: the guard is its forced command.
 chown deploy:deploy "$SRV" "$SRV/.env" "$SRV/compose.yml" "$SRV/Caddyfile" "$SRV"/*.sh
 chown -R deploy:deploy "$SRV/static"
 chown root:root "$SRV/backup"
@@ -113,7 +115,7 @@ chown root:deploy "$SRV"/*.env && chmod 640 "$SRV"/*.env
 echo "== the deploy key"
 if [ -n "${DEPLOY_PUBKEY:-}" ]; then
   install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
-  echo "command=\"$SRV/deploy.sh\",no-port-forwarding,no-agent-forwarding,no-pty,no-X11-forwarding $DEPLOY_PUBKEY" > /home/deploy/.ssh/authorized_keys
+  echo "restrict,command=\"$SRV/deploy.sh\" $DEPLOY_PUBKEY" > /home/deploy/.ssh/authorized_keys
   chown deploy:deploy /home/deploy/.ssh/authorized_keys
   chmod 600 /home/deploy/.ssh/authorized_keys
 fi

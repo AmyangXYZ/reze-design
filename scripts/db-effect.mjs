@@ -1,7 +1,10 @@
 // An effect's WGSL, put on the stock account as a private effect, or updated
 // there. The stock account is the first of ADMIN_EMAILS (scripts/lib/stock-db.mjs).
 //
-//   node --env-file=.env.local scripts/db-effect.mjs <effect.wgsl> [--write] [--public]
+//   npm run db:live -- node scripts/db-effect.mjs <effect.wgsl> [--write] [--public]
+//
+// Through db:live it writes the LIVE database and clears reze.design's cache
+// after; run bare (node --env-file=.env.local …) it writes the local copy.
 //
 // Beside the WGSL sits a card of the same name, `<effect>.json`:
 //
@@ -16,8 +19,8 @@
 // or updates the row of that name in place: its WGSL, descriptions and tags.
 // --public publishes it, by the rule the card's publish button follows (only
 // another PUBLIC effect of the same name blocks it); there is no way back.
-// Then `npm run db:refresh` (add `-- http://localhost:3000` for a dev server),
-// or the site keeps serving what it had.
+// A write to the local copy shows on a dev server after `npm run db:refresh --
+// http://localhost:3000`.
 
 import { Pool } from "pg"
 import { randomUUID } from "node:crypto"

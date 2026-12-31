@@ -99,9 +99,11 @@ export const auth = betterAuth({
       ]
     : [],
   account: {
-    // One email is one person, however they arrive. Safe because every one of
-    // these proves the address before we see it.
-    accountLinking: { enabled: true, trustedProviders: ["google", "github", "email-otp"] },
+    // One email is one person, however they arrive. Google and the code prove
+    // the address before we see it; GitHub links only when it says the address
+    // is verified (trusting it outright would let an unverified GitHub email
+    // walk into the account that owns it).
+    accountLinking: { enabled: true, trustedProviders: ["google", "email-otp"] },
   },
   // The signed-in session rides in a signed cookie for a week, so the session
   // check every page makes reads the cookie instead of the database, and a

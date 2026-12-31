@@ -1,5 +1,9 @@
 # Plain HTTP inside the machine: Cloudflare holds the certificates, and the
 # tunnel is the only way in. On a laptop this answers http://localhost.
+#
+# A deploy doesn't carry this file to the box. After a change: copy it to
+# /srv/reze and `docker compose restart caddy` (a single-file mount keeps
+# the old file until the container restarts; admin is off, so no reload).
 {
 	auto_https off
 	admin off
@@ -25,6 +29,12 @@
 		root * /srv/www
 		header Cache-Control "public, max-age=31536000, immutable"
 		file_server
+	}
+
+	# Nothing the site takes is bigger (uploads go straight to R2; Vercel's cap
+	# was 4.5 MB): a stranger can't stream 100 MB bodies into the app's memory.
+	request_body {
+		max_size 8MB
 	}
 
 	reverse_proxy {

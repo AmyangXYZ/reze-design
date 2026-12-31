@@ -1,8 +1,7 @@
 import "server-only"
 
-// Drizzle over node-postgres: one ordinary TCP driver for every host. Neon
-// takes plain TLS Postgres connections (its URL carries sslmode=require), and
-// so does a Postgres of our own, so nothing switches on where this runs.
+// Drizzle over node-postgres: one ordinary TCP driver for every host, the
+// box's Postgres (deploy/compose.yml) and a local copy alike.
 //
 // A pool rather than one-shot queries: publishing (write the item, bump the
 // counter) needs transactions, as does better-auth's adapter.

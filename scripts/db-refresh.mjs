@@ -1,29 +1,21 @@
-// Wake the database and drop every cached scene page.
+// Drop every cached library row and scene page on a site.
 //
-//   npm run db:refresh                      the live site (SITE_URL, else https://reze.design)
+//   npm run db:refresh                      the live site (LIVE_SITE_URL, else https://reze.design)
 //   npm run db:refresh -- http://localhost:3000
 //
 // The step after any change made to library_items behind the app's back — a
 // content migration, a hand fix in the console. The pages cache their rows until
 // an app-side write says otherwise (see app/api/admin/refresh), so without this
-// they keep serving what they had. Neon sleeps when idle; the first query wakes
-// it, so the pages that refill right after the refresh find it up.
-
-import { Pool } from "pg"
+// they keep serving what they had. `npm run db:live -- <script>` already runs it
+// for the live site when the script succeeds; this is for the rest.
 
 
-const site = (process.argv[2] ?? process.env.SITE_URL ?? "https://reze.design").replace(/\/$/, "")
+const site = (process.argv[2] ?? process.env.LIVE_SITE_URL ?? "https://reze.design").replace(/\/$/, "")
 const token = process.env.CACHE_REFRESH_TOKEN
 if (!token) {
   console.error("CACHE_REFRESH_TOKEN is not set (.env.local) — the refresh route would refuse.")
   process.exit(1)
 }
-
-const started = Date.now()
-const pool = new Pool({ connectionString: process.env.DATABASE_URL })
-const { rows } = await pool.query("select count(*)::int as n from library_items")
-await pool.end()
-console.log(`database awake (${Date.now() - started} ms): ${rows[0].n} library items`)
 
 const res = await fetch(`${site}/api/admin/refresh`, { method: "POST", headers: { authorization: `Bearer ${token}` } })
 const body = await res.text()

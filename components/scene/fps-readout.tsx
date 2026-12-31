@@ -1,6 +1,6 @@
 "use client"
 
-// The frame rate, at the cover's bottom right: "60 FPS". Read off the engine
+// The frame rate, on the cover's top row by Export: "60 FPS". Read off the engine
 // once a second and written straight into the text, so nothing re-renders. A
 // fixed box of tabular figures, wide enough for 120 FPS, so it never drifts.
 
@@ -17,10 +17,8 @@ export function FpsReadout({ engineRef }: { engineRef: RefObject<Engine | null> 
     return () => clearInterval(timer)
   }, [engineRef])
   return (
-    <div data-edge="right" className="cover-type pointer-events-none absolute right-7 bottom-5 flex h-8 items-center font-mono text-2xs">
-      <span ref={textRef} data-ink-zone className="w-[7ch] text-right leading-none text-muted-foreground tabular-nums">
-        – FPS
-      </span>
-    </div>
+    <span ref={textRef} className="ml-3 flex h-8 w-[7ch] items-center justify-end font-mono text-2xs text-muted-foreground tabular-nums">
+      – FPS
+    </span>
   )
 }

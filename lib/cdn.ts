@@ -3,6 +3,11 @@ import { createHash } from "node:crypto"
 import { NextResponse } from "next/server"
 import { SEAL_STAMP_HEADER } from "@/lib/sealed-json"
 
+// NOTE (2026-12-31): the site now runs on its own box behind Cloudflare, where
+// the Vercel header below does nothing and nothing is cached at the edge;
+// these reads are answered from the app's data cache. Left as it was until
+// edge caching is worth a Cloudflare cache rule and a purge on publish.
+//
 // Public reads, cached at Vercel's CDN, so the requests every open tab makes
 // (and retries, and polls) are answered at the edge without starting a function
 // or waking the database.
