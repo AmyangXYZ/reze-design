@@ -1,0 +1,105 @@
+# Every push to main or dev becomes an image on ghcr.io (so dev proves it still
+# builds), and a push to main (once the box exists) a deploy to reze.design
+# with no dropped request. Features are tried on a laptop with the same
+# Compose stack (deploy/compose.yml). Rollback: run this workflow by hand
+# with an older commit's sha; its image is still on ghcr.io.
+#
+# Off until the box is ready: the deploy job runs only when the repository
+# variable DEPLOY_ENABLED is "true". The image is built either way, which also
+# proves every push still builds outside Vercel.
+#
+# Secrets (environment "production"):
+#   DEPLOY_SSH_KEY        private key of the box's `deploy` user
+#   DEPLOY_SSH_HOST       the box's address (SSH on 22, keys only)
+#   DEPLOY_KNOWN_HOSTS    the box's host key line (ssh-keyscan, run once by hand),
+#                         so the runner refuses any other machine at that address
+# Variables: DEPLOY_ENABLED.
+#
+# The demo scene is on for these builds only (lib/default-scene.ts): the
+# Dockerfile leaves it off, so a clone boots the empty scene.
+
+name: deploy
+
+on:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit to deploy (an image must exist for it). Empty: this run's commit."
+        required: false
+
+# One deploy at a time; a newer push waits for the one running.
+# Jobs get only what they ask for (the image job asks for packages).
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/amyangxyz/reze-design
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run lint:chrome
+
+  image:
+    if: github.event_name == 'push' || inputs.sha == ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          build-args: |
+            NEXT_DEPLOYMENT_ID=${{ github.sha }}
+            NEXT_PUBLIC_USE_DEFAULT_SCENE=true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: [check, image]
+    # `always()` so a rollback (no image job) still runs; then only when both
+    # jobs that did run passed.
+    # main only: a dev push stops at the image.
+    if: always() && github.ref_name == 'main' && vars.DEPLOY_ENABLED == 'true' && needs.check.result == 'success' && (needs.image.result == 'success' || needs.image.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: ssh
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+      - name: deploy
+        env:
+          HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          SHA: ${{ inputs.sha || github.sha }}
+        # The box's authorized_keys pins this key to deploy.sh: the only thing
+        # it can do is deploy the sha it is sent.
+        run: |
+          ssh -i ~/.ssh/deploy -o StrictHostKeyChecking=yes "deploy@$HOST" "$SHA"

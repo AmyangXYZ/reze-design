@@ -13,10 +13,8 @@
 // removed from R2 — it is the only way back if the new one turns out wrong, so
 // deleting it is a separate, deliberate act. The keys are printed at the end.
 
-import { Pool, neonConfig } from "@neondatabase/serverless"
-import ws from "ws"
+import { Pool } from "pg"
 
-neonConfig.webSocketConstructor = ws
 
 const pairs = process.argv.slice(2).filter((a) => a.includes("=")).map((a) => a.split("="))
 const apply = process.argv.includes("--apply")

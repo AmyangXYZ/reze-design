@@ -1,0 +1,95 @@
+# The whole site on one machine: Postgres, the app, Caddy in front, and (on the
+# box only) the Cloudflare tunnel. The same file runs on a laptop and on the
+# server. From deploy/:
+#
+#   docker compose up -d                       laptop: http://localhost:3000 (deploy/.env)
+#   docker compose --profile box up -d         server: adds cloudflared
+#   TAG=<sha> docker compose pull && docker compose run --rm migrate && docker rollout app
+#                                              a deploy, with no dropped request
+#
+# Secrets live beside this file in app.env, db.env and cloudflared.env (mode
+# 600, never committed; see *.env.example).
+
+name: reze
+
+x-logs: &logs
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  db:
+    image: postgres:18.7
+    restart: unless-stopped
+    env_file: db.env
+    volumes:
+      # A named volume on a laptop; PGDATA_DIR=/srv/reze/pgdata on the box.
+      - ${PGDATA_DIR:-pgdata}:/var/lib/postgresql
+    # Only on the machine itself, for an SSH tunnel (ssh -L 5433:127.0.0.1:5432).
+    ports: ["127.0.0.1:5432:5432"]
+    shm_size: 256mb
+    # A ceiling, so a runaway app can't make the kernel kill Postgres.
+    mem_limit: 1g
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "max_connections=40"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    <<: *logs
+
+  migrate:
+    image: ${IMAGE:-reze-design}:${TAG:-local}
+    env_file: app.env
+    command: ["node", "migrate.mjs"]
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+    <<: *logs
+
+  # No container_name and no published port, so `docker rollout` can run a
+  # second one beside it during a deploy. Its data cache lives inside the
+  # container (.next/cache), so each one has its own.
+  app:
+    image: ${IMAGE:-reze-design}:${TAG:-local}
+    restart: unless-stopped
+    env_file: app.env
+    environment:
+      NODE_OPTIONS: --max-old-space-size=1024
+    # The heap above plus native memory; two run side by side during a deploy.
+    mem_limit: 1536m
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    <<: *logs
+
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    ports: ["${HTTP_BIND:-127.0.0.1:80}:80"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Every build's /_next/static (deploy.sh), so old tabs keep their chunks.
+      - ${STATIC_DIR:-./static}:/srv/www/_next/static:ro
+    depends_on: [app]
+    <<: *logs
+
+  # The only way in from the internet: it dials out to Cloudflare and carries
+  # the site's hostnames back to Caddy (public hostname service: http://caddy:80).
+  cloudflared:
+    profiles: [box]
+    image: cloudflare/cloudflared:2026.12.2
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    env_file: cloudflared.env
+    depends_on: [caddy]
+    <<: *logs
+
+volumes:
+  pgdata:

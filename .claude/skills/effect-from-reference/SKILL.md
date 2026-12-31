@@ -145,10 +145,11 @@ one output folder that is overwritten each run.
   An effect made from another maker's takes a name of its own (a public
   effect of the same name blocks `--public`), never writes over their row,
   and ends its description `After <their effect> by @<them>.` Then
-  `node --env-file=.env.local scripts/db-effect.mjs analysis/<topic>/<topic>.wgsl --write`
-  makes or updates a **private** row on the stock account (no flag: a dry run).
-- `npm run db:refresh` so reze.design serves it (add
-  `-- http://localhost:3000` only if the user says they are on dev).
+  `npm run db:live -- node scripts/db-effect.mjs analysis/<topic>/<topic>.wgsl --write`
+  makes or updates a **private** row on the stock account (no flag: a dry
+  run), on the live database, and clears reze.design's cache so it serves it.
+  Without `db:live` it writes only the local copy (for a dev server, then
+  `npm run db:refresh -- http://localhost:3000`).
 - Tell the user: a scene keeps its saved dial values, so after a changed
   default they remove and re-add the effect.
 - **Public only on their word** ("publish this"): add `--public`, refresh,

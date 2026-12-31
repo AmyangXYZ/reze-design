@@ -16,12 +16,10 @@
 // that name in place. --public publishes it (only another PUBLIC graph of the
 // same name blocks it); there is no way back. Then `npm run db:refresh`.
 
-import { Pool, neonConfig } from "@neondatabase/serverless"
-import ws from "ws"
+import { Pool } from "pg"
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { STOCK_EMAIL } from "./lib/stock-db.mjs"
-neonConfig.webSocketConstructor = ws
 
 const file = process.argv.slice(2).find((a) => !a.startsWith("--"))
 if (!file) {

@@ -261,6 +261,8 @@ import { communityItems, preloadCommunity } from "@/lib/community-store"
 import { syncMine } from "@/lib/mine-store"
 import { useDrafts } from "@/hooks/use-drafts"
 import { useSession } from "@/lib/auth-client"
+import { useOnline } from "@/hooks/use-online"
+import { OnlineCount } from "@/components/editor/online-count"
 import { useSceneHistory } from "@/hooks/use-scene-history"
 import { useSceneTools } from "@/hooks/use-scene-tools"
 import { useAgent } from "@/hooks/use-agent"
@@ -4014,6 +4016,7 @@ function Lab() {
   // never leaves this device until it is published, and publishing is where an
   // account becomes the answer.
   const { data: authSession } = useSession()
+  const online = useOnline(!!authSession)
   const authorName = authSession?.user.username ?? t.effectLibrary.you
   // Fetch the published rows BEFORE a library is opened, not when one is.
   // Everyone's rows need no session, so they start at once; yours (private
@@ -9371,6 +9374,8 @@ function Lab() {
             <AccountButton onOpenLibrary={openForAccount}>
               {() => (
             <div className="pointer-events-auto flex h-8 shrink-0 items-center gap-2">
+              {/* The frame rate, by the export it bears on. */}
+              {!exportOpen && !shareOpen && !framing.exporting && <FpsReadout engineRef={engineRef} />}
               {/* A kept frame names its ratio beside the export's door, and
                   lets the frame go when clicked. */}
               {mounted && framing.keptFrame && !exportOpen && !framing.exporting && (
@@ -13215,7 +13220,9 @@ function Lab() {
           </span>
         </Button>
       )}
-      {mounted && !exportOpen && !shareOpen && !framing.exporting && <FpsReadout engineRef={engineRef} />}
+      {/* How many accounts have the editor open now, where the frame rate
+          used to sit. Later the door to the live chat: give it onOpen. */}
+      {mounted && !exportOpen && !shareOpen && !framing.exporting && <OnlineCount online={online} />}
 
       {/* ── Art director ──
           MOUNTED while closed, like export: closing the panel mid-request must

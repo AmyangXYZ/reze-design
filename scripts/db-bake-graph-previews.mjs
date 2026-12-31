@@ -27,12 +27,10 @@ import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { spawnSync } from "node:child_process"
 import { build } from "esbuild"
-import { Pool, neonConfig } from "@neondatabase/serverless"
+import { Pool } from "pg"
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3"
-import ws from "ws"
 import { FIND_ENGINE, chromeLock, open, sleep } from "./lib/cdp.mjs"
 
-neonConfig.webSocketConstructor = ws
 const E = process.env
 const WRITE = process.argv.includes("--write")
 const ONLY = E.ONLY ? new Set(E.ONLY.split(",").map((s) => s.trim())) : null

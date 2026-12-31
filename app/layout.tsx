@@ -138,7 +138,8 @@ export default function RootLayout({
           <Toaster />
         </I18nProvider>
         <BootSlowNote />
-        <Analytics/>
+        {/* Vercel's own analytics, only where Vercel serves the site. */}
+        {process.env.VERCEL && <Analytics/>}
       </body>
     </html>
   );

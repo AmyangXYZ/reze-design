@@ -6,8 +6,7 @@
 // becomes a colour when its components are all 0..1, a vec3 otherwise.
 // DRY RUN by default. After a write, `npm run db:refresh`.
 
-import { Pool, neonConfig } from "@neondatabase/serverless"
-import ws from "ws"
+import { Pool } from "pg"
 import { exposeParams } from "./lib/expose-params.mjs"
 import { stockRows } from "./lib/stock-db.mjs"
 
@@ -15,7 +14,6 @@ const args = process.argv.slice(2)
 const write = args.includes("--write")
 const [name, ...specs] = args.filter((a) => a !== "--write")
 
-neonConfig.webSocketConstructor = ws
 const pool = new Pool({ connectionString: process.env.DATABASE_URL })
 const item = (await stockRows(pool, "effect")).find((e) => e.name === name)
 if (!item) throw new Error(`no built-in effect named ${name}`)

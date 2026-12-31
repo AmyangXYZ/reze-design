@@ -1,0 +1,57 @@
+# Plain HTTP inside the machine: Cloudflare holds the certificates, and the
+# tunnel is the only way in. On a laptop this answers http://localhost.
+#
+# A deploy doesn't carry this file to the box. After a change: copy it to
+# /srv/reze and `docker compose restart caddy` (a single-file mount keeps
+# the old file until the container restarts; admin is off, so no reload).
+{
+	auto_https off
+	admin off
+}
+
+:80 {
+	# The temporary hostname for the box's first check (before reze.design moves
+	# over) stays out of search results.
+	@test host dev.reze.design
+	header @test X-Robots-Tag "noindex, nofollow"
+
+	# Every build's static files, kept together (deploy.sh adds each new
+	# build's and never removes a recent one): a tab opened before a deploy
+	# still finds the chunks it was built with, as on Vercel. A name no build
+	# kept goes on to the app.
+	@kept {
+		path /_next/static/*
+		file {
+			root /srv/www
+		}
+	}
+	handle @kept {
+		root * /srv/www
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Nothing the site takes is bigger (uploads go straight to R2; Vercel's cap
+	# was 4.5 MB): a stranger can't stream 100 MB bodies into the app's memory.
+	request_body {
+		max_size 8MB
+	}
+
+	reverse_proxy {
+		# Every running app container, looked up again each second: during a
+		# deploy that is the old one and the new one, then just the new one.
+		dynamic a {
+			name app
+			port 3000
+			refresh 1s
+		}
+		lb_policy round_robin
+		# A request that meets a container on its way out is tried on another
+		# for up to 10s, so a deploy shows as a pause, never a 502.
+		lb_try_duration 10s
+		lb_try_interval 250ms
+		fail_duration 10s
+		# Stream as it comes (event streams, large bodies).
+		flush_interval -1
+	}
+}

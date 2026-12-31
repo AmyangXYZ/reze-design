@@ -16,8 +16,7 @@
 // Writes the built-in row in place of the old Sakura Drift (its id and name
 // kept, so a scene that has it gets this one). Then `npm run db:refresh`.
 import { readFileSync } from "node:fs"
-import { Pool, neonConfig } from "@neondatabase/serverless"
-import ws from "ws"
+import { Pool } from "pg"
 import { readPmxDocument } from "reze-engine"
 import { glbToStage } from "@/lib/gltf-stage"
 import { stockRows } from "../../scripts/lib/stock-db.mjs"
@@ -94,7 +93,6 @@ const world = (base.metresPerUnit ?? 0.64) * 12.5
 const wgsl = particleEffectWgsl({ ...base, spec, emitters: frames.length }, world, frames, PETAL)
 const textures = (base.textures ?? []).map((t) => (t?.png ? { url: `data:image/png;base64,${t.png}`, srgb: t.srgb !== false } : null))
 
-neonConfig.webSocketConstructor = ws
 const pool = new Pool({ connectionString: process.env.DATABASE_URL })
 const entry = ((await stockRows(pool, "effect")) as { id: string; name: string }[]).find((e) => e.name === "Sakura Drift")
 if (!entry) throw new Error("no built-in Sakura Drift")

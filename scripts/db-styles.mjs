@@ -19,10 +19,8 @@
 // publishes carrying its tag. Follow a change with `npm run db:refresh`.
 
 import { readFileSync } from "node:fs"
-import { Pool, neonConfig } from "@neondatabase/serverless"
-import ws from "ws"
+import { Pool } from "pg"
 
-neonConfig.webSocketConstructor = ws
 const pool = new Pool({ connectionString: process.env.DATABASE_URL })
 const [cmd, arg] = process.argv.slice(2)
 

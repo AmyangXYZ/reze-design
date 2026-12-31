@@ -2,7 +2,8 @@
 // the stock account owns (the first of ADMIN_EMAILS, as lib/admin says).
 //
 // A script that writes one should then clear the server's cached copy:
-// POST /api/admin/refresh, or `npm run db:refresh`.
+// POST /api/admin/refresh, or `npm run db:refresh` (`npm run db:live -- <script>` does it
+// for the live site).
 
 export const STOCK_EMAIL = (process.env.ADMIN_EMAILS ?? "").split(",")[0]?.trim().toLowerCase() ?? ""
 

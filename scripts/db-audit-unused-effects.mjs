@@ -17,10 +17,8 @@
 // An item has to be missing from both to count as unused. Trusting the join
 // alone would delete effects that published scenes are visibly running.
 
-import { Pool, neonConfig } from "@neondatabase/serverless"
-import ws from "ws"
+import { Pool } from "pg"
 
-neonConfig.webSocketConstructor = ws
 const pool = new Pool({ connectionString: process.env.DATABASE_URL })
 const DELETE = process.argv.includes("--delete")
 // Only OTHER PEOPLE'S effects are candidates. The app's own published effects

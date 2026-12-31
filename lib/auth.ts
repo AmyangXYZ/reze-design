@@ -99,9 +99,11 @@ export const auth = betterAuth({
       ]
     : [],
   account: {
-    // One email is one person, however they arrive. Safe because every one of
-    // these proves the address before we see it.
-    accountLinking: { enabled: true, trustedProviders: ["google", "github", "email-otp"] },
+    // One email is one person, however they arrive. Google and the code prove
+    // the address before we see it; GitHub links only when it says the address
+    // is verified (trusting it outright would let an unverified GitHub email
+    // walk into the account that owns it).
+    accountLinking: { enabled: true, trustedProviders: ["google", "email-otp"] },
   },
   // The signed-in session rides in a signed cookie for a week, so the session
   // check every page makes reads the cookie instead of the database, and a
@@ -109,6 +111,11 @@ export const auth = betterAuth({
   // days: it is extended only on a database read, which now comes weekly, so
   // a session as short as the cookie would sign active people out. A ban or a
   // revoked session reaches an open tab when that cookie expires.
+  // Which request header names the visitor, for the per-network code limit.
+  // Behind Cloudflare that is `cf-connecting-ip` (CLIENT_IP_HEADER on the
+  // server): the first X-Forwarded-For entry is whatever the client sent. Unset,
+  // better-auth's own default.
+  ...(process.env.CLIENT_IP_HEADER ? { advanced: { ipAddress: { ipAddressHeaders: [process.env.CLIENT_IP_HEADER] } } } : {}),
   session: { expiresIn: 30 * 86_400, cookieCache: { enabled: true, maxAge: 7 * 86_400 } },
   user: {
     additionalFields: {

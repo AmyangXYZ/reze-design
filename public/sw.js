@@ -70,20 +70,29 @@ async function asset(req, clientId) {
 
 async function networkFirst(req) {
   const cache = await caches.open(APP)
+  const kept = async () => {
+    const copy = await cache.match(req, { ignoreVary: true })
+    if (copy || req.mode !== "navigate") return copy
+    return cache.match("/", { ignoreVary: true })
+  }
+  let res
   try {
-    const res = await fetch(req)
-    const streamed = (res.headers.get("Content-Type") ?? "").includes("event-stream")
-    if (res.ok && res.status === 200 && res.type === "basic" && !streamed) cache.put(req, res.clone()).catch(() => {})
-    return res
+    res = await fetch(req)
   } catch (err) {
-    const kept = await cache.match(req, { ignoreVary: true })
-    if (kept) return kept
-    if (req.mode === "navigate") {
-      const page = await cache.match("/", { ignoreVary: true })
-      if (page) return page
-    }
+    const copy = await kept()
+    if (copy) return copy
     throw err
   }
+  // A server that is down behind a proxy answers 5xx rather than failing the
+  // fetch: the saved copy then, as if offline, or the 5xx when there is none.
+  if (res.status >= 500) return (await kept()) ?? res
+  const streamed = (res.headers.get("Content-Type") ?? "").includes("event-stream")
+  // An answer the server marks no-store or private (your own list, your
+  // account) is never kept: on a shared computer the next person would get it
+  // offline.
+  const keep = !/no-store|private/i.test(res.headers.get("Cache-Control") ?? "")
+  if (res.ok && res.status === 200 && res.type === "basic" && !streamed && keep) cache.put(req, res.clone()).catch(() => {})
+  return res
 }
 
 async function keptFirst(req) {

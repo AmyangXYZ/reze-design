@@ -157,6 +157,27 @@ scrolling body and a footer holding the submit, all capped at the viewport.
   A test that needs the stock imports `@/lib/test-stock.mts` first; it
   reads them from the database in `.env.local`.
 
+# The database and the box
+
+The site runs on one Vultr box behind a Cloudflare Tunnel
+(`deploy/`, `docs/vps-migration-handoff.md`). Its Postgres listens only inside
+the box: the only way to it is SSH with a key that is on the box.
+
+- **`DATABASE_URL` in `.env.local` is a LOCAL copy** (the `db` service of
+  `deploy/compose.yml` in Docker), which `npm run dev`, the tests and every
+  script read. `npm run db:pull` replaces it with a fresh copy of the live
+  database (`-- --keep <dir>` also keeps the dump).
+- **The live database only by name:** `npm run db:live -- <command>` runs one
+  command with `DATABASE_URL` pointed at the box through an SSH tunnel, and
+  clears reze.design's cache when it succeeds. Writing the stock, styles or
+  effects for the site is always `npm run db:live -- node scripts/… --write`.
+  `bili:daily` goes through it already.
+- **Deploys:** a push to `main` builds the image and rolls it out with no
+  dropped request; `dev` pushes build only. Migrations run on every deploy
+  from `drizzle/`; a deploy never touches the data otherwise.
+- **Backups:** the box dumps nightly, encrypted, to the `reze-design-backup`
+  R2 bucket (30-day lock). The key that opens them is not in the repo.
+
 # The library: stock, community items, drafts
 
 Grades, shader graphs and effects come from three places: the stock, community
@@ -173,15 +194,16 @@ from `/api/library/stock` before it starts (`lib/stock.ts`,
 `hooks/use-stock.ts`); a scene page gets the rows its document names from
 the server. Read them through `stockGraphs()`, `stockEffects()` and
 `stockGrades()`, never at module scope. Change one by publishing over it as
-that account, or with a script (`scripts/lib/stock-db.mjs`) followed by
-`npm run db:refresh`. Chinese names and descriptions are the row's `name_zh`
+that account, or with a script (`scripts/lib/stock-db.mjs`) run through
+`npm run db:live` (see "The database" below). Chinese names and descriptions are the row's `name_zh`
 and `description_zh`.
 
 **Rendering styles are not the stock.** They are rows of `render_styles`, each
 owned by its maker, and a style's graphs are the public graphs that maker
 publishes carrying its tag (`lib/stock-rows.ts`). They are served with the
 stock and read through `lookPacks()` (`lib/materials.ts`). There is no UI:
-`npm run db:styles` lists and writes them, then `npm run db:refresh`.
+`npm run db:styles` lists and writes them (on live: `npm run db:live -- npm run
+db:styles …`).
 
 **A scene recognises published work by VALUE, not by bookkeeping**
 (`lib/refs.ts`). A look that equals a published item is pinned by id. Anything

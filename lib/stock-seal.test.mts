@@ -18,7 +18,7 @@ import { spawnSync } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { neon } from "@neondatabase/serverless"
+import { Pool } from "pg"
 import { openJson, sealJson, stockSealName, SEAL_STAMP_HEADER } from "@/lib/sealed-json"
 import { stampedSealed } from "@/lib/cdn"
 
@@ -60,7 +60,8 @@ async function readShelf() {
       .filter((m): m is RegExpMatchArray => m !== null)
       .map(([, k, v]) => [k, v.trim().replace(/^"(.*)"$/, "$1")]),
   )
-  const sql = neon(env.DATABASE_URL)
+  const pool = new Pool({ connectionString: env.DATABASE_URL })
+  const sql = { query: async (text: string, params?: unknown[]) => (await pool.query(text, params)).rows }
   const items = (await sql.query(
     `select i.id, i.kind, i.name, i.author, i.description, i.name_zh as "nameZh", i.tags, i.payload
        from library_items i join "user" u on u.id = i.owner_id
@@ -69,6 +70,7 @@ async function readShelf() {
     [(env.ADMIN_EMAILS ?? "").split(",")[0].trim().toLowerCase()],
   )) as Row[]
   const styles = await sql.query(`select id, tag, name from render_styles order by position, created_at`)
+  await pool.end()
   return { items, styles, styleGraphs: [] as Row[] }
 }
 

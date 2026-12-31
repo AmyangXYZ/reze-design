@@ -11,13 +11,11 @@
 // Refuses to write unless every dial parses to the same declaration it had,
 // labels aside, and every dial a person sees ends up labelled.
 
-import { Pool, neonConfig } from "@neondatabase/serverless"
+import { Pool } from "pg"
 import { DIRECTIVE_NOTE, parseDirectives } from "reze-engine"
-import ws from "ws"
 import { readFileSync } from "node:fs"
 import { STOCK_EMAIL, stockRows } from "./lib/stock-db.mjs"
 
-neonConfig.webSocketConstructor = ws
 const WRITE = process.argv.includes("--write")
 const LABELS = JSON.parse(readFileSync(new URL("./lib/effect-labels-zh.json", import.meta.url), "utf8"))
 
