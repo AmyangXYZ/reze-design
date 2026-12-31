@@ -59,7 +59,8 @@ export function NormalMapButton({
           )}
           onClick={(e) => e.stopPropagation()}
         >
-          <Mountain className="size-3.5" />
+          {/* Filled while the material has a map: the cover has one ink, so the state is in the shape. */}
+          <Mountain className={cn("size-3.5", normal && "fill-current")} />
         </Button>
       </PopoverTrigger>
       <PopoverContent
