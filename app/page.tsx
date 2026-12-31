@@ -223,6 +223,7 @@ import {
   getDraftRecord,
   listDraftRecords,
   listLocalAssets,
+  withLastUse,
   loadLocalBundle,
   loadModelLooks,
   localBundleBytes,
@@ -2710,7 +2711,9 @@ function Lab() {
     const docs = [...recs.filter((r) => r.id !== open?.id).map((r) => ({ id: r.id, assets: r.assets })), ...(open ? [{ id: open.id, assets: open.assets }] : [])]
     const [stored, kept] = await Promise.all([listLocalAssets(), keptAssets(docs)])
     const names = Object.fromEntries([...recs.map((r) => [r.id, r.name] as const), ...(open ? [[open.id, open.name] as const] : [])])
-    localPool.current = { assets: [...stored, ...kept.assets], names }
+    // The open scene is the one in use now.
+    const edited = Object.fromEntries([...recs.map((r) => [r.id, r.edited] as const), ...(open ? [[open.id, Date.now()] as const] : [])])
+    localPool.current = { assets: withLastUse([...stored, ...kept.assets], edited), names }
   }, [])
   // The motion loader as of the last render, for the picker's callback below.
   const loadMotionFileRef = useRef<(id: string, file: File) => void>(() => {})
@@ -8445,7 +8448,8 @@ function Lab() {
     const docs = [...recs.filter((r) => r.id !== open?.id).map((r) => ({ id: r.id, assets: r.assets })), ...(open ? [{ id: open.id, assets: open.assets }] : [])]
     // Stored here: the bundle's own files, and what the service worker kept of the served ones.
     const [stored, kept] = await Promise.all([listLocalAssets(), keptAssets(docs)])
-    setLocalAssets([...stored, ...kept.assets])
+    const edited = Object.fromEntries([...recs.map((r) => [r.id, r.edited] as const), ...(open ? [[open.id, Date.now()] as const] : [])])
+    setLocalAssets(withLastUse([...stored, ...kept.assets], edited))
     const ids = [...new Set([...recs.map((r) => r.id), scene.state.id])]
     const sizes = await Promise.all(ids.map(async (id) => [id, (await localBundleBytes(id)) + (kept.bytes.get(id) ?? 0)] as const))
     setDraftBytes(Object.fromEntries(sizes))

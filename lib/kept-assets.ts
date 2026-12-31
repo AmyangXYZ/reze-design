@@ -72,7 +72,7 @@ export async function keptAssets(scenes: { id: string; assets: string }[]): Prom
       const have = byUrl.get(s.url)
       if (have) {
         if (!have.scenes.includes(id)) have.scenes.push(id)
-      } else byUrl.set(s.url, { kind: s.kind, name: fileName(s.url), hash: s.url, bytes: b, scenes: [id], source: { url: s.url } })
+      } else byUrl.set(s.url, { kind: s.kind, name: fileName(s.url), hash: s.url, bytes: b, scenes: [id], used: 0, source: { url: s.url } })
     }
     bytes.set(id, n)
   }

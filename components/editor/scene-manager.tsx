@@ -144,14 +144,14 @@ export function SceneManager({
       sort.key === "size"
         ? dir * (a.bytes - b.bytes)
         : sort.key === "used"
-          ? dir * (a.scenes.length - b.scenes.length)
+          ? dir * (a.used - b.used) || byName(a.name, b.name)
           : dir * byName(a.name, b.name),
     )
 
   const pick = (next: Tab) => {
     setTab(next)
-    // Each list opens on its own natural order: scenes by when, files by name.
-    setSort(next === "scenes" ? { key: "edited", desc: true } : { key: "name", desc: false })
+    // Each list opens newest first: scenes by when they were edited, files by the last scene that used them.
+    setSort(next === "scenes" ? { key: "edited", desc: true } : { key: "used", desc: true })
   }
 
   /** One of the header's three ways to a new scene: a bounded button, icon and words. */

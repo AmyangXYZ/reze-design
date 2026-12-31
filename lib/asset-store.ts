@@ -452,8 +452,10 @@ export type LocalAsset = {
   hash: string
   /** A model or stage with its textures; a motion or a track alone. */
   bytes: number
-  /** The scenes that name it. */
+  /** The scenes that name it, the last edited first once `withLastUse` has seen them. */
   scenes: string[]
+  /** When the last of those scenes was edited (ms): 0 until `withLastUse`. */
+  used: number
   /** Where its files are: a stored scene's bundle and the path in it (a model's
    *  folder, ending in "/", or the one file), or a kept URL (lib/kept-assets). */
   source: { scene: string; path: string } | { url: string }
@@ -495,11 +497,20 @@ export async function listLocalAssets(): Promise<LocalAsset[]> {
           hash: e.hash,
           bytes,
           scenes: [sceneId],
+          used: 0,
           source: { scene: sceneId, path: kind === "model" || kind === "stage" ? `${top}/${id}/` : e.path },
         })
     }
   }
   return [...byHash.values()]
+}
+
+/** Each asset with when it was last used: `edited` is when each scene was last edited (ms), by id. */
+export function withLastUse(assets: LocalAsset[], edited: Record<string, number>): LocalAsset[] {
+  return assets.map((a) => {
+    const scenes = [...a.scenes].sort((x, y) => (edited[y] ?? 0) - (edited[x] ?? 0))
+    return { ...a, scenes, used: edited[scenes[0]] ?? 0 }
+  })
 }
 
 /**

@@ -47,7 +47,8 @@ export function LocalPicker({
     const q = query.trim().toLowerCase()
     return assets
       .filter((a) => a.kind === kind && (!q || a.name.toLowerCase().includes(q)))
-      .sort((a, b) => b.scenes.length - a.scenes.length || a.name.localeCompare(b.name))
+      // what the last scenes used comes first
+      .sort((a, b) => b.used - a.used || a.name.localeCompare(b.name))
   }, [assets, kind, query])
   return (
     <DialogContent
