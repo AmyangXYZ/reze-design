@@ -236,7 +236,7 @@ the test of this phase.
 - **Layout.** `/srv/reze/`: `compose.yml`, `app.env` and `db.env` (mode 600,
   root-owned), `pgdata/`, `backup/`.
 - **Compose services:**
-  - `db`: `postgres:17`, pinned. Bound to `127.0.0.1:5432` only, for the SSH
+  - `db`: `postgres:18.7`, pinned to the version Neon runs, so its dumps restore as they are. Bound to `127.0.0.1:5432` only, for the SSH
     tunnel (`ssh -L 5433:127.0.0.1:5432 box`).
     - Two roles: an app role with rights only on the app's tables, and an
       admin role for migrations.

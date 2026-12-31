@@ -19,12 +19,12 @@ x-logs: &logs
 
 services:
   db:
-    image: postgres:17.6
+    image: postgres:18.7
     restart: unless-stopped
     env_file: db.env
     volumes:
       # A named volume on a laptop; PGDATA_DIR=/srv/reze/pgdata on the box.
-      - ${PGDATA_DIR:-pgdata}:/var/lib/postgresql/data
+      - ${PGDATA_DIR:-pgdata}:/var/lib/postgresql
     # Only on the machine itself, for an SSH tunnel (ssh -L 5433:127.0.0.1:5432).
     ports: ["127.0.0.1:5432:5432"]
     shm_size: 256mb
@@ -80,8 +80,7 @@ services:
   # the site's hostnames back to Caddy (public hostname service: http://caddy:80).
   cloudflared:
     profiles: [box]
-    # Pin to the version the box first pulls.
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.12.2
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "run"]
     env_file: cloudflared.env

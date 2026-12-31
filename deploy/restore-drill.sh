@@ -24,7 +24,7 @@ KDIR="$(where "$KEY")"
 
 docker rm -f "$NAME" > /dev/null 2>&1 || true
 docker run -d --name "$NAME" -e POSTGRES_USER=reze -e POSTGRES_PASSWORD=drill -e POSTGRES_DB=reze \
-  -p 127.0.0.1:5439:5432 postgres:17.6 > /dev/null
+  -p 127.0.0.1:5439:5432 postgres:18.7 > /dev/null
 until docker exec "$NAME" pg_isready -U reze -d reze > /dev/null 2>&1; do sleep 1; done
 sleep 2
 
