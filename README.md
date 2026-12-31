@@ -9,6 +9,7 @@
 ## Features
 
 - **MMD, played the way MMD plays it** — PMX and VMD with IK, morphs and rigid-body physics for hair and cloth, several characters at once.
+- **Cloth simulation** — a material's shirt button simulates it as cloth, solved in a WebGPU compute shader. For garments exported from Marvelous Designer and converted to PMX: weights, no physics bones.
 - **Stages, PMX or GLB** — a classic PMX stage folder, or a single `.glb` from Blender that brings its lamps, sun and world and is lit the way Blender lit it.
 - **Rendering styles** — game looks ported as node graphs and applied in one click, such as *Aether Gazer*, *Wuthering Waves*, *Zenless Zone Zero* and *Honkai: Star Rail*. Build your own in the graph editor and publish it.
 - **AI art director** — describe a look, a light or a shot, or drop in a reference image, and an agent in the editor changes the scene with the editor's own controls: light, grade, camera, shader values, effects, lamps and timing. It looks at its own work before it finishes, and writes new WGSL effects and shader graphs when the library has nothing that fits. Bring your own key — Claude, OpenAI, Gemini, DeepSeek, Qwen, Grok, OpenRouter, or a local model — and requests go straight from your browser to the service.

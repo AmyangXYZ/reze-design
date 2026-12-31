@@ -10631,7 +10631,14 @@ function Lab() {
                     onSetNormal={(name, change) => setMaterialNormal(inspected.id, name, change)}
                     cloth={inspected.cloth}
                     onSetCloth={(name, on) => {
-                      if (!setMaterialCloth(inspected.id, name, on)) toast.error(name, { description: t.materials.clothFailed })
+                      // The sheet is built off the main thread (seconds, for a dense
+                      // garment); the toast says so until the cloth starts.
+                      const builds = on || (inspected.cloth ?? []).some((n) => n !== name)
+                      const toastId = builds ? toast.loading(name, { description: t.materials.clothWorking }) : undefined
+                      void setMaterialCloth(inspected.id, name, on).then((ok) => {
+                        if (!ok) toast.error(name, { id: toastId, description: t.materials.clothFailed })
+                        else if (toastId !== undefined) toast.dismiss(toastId)
+                      })
                     }}
                     onSetGroupParam={(groupId, paramId, value) => setGroupParam(inspected.id, groupId, paramId, value)}
                     looksSaved={looksSaved}

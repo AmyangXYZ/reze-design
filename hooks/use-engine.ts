@@ -1153,20 +1153,30 @@ export function useEngine(
    * looks like a normal map at all.
    */
   /** Material `material` of model `id` simulated as cloth, or back on its bones.
-   *  False when it could not start: the model has no body under it. */
-  const setMaterialCloth = useCallback((id: string, material: string, on: boolean): boolean => {
+   *  The row shows it at once; the sheet is built off the main thread. Resolves
+   *  false when it could not start: the model has no body under it. */
+  const clothAsk = useRef(0)
+  const setMaterialCloth = useCallback(async (id: string, material: string, on: boolean): Promise<boolean> => {
     const engine = engineRef.current
     if (!engine) return false
+    const show = (cloth: string[]) =>
+      setModels((prev) =>
+        prev.map((m) => {
+          if (m.id !== id) return m
+          const row: EngineModelInfo = { ...m, cloth }
+          if (!cloth.length) delete row.cloth
+          return row
+        }),
+      )
     const before = modelsRef.current.find((m) => m.id === id)?.cloth ?? []
-    const worn = wearCloth(engine, id, on ? [...before.filter((n) => n !== material), material] : before.filter((n) => n !== material))
-    setModels((prev) =>
-      prev.map((m) => {
-        if (m.id !== id) return m
-        const row: EngineModelInfo = { ...m, cloth: worn }
-        if (!worn.length) delete row.cloth
-        return row
-      }),
-    )
+    const want = on ? [...before.filter((n) => n !== material), material] : before.filter((n) => n !== material)
+    const ask = ++clothAsk.current
+    show(want)
+    modelsRef.current = modelsRef.current.map((m) => (m.id === id ? { ...m, cloth: want } : m))
+    const worn = await wearCloth(engine, id, want)
+    // a later switch has the last word on the row
+    if (ask !== clothAsk.current) return true
+    show(worn)
     return !on || worn.includes(material)
   }, [])
 

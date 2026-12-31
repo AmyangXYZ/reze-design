@@ -772,8 +772,11 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
       const normals = await loadModelNormals(engine, entry.model.id, entry.normals, bundle)
       if (stale()) return
       if (normals) info.normals = normals
-      const cloth = wearCloth(engine, entry.model.id, entry.cloth)
-      if (cloth.length) info.cloth = cloth
+      // The sheet is built while the scene goes on loading; the document's list is what the model wears.
+      if (entry.cloth?.length) {
+        info.cloth = entry.cloth
+        void wearCloth(engine, entry.model.id, entry.cloth)
+      }
       const modelGroups = withSpecialGroups(
         docGroups ?? autoGroups ?? [],
         // The character seeds go to whatever has a head — a prop that is a second

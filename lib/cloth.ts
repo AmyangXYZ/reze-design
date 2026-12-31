@@ -25,19 +25,20 @@ export function clothBody(materials: readonly string[], worn: readonly string[])
 }
 
 /** `materials` of model `id` simulated as cloth, and nothing else of it: one
- *  sheet, joined where the materials meet. Returns the ones simulated: a
- *  material the model no longer has is left out, and with no body under them
- *  the cloth is left as it was. */
-export function wearCloth(engine: Engine, id: string, materials: readonly string[] | undefined): string[] {
+ *  sheet, joined where the materials meet, built off the main thread. Resolves
+ *  to the ones simulated once it has started: a material the model no longer
+ *  has is left out, and with no body under them the cloth is left as it was. */
+export async function wearCloth(engine: Engine, id: string, materials: readonly string[] | undefined): Promise<string[]> {
   const all = engine.getModel(id)?.getMaterials().map((m) => m.name) ?? []
   const want = (materials ?? []).filter((name) => all.includes(name))
-  const on = engine.getCloth(id).map((c) => c.material)
-  if (want.length === on.length && want.every((name) => on.includes(name))) return on
+  const worn = () => engine.getCloth(id).map((c) => c.material)
   if (!want.length) {
     engine.clearCloth(id)
     return []
   }
+  const on = worn()
+  if (want.length === on.length && want.every((name) => on.includes(name))) return on
   const body = clothBody(all, want)
-  if (!body.length || !engine.setCloth(id, want, body)) return on
-  return engine.getCloth(id).map((c) => c.material)
+  if (body.length) await engine.setCloth(id, want, body)
+  return worn()
 }
