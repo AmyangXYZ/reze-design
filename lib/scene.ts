@@ -11,6 +11,7 @@ import {
   DEFAULT_GRAIN,
   DEFAULT_AO,
   DEFAULT_RIM,
+  DEFAULT_DISPERSION,
   DEFAULT_OUTLINE,
   DEFAULT_EYES, DEFAULT_JELLY, DEFAULT_EYE_HIGHLIGHT, DEFAULT_EYE_GLOW, DEFAULT_BLINK, DEFAULT_MOTION_BLUR, DEFAULT_PLAYBACK, playbackSpeedFrom, markersFrom, DEFAULT_PHYSICS,
   castSectionDoc,
@@ -1339,6 +1340,7 @@ export function parseSceneDoc(
         outline: { ...DEFAULT_OUTLINE, ...settings.outline },
         grain: { ...DEFAULT_GRAIN, ...settings.grain },
         rim: { ...DEFAULT_RIM, ...settings.rim },
+        dispersion: { ...DEFAULT_DISPERSION, ...settings.dispersion },
         ao: { ...DEFAULT_AO, ...settings.ao },
         // Likewise for the view transform: absent means the scene was authored
         // under the engine's old Filmic default, which is ACES today
@@ -2146,6 +2148,7 @@ function restored(base: Scene): Scene {
         audio: { ...base.state.settings.audio, ...audioFrom(settingsBase.audio) },
         grain: { ...base.state.settings.grain, ...settingsBase.grain },
         rim: { ...DEFAULT_RIM, ...base.state.settings.rim, ...settingsBase.rim },
+        dispersion: { ...DEFAULT_DISPERSION, ...base.state.settings.dispersion, ...settingsBase.dispersion },
         ao: { ...DEFAULT_AO, ...base.state.settings.ao, ...settingsBase.ao },
         background: { ...base.state.settings.background, ...settingsBase.background },
         grade: { ...base.state.settings.grade, ...settingsBase.grade },

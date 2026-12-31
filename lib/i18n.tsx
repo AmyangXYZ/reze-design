@@ -1099,6 +1099,8 @@ const en = {
       height: "Height",
       /** Sensor grain over the render. */
       grain: "Grain",
+      /** The lens pulling an edge's colours apart. */
+      dispersion: "Dispersion",
       /** Camera tilt off level, degrees. The orbit cannot express it. */
       roll: "Roll",
       scale: "Scale",
@@ -2372,6 +2374,7 @@ const zh: Dictionary = {
       reflectivity: "反射率",
       height: "高度",
       grain: "颗粒",
+      dispersion: "色散",
       roll: "倾斜",
       scale: "缩放",
       size: "尺寸",

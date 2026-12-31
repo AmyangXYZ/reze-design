@@ -101,6 +101,10 @@ export const SETTINGS_FIELDS: Record<string, { about: string; fields: Record<str
       color: { kind: "color", about: "Rim colour." },
     },
   },
+  dispersion: {
+    about: "Lens dispersion (chromatic aberration, 色散) over the finished frame: red and blue fringes on edges, growing toward the corners of the picture.",
+    fields: { amount: { kind: "number", min: 0, max: 1, about: "How far the colours pull apart: 0 is off, 0.25 a light fringe at the frame's edges, 1 a strong split." } },
+  },
   dof: {
     about: "Depth of field. Focus follows the character automatically.",
     fields: {

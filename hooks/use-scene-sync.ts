@@ -46,6 +46,7 @@ import {
   DEFAULT_EYE_GLOW,
   DEFAULT_AO,
   DEFAULT_RIM,
+  DEFAULT_DISPERSION,
   rimPower,
   type CastBlink,
   type CastEyes,
@@ -303,6 +304,9 @@ export function useSceneSync({
         power: rimPower(rim.width),
         color: hexToLinearVec3(rim.color),
       })
+    }
+    if (!p || p.settings.dispersion !== settings.dispersion) {
+      engine.setDispersion((settings.dispersion ?? DEFAULT_DISPERSION).amount)
     }
     if (!p || p.settings.ao !== settings.ao) {
       const ao = settings.ao ?? DEFAULT_AO

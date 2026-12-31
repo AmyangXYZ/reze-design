@@ -788,6 +788,7 @@ const DOCK_CONTROLS: {
   { id: "view-transform", en: "View transform", zh: "视图变换", row: "post", postTab: "tone", keywords: ["tonemap", "tone map", "soft", "neutral", "aces", "none", "filmic", "color management", "色调映射", "色彩管理"], value: (v) => TRANSFORM_LABEL[v.settings.view.transform] },
   { id: "exposure", en: "Exposure", zh: "曝光", row: "post", postTab: "tone", keywords: ["brightness", "ev", "亮度"], value: (v) => dec2(v.settings.view.exposure) },
   { id: "grain", en: "Grain", zh: "颗粒", row: "post", postTab: "tone", keywords: ["noise", "film", "sensor", "噪点", "颗粒"], value: (v) => dec2(v.settings.grain.amount) },
+  { id: "dispersion", en: "Dispersion", zh: "色散", row: "post", postTab: "tone", keywords: ["chromatic aberration", "fringe", "rgb split", "lens", "色差", "色散"], value: (v) => dec2(v.settings.dispersion.amount) },
   { id: "bloom-intensity", en: "Bloom intensity", zh: "泛光强度", row: "post", postTab: "bloom", keywords: ["glow", "辉光"], value: (v) => v.settings.bloom.intensity.toFixed(3) },
   { id: "bloom-threshold", en: "Bloom threshold", zh: "泛光阈值", row: "post", postTab: "bloom", keywords: ["cutoff"], value: (v) => dec2(v.settings.bloom.threshold) },
   { id: "bloom-spread", en: "Bloom spread", zh: "泛光扩散", row: "post", postTab: "bloom", keywords: ["scatter", "radius", "半径"], value: (v) => dec2(v.settings.bloom.scatter) },
@@ -12210,6 +12211,16 @@ function Lab() {
                           max={1}
                           step={0.01}
                           onChange={(v) => patch("grain", { amount: v })}
+                          fmt={(v) => v.toFixed(2)}
+                        />
+                        {/* The lens: over the whole finished frame, backdrop and effects included. */}
+                        <SliderRow
+                          label={t.lab.ctl.dispersion}
+                          value={settings.dispersion.amount}
+                          min={0}
+                          max={1}
+                          step={0.01}
+                          onChange={(v) => patch("dispersion", { amount: v })}
                           fmt={(v) => v.toFixed(2)}
                         />
                       </TabsContent>
