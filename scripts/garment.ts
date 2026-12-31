@@ -3,7 +3,9 @@
 // Marvelous Designer (or any cloth tool) drapes a garment over an avatar and
 // exports it as an OBJ: metres, Y up, in the avatar's own place. `dress` joins
 // that OBJ to the body's PMX as one material, its bone weights copied from the
-// body surface nearest each vertex, so it follows the skeleton. It has no
+// body surface nearest each vertex, so it follows the skeleton. Trim that is
+// its own mesh (buttons, bows, straps) takes the weights of the panel it lies
+// on, so it moves with that cloth. It has no
 // physics bones: in the editor, the material's shirt button simulates it as
 // cloth (lib/cloth.ts).
 //
@@ -78,6 +80,148 @@ async function tiles(paths: string[]): Promise<{ data: Buffer; width: number; he
   return { data, width: w * paths.length, height: h }
 }
 
+/** A piece this small against the garment's largest is trim when it lies on a panel. */
+const PANEL = 1 / 8
+/** Lying on a panel: every vertex within this of it, 4 cm. */
+const LIE = 0.04 * M
+/** A piece no longer than this moves as one, 3 cm: a button, a buckle, a bead. */
+const RIGID = 0.03 * M
+
+/**
+ * Trim goes with the panel under it. A garment's pieces are its meshes joined
+ * along shared or coincident vertices. The panels are the largest piece and any
+ * at least PANEL of its area; they keep their weights from the body. A smaller
+ * piece lying on a panel (a button, a bow, a strap, a ruffle) takes the weights
+ * of the panel's point nearest it: one set for a RIGID piece, from its middle,
+ * and one for each vertex of a longer one. `rig` is rewritten in place.
+ */
+function trimOntoPanels(pos: number[], corners: [number, number][], rig: { bones: number[]; weights: number[] }[]) {
+  const PN = pos.length / 3
+  const piece = Int32Array.from({ length: PN }, (_, p) => p)
+  const pieceOf = (p: number) => { while (piece[p] !== p) p = piece[p] = piece[piece[p]]; return p }
+  const at = new Map<string, number>()
+  for (let p = 0; p < PN; p++) {
+    const k = `${pos[p * 3]},${pos[p * 3 + 1]},${pos[p * 3 + 2]}`
+    const q = at.get(k)
+    if (q === undefined) at.set(k, p)
+    else piece[p] = q
+  }
+  for (let i = 0; i < corners.length; i += 3) { const a = pieceOf(corners[i][0]); piece[pieceOf(corners[i + 1][0])] = a; piece[pieceOf(corners[i + 2][0])] = a }
+  const area = new Float64Array(PN)
+  for (let i = 0; i < corners.length; i += 3) {
+    const a = corners[i][0] * 3, b = corners[i + 1][0] * 3, c = corners[i + 2][0] * 3
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2]
+    const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2]
+    area[pieceOf(corners[i][0])] += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2
+  }
+  const largest = area.reduce((m, a) => Math.max(m, a), 0)
+  const isPanel = (p: number) => area[pieceOf(p)] >= largest * PANEL
+
+  // the panels' triangles, in a grid of 1 cm cells by where they reach
+  const CELL = 0.01 * M
+  const key = (i: number, j: number, k: number) => (Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(k, 83492791)) | 0
+  const grid = new Map<number, number[]>()
+  for (let t = 0; t < corners.length; t += 3) {
+    if (!isPanel(corners[t][0])) continue
+    const a = corners[t][0] * 3, b = corners[t + 1][0] * 3, c = corners[t + 2][0] * 3
+    const lo = [0, 1, 2].map((k) => Math.floor(Math.min(pos[a + k], pos[b + k], pos[c + k]) / CELL))
+    const hi = [0, 1, 2].map((k) => Math.floor(Math.max(pos[a + k], pos[b + k], pos[c + k]) / CELL))
+    for (let i = lo[0]; i <= hi[0]; i++) for (let j = lo[1]; j <= hi[1]; j++) for (let k = lo[2]; k <= hi[2]; k++) {
+      const g = key(i, j, k)
+      let list = grid.get(g)
+      if (!list) grid.set(g, (list = []))
+      list.push(t)
+    }
+  }
+  // the panel point nearest a point within `reach`: its triangle and its weights on the three corners
+  // (Ericson, Real-Time Collision Detection 5.1.5)
+  let hitT = -1, hitU = 0, hitV = 0
+  const nearest = (x: number, y: number, z: number, reach: number): number => {
+    hitT = -1
+    let best = Infinity
+    for (let r = 1; ; r *= 2) {
+      const ci = Math.floor(x / CELL), cj = Math.floor(y / CELL), ck = Math.floor(z / CELL)
+      for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) for (let k = ck - r; k <= ck + r; k++) {
+        const list = grid.get(key(i, j, k))
+        if (!list) continue
+        for (const t of list) {
+          const a = corners[t][0] * 3, b = corners[t + 1][0] * 3, c = corners[t + 2][0] * 3
+          const abx = pos[b] - pos[a], aby = pos[b + 1] - pos[a + 1], abz = pos[b + 2] - pos[a + 2]
+          const acx = pos[c] - pos[a], acy = pos[c + 1] - pos[a + 1], acz = pos[c + 2] - pos[a + 2]
+          const apx = x - pos[a], apy = y - pos[a + 1], apz = z - pos[a + 2]
+          const d1 = abx * apx + aby * apy + abz * apz, d2 = acx * apx + acy * apy + acz * apz
+          let u = 0, v = 0
+          if (!(d1 <= 0 && d2 <= 0)) {
+            const bpx = x - pos[b], bpy = y - pos[b + 1], bpz = z - pos[b + 2]
+            const d3 = abx * bpx + aby * bpy + abz * bpz, d4 = acx * bpx + acy * bpy + acz * bpz
+            const cpx = x - pos[c], cpy = y - pos[c + 1], cpz = z - pos[c + 2]
+            const d5 = abx * cpx + aby * cpy + abz * cpz, d6 = acx * cpx + acy * cpy + acz * cpz
+            const vc = d1 * d4 - d3 * d2, vb = d5 * d2 - d1 * d6, va = d3 * d6 - d5 * d4
+            if (d3 >= 0 && d4 <= d3) u = 1
+            else if (vc <= 0 && d1 >= 0 && d3 <= 0) u = d1 / (d1 - d3)
+            else if (d6 >= 0 && d5 <= d6) v = 1
+            else if (vb <= 0 && d2 >= 0 && d6 <= 0) v = d2 / (d2 - d6)
+            else if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { v = (d4 - d3) / (d4 - d3 + (d5 - d6)); u = 1 - v }
+            else { const den = va + vb + vc; if (den === 0) continue; u = vb / den; v = vc / den }
+          }
+          const ex = apx - abx * u - acx * v, ey = apy - aby * u - acy * v, ez = apz - abz * u - acz * v
+          const d = ex * ex + ey * ey + ez * ez
+          if (d < best) { best = d; hitT = t; hitU = u; hitV = v }
+        }
+      }
+      // every triangle within r cells' width has been seen
+      if (best <= (r * CELL) ** 2 || r * CELL >= reach) break
+    }
+    if (best > reach * reach) hitT = -1
+    return best
+  }
+  /** The weights at the last hit: its corners' own, blended, the four heaviest. */
+  const hitRig = () => {
+    const acc = new Map<number, number>()
+    const share = [1 - hitU - hitV, hitU, hitV]
+    for (let e = 0; e < 3; e++) {
+      const r = rig[corners[hitT + e][0]]
+      for (let k = 0; k < 4; k++) if (r.weights[k] > 0 && share[e] > 0) acc.set(r.bones[k], (acc.get(r.bones[k]) ?? 0) + r.weights[k] * share[e])
+    }
+    const top = [...acc].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 4), sum = top.reduce((t, e) => t + e[1], 0)
+    while (top.length < 4) top.push([0, 0])
+    return { bones: top.map((e) => e[0]), weights: top.map((e) => e[1] / sum) }
+  }
+
+  const members = new Map<number, number[]>()
+  for (let p = 0; p < PN; p++) {
+    if (isPanel(p)) continue
+    const r = pieceOf(p)
+    let list = members.get(r)
+    if (!list) members.set(r, (list = []))
+    list.push(p)
+  }
+  // read every piece against the panels' own weights before any is rewritten
+  const next = new Map<number, { bones: number[]; weights: number[] }>()
+  let pieces = 0, rigid = 0
+  for (const list of members.values()) {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], mid = [0, 0, 0]
+    const own: { bones: number[]; weights: number[] }[] = []
+    let lies = true
+    for (const p of list) {
+      for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pos[p * 3 + k]); hi[k] = Math.max(hi[k], pos[p * 3 + k]); mid[k] += pos[p * 3 + k] / list.length }
+      nearest(pos[p * 3], pos[p * 3 + 1], pos[p * 3 + 2], LIE)
+      if (hitT < 0) { lies = false; break }
+      own.push(hitRig())
+    }
+    if (!lies) continue
+    pieces++
+    if (Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) <= RIGID) {
+      nearest(mid[0], mid[1], mid[2], LIE + RIGID)
+      const one = hitT < 0 ? own[0] : hitRig()
+      for (const p of list) next.set(p, one)
+      rigid++
+    } else list.forEach((p, i) => next.set(p, own[i]))
+  }
+  for (const [p, r] of next) rig[p] = r
+  return { pieces, rigid, vertices: next.size }
+}
+
 async function dress(bodyPath: string, objPath: string, outPath: string, opt: Record<string, string>) {
   const matName = opt.name ?? "garment_cloth"
   const BODY = new RegExp(opt.body ?? "skin|皮肤|肌|内衣|underwear|stocking|袜", "i")
@@ -147,6 +291,8 @@ async function dress(bodyPath: string, objPath: string, outPath: string, opt: Re
     while (top.length < 4) top.push([0, 0])
     rig.push({ bones: top.map((e) => e[0]), weights: top.map((e) => e[1] / sum) })
   }
+
+  const trim = trimOntoPanels(pos, corners, rig)
 
   for (let p = 0; p < PN; p++) { const l = Math.hypot(nor[p * 3], nor[p * 3 + 1], nor[p * 3 + 2]) || 1; for (let k = 0; k < 3; k++) nor[p * 3 + k] /= l }
   // which way is out: away from the garment's own middle at that height
@@ -227,6 +373,7 @@ async function dress(bodyPath: string, objPath: string, outPath: string, opt: Re
   writeFileSync(outPath, Buffer.from(writePmxDocument(doc)))
   console.log(
     `${outPath}: "${matName}" ${vid.size} vertices, ${add.length / 3} triangles; weights from ${src.length} body vertices, the furthest garment vertex ${(far / M * 100).toFixed(1)} cm off the body` +
+      (trim.pieces ? `; ${trim.pieces} trim pieces (${trim.rigid} rigid), ${trim.vertices} vertices weighted from the panel under them` : "") +
       (normal.length ? `; normal map at textures/${matName}_normal.png` : ""),
   )
 }
