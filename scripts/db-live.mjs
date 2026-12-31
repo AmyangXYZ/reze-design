@@ -66,14 +66,18 @@ if (!cmd) {
   process.on("SIGINT", () => tunnel.kill())
 } else {
   console.log(`── LIVE database: ${[cmd, ...args].join(" ")}`)
-  const child = spawn(cmd, args, {
-    stdio: "inherit",
-    env: { ...process.env, DATABASE_URL: LIVE_DATABASE_URL },
-    shell: process.platform === "win32",
-  })
+  const env = { ...process.env, DATABASE_URL: LIVE_DATABASE_URL }
+  // node runs as this very node, no shell; anything else (npm is npm.cmd on
+  // Windows) through the shell, as one line, as typed.
+  const child =
+    cmd === "node"
+      ? spawn(process.execPath, args, { stdio: "inherit", env })
+      : spawn([cmd, ...args].join(" "), { stdio: "inherit", env, shell: true })
   child.on("exit", async (code) => {
-    tunnel.kill()
     if (code === 0) await refreshLive()
-    process.exit(code ?? 1)
+    // Let node end by itself once the tunnel has gone: exiting while its
+    // handle is still closing trips an assertion in libuv on Windows.
+    process.exitCode = code ?? 1
+    tunnel.kill()
   })
 }

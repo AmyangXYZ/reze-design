@@ -37,6 +37,7 @@ import {
   type StageReflectionProbe,
   type StagePixelFilter,
 } from "@/lib/scene-settings"
+import { sceneAspectFrom } from "@/lib/aspect"
 import { mediaLightOf, type MediaLight } from "@/lib/media-light"
 import { storageKey } from "@/lib/storage"
 import { upgradeAssetsDoc, type V1SceneDoc } from "@/lib/scene-upgrade"
@@ -1329,6 +1330,8 @@ export function parseSceneDoc(
       // already looked.
       settings: {
         ...settings,
+        // Only a known ratio; anything else (and absent) is Fit.
+        aspect: sceneAspectFrom(settings.aspect),
         physics: { ...DEFAULT_PHYSICS, ...settings.physics },
         motionBlur: { ...DEFAULT_MOTION_BLUR, ...settings.motionBlur },
         playback: { speed: playbackSpeedFrom(settings.playback?.speed ?? DEFAULT_PLAYBACK.speed) },
@@ -2124,6 +2127,7 @@ function restored(base: Scene): Scene {
       // document, and more likely to be old.
       lights: stored?.lights ? lightsFromDoc(stored.lights) : base.state.lights,
       settings: {
+        aspect: sceneAspectFrom("aspect" in settingsBase ? settingsBase.aspect : base.state.settings.aspect),
         world: { ...base.state.settings.world, ...settingsBase.world },
         // THE SWITCH MOVED FROM THE GROUND TO THE SUN, and a document written
         // before it moved keeps its answer. Read once here, where a document

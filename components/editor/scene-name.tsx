@@ -80,9 +80,17 @@ export function SceneName({
   return (
     <span
       onDoubleClick={() => setEditing(true)}
-      className={cn(box, className, "cursor-text truncate border-transparent", display ? "block text-foreground" : "text-muted-foreground")}
+      className={cn(
+        box,
+        className,
+        "cursor-text truncate border-transparent",
+        display ? "block text-foreground" : "text-muted-foreground",
+        // An empty name keeps its line and a width to double-click, so the
+        // facts under it never jump up.
+        !name && "min-w-24",
+      )}
     >
-      {name}
+      {name || "\u00a0"}
     </span>
   )
 }

@@ -101,13 +101,14 @@ import { useLeaving } from "@/hooks/use-leaving"
 import { DROP_BOUND, useFileDrop, useRefuseStrayDrops } from "@/hooks/use-file-drop"
 import { FileDropArea } from "@/components/editor/file-drop-area"
 import { WORDMARK } from "@/components/wordmark"
-import { FpsReadout } from "@/components/scene/fps-readout"
 import { SCROLL_FADE, scrollFade, softScrollFade, useScrollFade } from "@/components/editor/scroll-fade"
 import { prefetchLibraryStats } from "@/hooks/use-library-stats"
 import { AnimPlayer, type Scrub } from "@/components/scene/anim-player"
 import { MaterialsPanel } from "@/components/scene/material-sidebar"
 import { MaterialSphereIcon } from "@/components/scene/slot-icons"
 import { exportDims, RenderPanel } from "@/components/editor/render-panel"
+import { AspectMenu } from "@/components/editor/aspect-menu"
+import { aspectRatio, frameDims, type SceneAspect } from "@/lib/aspect"
 import { CommandPalette } from "@/components/editor/command-palette"
 import { RECENT_DEPTH, type PaletteItem, type SceneGap } from "@/lib/command-search"
 import { SceneName } from "@/components/editor/scene-name"
@@ -3166,14 +3167,28 @@ function Lab() {
    * Now the canvas becomes the box. What you are looking at IS the export,
    * at the export's aspect, and the area around it is simply the editor.
    */
-  // Publishing frames the scene too, at a cover's shape (16:9, as a video's
-  // and the gallery's), so the shot being published is the one looked at.
+  // Publishing frames the scene too, at the scene's own ratio (Fit as a
+  // cover's 16:9), so the shot being published is the one looked at, and the
+  // cover is captured at that shape.
   // Export states its own frame a render after it opens; until it does (coming
   // from publish, say) the frame on screen holds, so the picture eases from one
   // frame to the other and never springs back to the window between them.
+  // Otherwise the scene's own frame (settings.aspect) holds the canvas at its
+  // ratio all the time; Fit leaves it the window, except with Export open,
+  // where the window's shape is drawn inside the band like any other frame.
+  const fitAspect = framing.frameVp ? framing.frameVp.w / framing.frameVp.h : 16 / 9
+  const sceneAspect = settings.aspect ? aspectRatio(settings.aspect) : null
   const shownFrame =
     framing.activeFrame ??
-    (shareOpen || exportOpen ? { aspect: 16 / 9, watermark: null } : framing.keptFrame && { aspect: framing.keptFrame.aspect, watermark: null })
+    (shareOpen
+      ? { aspect: sceneAspect ?? 16 / 9, watermark: null }
+      : exportOpen
+        ? { aspect: sceneAspect ?? fitAspect, watermark: null }
+        : sceneAspect !== null
+          ? { aspect: sceneAspect, watermark: null }
+          : null)
+  /** The scene's frame, from the top row: undoable and saved like any setting. */
+  const setSceneAspect = useCallback((a: SceneAspect | undefined) => setSettings((s) => ({ ...s, aspect: a })), [])
   const framed = shownFrame !== null
   const frameRect =
     shownFrame && framing.frameVp
@@ -3711,7 +3726,7 @@ function Lab() {
   // is skipped because construction already applied these exact values (and a
   // redundant setSun dirties the shadow map for a full extra pass).
   const patch = useCallback(
-    <K extends keyof SceneSettings>(key: K, part: Partial<SceneSettings[K]>) =>
+    <K extends Exclude<keyof SceneSettings, "aspect">>(key: K, part: Partial<SceneSettings[K]>) =>
       setSettings((s2) => {
         const next = { ...(key === "fill" ? NO_FILL : undefined), ...s2[key], ...part }
         // A hand on the sun, the world or the fill makes it the scene's own: the
@@ -4016,7 +4031,7 @@ function Lab() {
   // never leaves this device until it is published, and publishing is where an
   // account becomes the answer.
   const { data: authSession } = useSession()
-  const online = useOnline(!!authSession)
+  const online = useOnline()
   const authorName = authSession?.user.username ?? t.effectLibrary.you
   // Fetch the published rows BEFORE a library is opened, not when one is.
   // Everyone's rows need no session, so they start at once; yours (private
@@ -7463,6 +7478,8 @@ function Lab() {
         patchCastEyes(castIdList, section, part as Partial<CastEyeSections[typeof section]>)
         return
       }
+      // The frame is a value, not a section: the top row sets it.
+      if (section === "aspect") return
       patch(section, part as Partial<SceneSettings[typeof section]>)
     },
     camera,
@@ -7562,7 +7579,7 @@ function Lab() {
     },
     backdrop: shotBackdrop,
     backgroundColor: settings.background.color,
-    aspect: framing.activeFrame?.aspect ?? framing.keptFrame?.aspect ?? 16 / 9,
+    aspect: framing.activeFrame?.aspect ?? sceneAspect ?? 16 / 9,
     defaults: (({ state }) => ({
       settings: state.settings,
       camera: state.camera,
@@ -8293,7 +8310,8 @@ function Lab() {
     const engine = engineRef.current
     const canvas = canvasRef.current
     if (!engine || !canvas) throw new Error("no engine")
-    const [width, height] = [3840, 2160]
+    // At the scene's frame, as Share shows it; Fit is a cover's 16:9.
+    const [width, height] = frameDims(settings.aspect ?? "16:9", "4k", 16 / 9)
     await rasterLyricsAt(height)
     try {
       return await captureStill({
@@ -9028,8 +9046,8 @@ function Lab() {
         if (v) setExportedOnce(true)
       }}
       onFramePreviewChange={framing.handleFramePreview}
-      keptFrame={framing.keptFrame}
-      onKeptFrameChange={framing.setKeptFrame}
+      aspect={settings.aspect}
+      fitAspect={fitAspect}
       onProgressChange={setExportProgress}
       rasterLyricsAt={rasterLyricsAt}
       // Only the MOVING ones: a still card is already in its texture and
@@ -9313,7 +9331,7 @@ function Lab() {
       {mounted && (
         // Type on the canvas, so its buttons wear the cover's look.
         <Cover>
-        <div data-edge="top" data-ink-zone className="dock-backing pointer-events-none absolute top-5 right-6 left-7 flex items-start gap-2">
+        <div data-edge="top" data-ink-zone className="dock-backing pointer-events-none absolute top-5 right-7 left-7 flex items-start gap-2">
           {/* The cover's top row: the wordmark (it is the file menu) and the
               ways out on the left, Export and Share on the right. */}
           <div className="cover-type pointer-events-auto flex h-8 items-center gap-7 text-xs">
@@ -9374,21 +9392,9 @@ function Lab() {
             <AccountButton onOpenLibrary={openForAccount}>
               {() => (
             <div className="pointer-events-auto flex h-8 shrink-0 items-center gap-2">
-              {/* The frame rate, by the export it bears on. */}
-              {!exportOpen && !shareOpen && !framing.exporting && <FpsReadout engineRef={engineRef} />}
-              {/* A kept frame names its ratio beside the export's door, and
-                  lets the frame go when clicked. */}
-              {mounted && framing.keptFrame && !exportOpen && !framing.exporting && (
-                <Button
-                  variant="bare"
-                  onClick={() => framing.setKeptFrame(null)}
-                  title={t.render.releaseFrame}
-                  aria-label={t.render.releaseFrame}
-                  className="ml-3 flex h-8 items-center font-mono text-xs text-foreground tabular-nums"
-                >
-                  {framing.keptFrame.label}
-                </Button>
-              )}
+              {/* The scene's frame: Fit or a ratio, saved with the scene. The
+                  row's left end, so its changing width moves nothing. */}
+              <AspectMenu aspect={settings.aspect} onChange={setSceneAspect} disabled={framing.exporting} />
               {/* The finished file is first class, so its door stands beside
                   Share at all times; a running export reports here. */}
               <Button
@@ -9397,7 +9403,7 @@ function Lab() {
                 className="ml-3 flex h-8 items-center gap-2 text-xs text-foreground"
               >
                 {framing.exporting && <span className="size-1.5 animate-pulse rounded-full bg-red-400" />}
-                {framing.exporting ? t.lab.exporting : <Slot text={t.lab.exportPanel} mark={dictionaries.en.lab.exportPanel} end />}
+                {framing.exporting ? t.lab.exporting : t.lab.exportPanel}
                 {framing.exporting && (
                   <span className="min-w-[4ch] text-right font-mono text-2xs tabular-nums">{exportPct !== null ? `${exportPct}%` : "…"}</span>
                 )}
@@ -9410,12 +9416,12 @@ function Lab() {
                 </Button>
               )}
               <Button
-                size="sm"
+                variant="bare"
                 onClick={openShare}
                 aria-label={t.lab.share}
-                className="ml-3 h-8 shrink-0 rounded-none bg-transparent px-0 text-xs font-normal text-foreground hover:bg-transparent"
+                className="ml-3 flex h-8 shrink-0 items-center text-xs text-foreground"
               >
-                <Slot text={t.lab.share} mark={dictionaries.en.lab.share} end />
+                {t.lab.share}
               </Button>
             </div>
               )}
@@ -11430,7 +11436,7 @@ function Lab() {
                                     sizeLabel={t.lab.ctl.size}
                                     insertLabel={t.lab.timeline.keyAll}
                                     onInsertKeys={() => keyAllLayer(o.id)}
-                                    outHeight={exportDims()[1]}
+                                    outHeight={exportDims(settings.aspect, fitAspect)[1]}
                                     frameNow={playheadFrame}
                                     onUpdate={(patch) => updateOverlay(o.id, patch)}
                                     onPreview={(patch) => overlayPreview.current?.(o.id, patch)}
@@ -13222,7 +13228,7 @@ function Lab() {
       )}
       {/* How many accounts have the editor open now, where the frame rate
           used to sit. Later the door to the live chat: give it onOpen. */}
-      {mounted && !exportOpen && !shareOpen && !framing.exporting && <OnlineCount online={online} />}
+      {mounted && <OnlineCount online={online} />}
 
       {/* ── Art director ──
           MOUNTED while closed, like export: closing the panel mid-request must
@@ -13234,11 +13240,14 @@ function Lab() {
         <aside
           data-edge="right"
           className={cn(
-            "cover-type dock-backing absolute top-[5.75rem] right-7 bottom-[10.25rem] flex flex-col pl-6 text-xs",
+            // Its rows carry their own 1rem inset, so the column sits a rem
+            // further out on both sides (right-3, pl-2): the type then stands
+            // 24px off the divider and 28px off the edge, as a library dock's.
+            "cover-type dock-backing absolute top-[5.75rem] right-3 bottom-[10.25rem] flex flex-col pl-2 text-xs",
             "transition-[opacity,translate,visibility] duration-233 ease-[cubic-bezier(0.32,0.72,0,1)]",
             !agentOpen && "invisible translate-x-2 opacity-0",
           )}
-          style={{ zIndex: agentZ.z, width: agentWidth }}
+          style={{ zIndex: agentZ.z, width: agentWidth + 16 }}
           onPointerDownCapture={agentZ.onPointerDownCapture}
           onFocusCapture={agentZ.onFocusCapture}
         >
