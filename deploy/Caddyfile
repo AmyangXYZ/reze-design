@@ -6,7 +6,8 @@
 }
 
 :80 {
-	# The test host stays out of search results.
+	# The temporary hostname for the box's first check (before reze.design moves
+	# over) stays out of search results.
 	@test host dev.reze.design
 	header @test X-Robots-Tag "noindex, nofollow"
 

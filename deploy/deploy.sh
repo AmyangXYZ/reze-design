@@ -6,27 +6,18 @@
 # Run by GitHub Actions as the `deploy` user, whose one key in
 # ~deploy/.ssh/authorized_keys is pinned to this script:
 #   command="/srv/reze/deploy.sh",no-port-forwarding,no-agent-forwarding,no-pty,no-X11-forwarding ssh-ed25519 AAAA… github-deploy
-# so "<sha>" or "dev <sha>" arrives as SSH_ORIGINAL_COMMAND. By hand:
-# ./deploy.sh <sha>, or ./deploy.sh dev <sha>.
+# so the sha arrives as SSH_ORIGINAL_COMMAND. By hand: ./deploy.sh <sha>.
 #
 # Needs: docker compose, the docker-rollout plugin, and `docker login ghcr.io`
 # done once for the deploy user (a token that can only read packages).
 
 set -euo pipefail
 
-# "<sha>" deploys production (/srv/reze), "dev <sha>" staging (/srv/reze-dev,
-# dev.reze.design). Both stacks keep their own copy of this script; the
-# deploy key's forced command is production's, which hands staging over.
-read -r -a ARGS <<< "${*:-${SSH_ORIGINAL_COMMAND:-}}"
-if [ "${ARGS[0]:-}" = dev ]; then
-  cd /srv/reze-dev
-  SHA="${ARGS[1]:-}"
-else
-  cd "$(dirname "$0")"
-  SHA="${ARGS[0]:-}"
-fi
+cd "$(dirname "$0")"
+
+SHA="${1:-${SSH_ORIGINAL_COMMAND:-}}"
 if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
-  echo "usage: deploy.sh [dev] <full 40-character commit sha>" >&2
+  echo "usage: deploy.sh <full 40-character commit sha>" >&2
   exit 2
 fi
 
@@ -36,8 +27,8 @@ flock -n 9 || { echo "another deploy is running" >&2; exit 1; }
 # compose reads IMAGE and TAG from .env, so a restart or reboot keeps this one.
 IMAGE="ghcr.io/amyangxyz/reze-design"
 PREV="$(sed -n 's/^TAG=//p' .env 2>/dev/null || true)"
-# Only IMAGE and TAG change: the rest of .env (STACK, the ports, PGDATA_DIR)
-# is the stack's own and must survive every deploy.
+# Only IMAGE and TAG change: the rest of .env (PGDATA_DIR, HTTP_BIND) is the
+# box's own and must survive every deploy.
 set_tag() {
   { grep -Ev '^(IMAGE|TAG)=' .env 2>/dev/null || true; printf 'IMAGE=%s\nTAG=%s\n' "$IMAGE" "$1"; } > .env.next
   mv .env.next .env

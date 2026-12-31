@@ -22,17 +22,20 @@ session that wrote this. Every fact below was checked against the repo at
   a deploy under load (580 of 580 requests answered).
 - **Access:** the website only through the Cloudflare tunnel (no ports). SSH
   on 22, keys only, with fail2ban. **No Cloudflare Access** anywhere.
-- **`dev` branch → `dev.reze.design`, `main` → `reze.design`.** Staging is a
-  second stack on the same box (`/srv/reze-dev`: its own Postgres with a copy
-  of the data, proxy and tunnel), public and behaving as the normal site,
-  `noindex` only. First it tests the deploy mechanics (push a version bump,
-  watch it go live, roll back); then it stays on as staging for the community
-  features, which ship by merging `dev` into main. No OAuth changes: logins
-  aren't under test. Its data is a copy and can be refreshed at any time.
-  Needs `https://dev.reze.design` in the R2 bucket's CORS.
+- **One stack, one tunnel, production only.** Features are built on the
+  `dev` branch and tried on a laptop with the same Compose stack and a
+  restored backup; they ship by merging `dev` into main. No staging site.
+- **The box's first check:** the tunnel gets a temporary public hostname
+  (`dev.reze.design` → `http://caddy:80`, `noindex`) for about an hour, to
+  try `setup.sh`, the GitHub deploy, a rollback and the backup upload while
+  reze.design stays on Vercel. Then `reze.design` is added to the same tunnel
+  (the switch) and the temporary one removed. No OAuth changes; the R2 CORS
+  rule needs `https://dev.reze.design` for that hour.
+- **Online count:** by account only (one per signed-in person, however many
+  tabs or browsers), from heartbeats; anonymous visitors not counted.
 - **Deploys:** `.github/workflows/deploy.yml` builds `ghcr.io/amyangxyz/reze-design:<sha>`
-  on every push to main or dev, and deploys main to production and dev to
-  staging once `DEPLOY_ENABLED=true`. Every
+  on every push to main or dev, and deploys main once `DEPLOY_ENABLED=true`.
+  A rollback is a hand run from main with an older sha. Every
   build's `/_next/static` is kept on the box for 30 days (Caddy serves it
   first), so old tabs keep working, as on Vercel.
 - **Backups:** `deploy/backup.sh` nightly (age-encrypted `pg_dump` to an R2

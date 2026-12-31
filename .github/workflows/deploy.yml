@@ -1,7 +1,8 @@
-# Every push to main or dev becomes an image on ghcr.io, and (once the box
-# exists) a deploy with no dropped request: main to reze.design, dev to
-# dev.reze.design (staging, its own copy of the data). Rollback: run this
-# workflow by hand with an older commit's sha; its image is still on ghcr.io.
+# Every push to main or dev becomes an image on ghcr.io (so dev proves it still
+# builds), and a push to main (once the box exists) a deploy to reze.design
+# with no dropped request. Features are tried on a laptop with the same
+# Compose stack (deploy/compose.yml). Rollback: run this workflow by hand
+# with an older commit's sha; its image is still on ghcr.io.
 #
 # Off until the box is ready: the deploy job runs only when the repository
 # variable DEPLOY_ENABLED is "true". The image is built either way, which also
@@ -24,18 +25,13 @@ on:
     branches: [main, dev]
   workflow_dispatch:
     inputs:
-      target:
-        description: "Where to deploy"
-        type: choice
-        options: [dev, production]
-        default: dev
       sha:
         description: "Commit to deploy (an image must exist for it). Empty: this run's commit."
         required: false
 
-# One deploy at a time per site; a newer push waits for the one running.
+# One deploy at a time; a newer push waits for the one running.
 concurrency:
-  group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.ref_name == 'main' && 'production' || 'dev') }}
+  group: deploy-${{ github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -82,7 +78,8 @@ jobs:
     needs: [check, image]
     # `always()` so a rollback (no image job) still runs; then only when both
     # jobs that did run passed.
-    if: always() && vars.DEPLOY_ENABLED == 'true' && needs.check.result == 'success' && (needs.image.result == 'success' || needs.image.result == 'skipped')
+    # main only: a dev push stops at the image.
+    if: always() && github.ref_name == 'main' && vars.DEPLOY_ENABLED == 'true' && needs.check.result == 'success' && (needs.image.result == 'success' || needs.image.result == 'skipped')
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -98,10 +95,7 @@ jobs:
         env:
           HOST: ${{ secrets.DEPLOY_SSH_HOST }}
           SHA: ${{ inputs.sha || github.sha }}
-          # main → production; dev, or a hand-run aimed at dev → staging.
-          TARGET: ${{ github.event_name == 'workflow_dispatch' && inputs.target || (github.ref_name == 'main' && 'production' || 'dev') }}
         # The box's authorized_keys pins this key to deploy.sh: the only thing
         # it can do is deploy the sha it is sent.
         run: |
-          if [ "$TARGET" = production ]; then ARGS="$SHA"; else ARGS="dev $SHA"; fi
-          ssh -i ~/.ssh/deploy -o StrictHostKeyChecking=yes "deploy@$HOST" "$ARGS"
+          ssh -i ~/.ssh/deploy -o StrictHostKeyChecking=yes "deploy@$HOST" "$SHA"

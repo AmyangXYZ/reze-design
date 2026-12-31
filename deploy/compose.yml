@@ -10,10 +10,7 @@
 # Secrets live beside this file in app.env, db.env and cloudflared.env (mode
 # 600, never committed; see *.env.example).
 
-# One file, two stacks on the box: production (/srv/reze, STACK=reze) and
-# staging for dev.reze.design (/srv/reze-dev, STACK=reze-dev), each with its
-# own database, proxy and tunnel. Their .env sets the name and the ports.
-name: ${STACK:-reze}
+name: reze
 
 x-logs: &logs
   logging:
@@ -29,7 +26,7 @@ services:
       # A named volume on a laptop; PGDATA_DIR=/srv/reze/pgdata on the box.
       - ${PGDATA_DIR:-pgdata}:/var/lib/postgresql/data
     # Only on the machine itself, for an SSH tunnel (ssh -L 5433:127.0.0.1:5432).
-    ports: ["${DB_BIND:-127.0.0.1:5432}:5432"]
+    ports: ["127.0.0.1:5432:5432"]
     shm_size: 256mb
     command: ["postgres", "-c", "shared_buffers=256MB", "-c", "max_connections=40"]
     healthcheck:
@@ -79,6 +76,8 @@ services:
     depends_on: [app]
     <<: *logs
 
+  # The only way in from the internet: it dials out to Cloudflare and carries
+  # the site's hostnames back to Caddy (public hostname service: http://caddy:80).
   cloudflared:
     profiles: [box]
     # Pin to the version the box first pulls.
