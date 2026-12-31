@@ -17,7 +17,7 @@ session that wrote this. Every fact below was checked against the repo at
   **Seattle**. Measured: China visitors land on Cloudflare's SEA and SJC.
   Ubuntu 24.04, automatic backups on.
 - **Shape:** Docker Compose by hand, no Coolify: db (Postgres 17), migrate,
-  app (Next standalone), Caddy, cloudflared. Built on branch `vps` in
+  app (Next standalone), Caddy, cloudflared. Built on branch `dev` in
   `deploy/`; tested on a laptop with production's 2026-12-31 data, including
   a deploy under load (580 of 580 requests answered).
 - **Access:** the website only through the Cloudflare tunnel (no ports). SSH
