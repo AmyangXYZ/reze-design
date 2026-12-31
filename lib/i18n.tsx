@@ -1968,7 +1968,7 @@ const zh: Dictionary = {
     showTimeline: "显示时间轴",
     hideTimeline: "隐藏时间轴",
     exporting: "渲染中",
-    online: (n: number) => `${n} 人正在做 MMD`,
+    online: (n: number) => `${n} 人正在MMD`,
     newGroup: "新建组",
     newGroupN: (n: number) => `新建组 ${n}`,
     whichModel: "选择一个模型",
