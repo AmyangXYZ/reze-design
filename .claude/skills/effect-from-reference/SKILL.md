@@ -125,7 +125,12 @@ one output folder that is overwritten each run.
    frames, aligned on the same moment. For a painting or photo, compare by
    numbers too (`analysis/paint-sky/cmp.py`: median colour, share of light
    pixels over the same crop).
-4. Say what was filmed and what was not. A version uploaded after the last
+4. **Film what the change could have broken, no more.** An easy edit (a
+   default, a constant, a colour, a label, a tag, the card's text) needs the
+   compile at most, not a new sheet; a changed shape or timing needs one
+   pass, not a light and a dark and a vertical one. Film fully for a first
+   cut, a reworked look, or when the user says it looks wrong.
+5. Say what was filmed and what was not. A version uploaded after the last
    filming is "not filmed", not "checked".
 
 ## 4. Hand it over
