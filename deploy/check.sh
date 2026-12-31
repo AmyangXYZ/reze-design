@@ -2,8 +2,8 @@
 # Every five minutes (cron): is the site answering, is the disk filling, did
 # last night's backup run? Mails the first admin through Resend when one turns
 # bad, at most once an hour per problem, and once when it is fine again.
-# An outside monitor (UptimeRobot on /api/health) covers the box itself going
-# down, which this can't report.
+# The box itself going down can't be reported from it: no outside monitor
+# is set up (the owner's choice for now).
 
 set -uo pipefail
 cd "$(dirname "$0")"

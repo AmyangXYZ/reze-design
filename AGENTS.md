@@ -177,6 +177,22 @@ the box: the only way to it is SSH with a key that is on the box.
   from `drizzle/`; a deploy never touches the data otherwise.
 - **Backups:** the box dumps nightly, encrypted, to the `reze-design-backup`
   R2 bucket (30-day lock). The key that opens them is not in the repo.
+- **A new machine:** clone, then copy the owner's env files (not in the repo):
+  `.env.local` and `deploy/{db.env,app.env,.env}`. Then `npm install`,
+  `docker compose -f deploy/compose.yml up -d db` and `npm run db:pull`. The
+  machine's SSH key must be on the box for db:pull and db:live.
+- **Box-side files** (`deploy/Caddyfile`, `compose.yml`, `setup.sh`,
+  `backup.sh`, `check.sh`) are not carried by a deploy, which only swaps the
+  image: copy a changed one to `/srv/reze` on the box by hand.
+
+# The scene's frame
+
+A scene's ratio is its own (`settings.aspect`, `lib/aspect.ts`; absent = Fit,
+the window's shape), picked on the cover's top row. The canvas holds it all
+the time; the export, Share's framing and its captured cover, and the scene
+viewer's letterbox all follow it (Share frames Fit as 16:9). Gallery cards
+still crop covers to 16:9: laying the gallery out by each scene's shape is
+the next step. Output sizes come from `frameDims`, never a table of their own.
 
 # The library: stock, community items, drafts
 

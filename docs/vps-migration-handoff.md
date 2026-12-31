@@ -1,5 +1,14 @@
 # Handoff: Reze Design onto a VPS, then the community
 
+> **Status, 2026-12-31: the move is DONE.** reze.design has run on the box since
+> 22:25 UTC. What is current lives in AGENTS.md ("The database and the box") and
+> `deploy/`; this file is the record of how it was planned and done. Since it
+> was written: no `dev.reze.design` (one stack; features are tried on a laptop),
+> no UptimeRobot (the box's own check mails the admin), the online count shipped
+> (1.11.1, everyone since 1.12.0), and scenes carry a frame ratio (1.12.0).
+> Left: Vercel down to Hobby and Neon to free now, both deleted with the
+> `_domainconnect` record around 2027-01-07; the community's counts (§8).
+
 The site moves off Vercel + Neon onto one Vultr VPS behind Cloudflare, tried
 first at `dev.reze.design`. Then come the community features (aspect-true
 covers, follows, views, comments, notifications) and the live layer (online

@@ -10,11 +10,6 @@
 }
 
 :80 {
-	# The temporary hostname for the box's first check (before reze.design moves
-	# over) stays out of search results.
-	@test host dev.reze.design
-	header @test X-Robots-Tag "noindex, nofollow"
-
 	# Every build's static files, kept together (deploy.sh adds each new
 	# build's and never removes a recent one): a tab opened before a deploy
 	# still finds the chunks it was built with, as on Vercel. A name no build
