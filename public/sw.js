@@ -89,7 +89,11 @@ async function networkFirst(req) {
 async function keptFirst(req) {
   const cache = await caches.open(APP)
   const kept = await cache.match(req)
-  if (kept) return kept
+  // A kept copy answers under the URL it was first asked for, and a worker
+  // takes its address from its script's response: every worker boots from one
+  // file and reads its chunks from its own `#params`. A fresh response takes
+  // the asker's URL.
+  if (kept) return new Response(kept.body, { status: kept.status, statusText: kept.statusText, headers: kept.headers })
   const res = await fetch(req)
   if (res.ok && res.status === 200) cache.put(req, res.clone()).catch(() => {})
   return res
