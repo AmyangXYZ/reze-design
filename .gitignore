@@ -72,3 +72,7 @@ scripts/.sealed-bundles.json
 
 # Local working files: renders, effect sources, scripts
 /design/
+
+# deploy: the real env files and the local database
+/deploy/*.env
+/deploy/static/

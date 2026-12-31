@@ -109,6 +109,11 @@ export const auth = betterAuth({
   // days: it is extended only on a database read, which now comes weekly, so
   // a session as short as the cookie would sign active people out. A ban or a
   // revoked session reaches an open tab when that cookie expires.
+  // Which request header names the visitor, for the per-network code limit.
+  // Behind Cloudflare that is `cf-connecting-ip` (CLIENT_IP_HEADER on the
+  // server): the first X-Forwarded-For entry is whatever the client sent. Unset,
+  // better-auth's own default.
+  ...(process.env.CLIENT_IP_HEADER ? { advanced: { ipAddress: { ipAddressHeaders: [process.env.CLIENT_IP_HEADER] } } } : {}),
   session: { expiresIn: 30 * 86_400, cookieCache: { enabled: true, maxAge: 7 * 86_400 } },
   user: {
     additionalFields: {

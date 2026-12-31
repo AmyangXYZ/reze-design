@@ -4,7 +4,7 @@
 // first; its top-level await holds the importing test until the rows are in.
 
 import { readFileSync } from "node:fs"
-import { neon } from "@neondatabase/serverless"
+import { Pool } from "pg"
 import { installStock, installStyles } from "@/lib/stock"
 import type { LibraryItem } from "@/lib/library"
 import type { LookStyle } from "@/lib/materials"
@@ -16,7 +16,8 @@ const env = Object.fromEntries(
     .filter((m): m is RegExpMatchArray => m !== null)
     .map(([, k, v]) => [k, v.replace(/^"(.*)"$/, "$1")]),
 )
-const sql = neon(env.DATABASE_URL)
+const pool = new Pool({ connectionString: env.DATABASE_URL })
+const sql = { query: async (text: string, params?: unknown[]) => (await pool.query(text, params)).rows }
 const rows = (await sql.query(
   `select i.id, i.kind, i.name, i.author, i.description, i.name_zh as "nameZh", i.description_zh as "descriptionZh",
           i.tags, i.payload, i.created_at as "createdAt"
@@ -36,5 +37,6 @@ const styleGraphs = (await sql.query(
       and exists (select 1 from render_styles s where s.owner_id = i.owner_id and s.tag = any(i.tags))
     order by i.created_at`,
 )) as LibraryItem[]
+await pool.end()
 installStyles(styles, styleGraphs)
 installStock(rows)

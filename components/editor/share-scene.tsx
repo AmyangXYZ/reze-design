@@ -258,6 +258,7 @@ function ShareSceneForm({
   // be showing at publish is rarely the one they would pick to represent the work.
   const [poster, setPoster] = useState<File | null>(null)
   const [posterUrl, setPosterUrl] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const takePoster = (f: File) => {
     if (f.size > MAX_POSTER_BYTES) {
       setError(t.share.thumbnailTooBig)
@@ -289,7 +290,6 @@ function ShareSceneForm({
   const posterDrop = useOneFileDrop(/\.(png|jpe?g|webp)$/i, takePoster, () => setError(t.share.thumbnailNotPicture))
   const [step, setStep] = useState<Step>("idle")
   const [progress, setProgress] = useState(0)
-  const [error, setError] = useState<string | null>(null)
   const [row, setRow] = useState<LibraryItem | null>(null)
   const [copied, setCopied] = useState(false)
 

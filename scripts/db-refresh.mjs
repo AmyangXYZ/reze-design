@@ -9,10 +9,8 @@
 // they keep serving what they had. Neon sleeps when idle; the first query wakes
 // it, so the pages that refill right after the refresh find it up.
 
-import { Pool, neonConfig } from "@neondatabase/serverless"
-import ws from "ws"
+import { Pool } from "pg"
 
-neonConfig.webSocketConstructor = ws
 
 const site = (process.argv[2] ?? process.env.SITE_URL ?? "https://reze.design").replace(/\/$/, "")
 const token = process.env.CACHE_REFRESH_TOKEN

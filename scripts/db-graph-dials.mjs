@@ -30,15 +30,13 @@
 // Each dial carries `labelZh` beside `label`, as an effect's dials do
 // (`— English | 中文`): data only, for the popover to read.
 
-import { Pool, neonConfig } from "@neondatabase/serverless"
-import ws from "ws"
+import { Pool } from "pg"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { build } from "esbuild"
 import { stockRows } from "./lib/stock-db.mjs"
-neonConfig.webSocketConstructor = ws
 
 const WRITE = process.argv.includes("--write")
 const MAKER = process.argv.includes("--maker") ? process.argv[process.argv.indexOf("--maker") + 1] : null

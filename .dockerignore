@@ -1,0 +1,19 @@
+# The image is built from a whitelist: the repo root also holds videos, .blend
+# files and archives that must never reach the build context.
+*
+!app
+!components
+!context
+!hooks
+!lib
+!public
+!drizzle
+!scripts/engine-stamp.mjs
+!deploy/migrate.mjs
+!package.json
+!package-lock.json
+!next.config.ts
+!tsconfig.json
+!postcss.config.mjs
+!components.json
+**/*.test.mts

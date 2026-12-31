@@ -15,11 +15,9 @@
 // Read only on the remote side: nothing in the database or the bucket changes.
 import { mkdir, readdir, rm, rmdir, writeFile, stat } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { Pool, neonConfig } from "@neondatabase/serverless"
-import ws from "ws"
+import { Pool } from "pg"
 import { GetObjectCommand, ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3"
 
-neonConfig.webSocketConstructor = ws
 const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, DATABASE_URL } = process.env
 const DIR = process.argv[2]
 if (!DIR) {

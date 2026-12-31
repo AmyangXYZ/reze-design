@@ -22,12 +22,10 @@
 // beside it and the old object stays where it is. A cover already named .webp is
 // left alone, which is also what makes this safe to run twice.
 
-import { Pool, neonConfig } from "@neondatabase/serverless"
-import ws from "ws"
+import { Pool } from "pg"
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3"
 import sharp from "sharp"
 
-neonConfig.webSocketConstructor = ws
 
 const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_BASE_URL, DATABASE_URL } = process.env
 const WRITE = process.argv.includes("--write")

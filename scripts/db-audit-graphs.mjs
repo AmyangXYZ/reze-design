@@ -9,8 +9,7 @@
 // the check that finds that before a user does.
 //
 // Reports, never writes. Anything it flags is fixed by a deliberate patch script.
-import { Pool, neonConfig } from "@neondatabase/serverless"
-import ws from "ws"
+import { Pool } from "pg"
 import { stockRows } from "./lib/stock-db.mjs"
 // reze-engine's dist uses extensionless relative imports, so it resolves under a
 // bundler and NOT under plain node — the app never noticed because Next resolves
@@ -31,7 +30,6 @@ registerHooks({
 })
 const { compileGraph } = await import("reze-engine")
 
-neonConfig.webSocketConstructor = ws
 const pool = new Pool({ connectionString: process.env.DATABASE_URL })
 
 const stock = await stockRows(pool, "graph")

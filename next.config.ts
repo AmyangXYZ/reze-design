@@ -14,6 +14,9 @@ function engineOutsideProject(): boolean {
 
 const nextConfig: NextConfig = {
   ...(engineOutsideProject() ? { outputFileTracingRoot: join(__dirname, "..") } : {}),
+  // A self-contained server for the Docker image (deploy/Dockerfile). Vercel
+  // builds its own way, so it is left out there.
+  ...(process.env.VERCEL ? {} : { output: "standalone" as const }),
   devIndicators: false,
   reactStrictMode: false,
   env: { NEXT_PUBLIC_APP_VERSION: version },

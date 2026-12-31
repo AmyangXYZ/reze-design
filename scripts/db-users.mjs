@@ -1,6 +1,4 @@
-import { Pool, neonConfig } from "@neondatabase/serverless"
-import ws from "ws"
-neonConfig.webSocketConstructor = ws
+import { Pool } from "pg"
 const pool = new Pool({ connectionString: process.env.DATABASE_URL })
 // Resetting accounts is a DATABASE operation. Revoking tokens at the provider
 // only forces re-consent; it leaves these rows untouched.

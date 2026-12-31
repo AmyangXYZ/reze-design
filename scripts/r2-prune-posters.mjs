@@ -21,11 +21,9 @@
 // has been verified rather than a fact about what is referenced — so bundles
 // are left for a human to decide about.
 
-import { Pool, neonConfig } from "@neondatabase/serverless"
-import ws from "ws"
+import { Pool } from "pg"
 import { DeleteObjectsCommand, ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3"
 
-neonConfig.webSocketConstructor = ws
 
 const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, DATABASE_URL } = process.env
 const WRITE = process.argv.includes("--write")

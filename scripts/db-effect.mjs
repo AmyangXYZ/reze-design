@@ -19,12 +19,10 @@
 // Then `npm run db:refresh` (add `-- http://localhost:3000` for a dev server),
 // or the site keeps serving what it had.
 
-import { Pool, neonConfig } from "@neondatabase/serverless"
-import ws from "ws"
+import { Pool } from "pg"
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { STOCK_EMAIL } from "./lib/stock-db.mjs"
-neonConfig.webSocketConstructor = ws
 
 const file = process.argv.slice(2).find((a) => !a.startsWith("--"))
 if (!file) {

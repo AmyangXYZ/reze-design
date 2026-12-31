@@ -1,21 +1,18 @@
 import "server-only"
 
-// Drizzle over Neon's serverless driver.
+// Drizzle over node-postgres: one ordinary TCP driver for every host. Neon
+// takes plain TLS Postgres connections (its URL carries sslmode=require), and
+// so does a Postgres of our own, so nothing switches on where this runs.
 //
-// The WebSocket pool rather than the HTTP driver: HTTP is faster for one-shot
-// queries but can't do transactions, and publishing (write the item, bump the
-// counter) needs them — as does better-auth's adapter.
+// A pool rather than one-shot queries: publishing (write the item, bump the
+// counter) needs transactions, as does better-auth's adapter.
 
-import { Pool, neonConfig } from "@neondatabase/serverless"
-import { drizzle } from "drizzle-orm/neon-serverless"
-import ws from "ws"
+import { Pool } from "pg"
+import { drizzle } from "drizzle-orm/node-postgres"
 import * as authSchema from "./auth-schema"
 import * as libSchema from "./schema"
 
 const schema = { ...libSchema, ...authSchema }
-
-// Node has no global WebSocket in every runtime the app might run under.
-neonConfig.webSocketConstructor = ws
 
 const connectionString = process.env.DATABASE_URL
 
@@ -30,9 +27,9 @@ const connectionString = process.env.DATABASE_URL
  */
 export const hasDatabase = !!connectionString
 
-// The POOLED endpoint: serverless invocations are many and short-lived, and the
-// unpooled one runs out of connections. Migrations use the unpooled string.
-// Constructing a Pool opens no socket, so this is free when there is nothing to
-// connect to and nothing will ever query it.
-export const db = drizzle(new Pool({ connectionString }), { schema })
+// Small: one server process (or a few short-lived functions) on a small
+// database. An idle connection is closed after 30s so a quiet process holds
+// none. Constructing a Pool opens no socket, so this is free when there is
+// nothing to connect to and nothing will ever query it.
+export const db = drizzle(new Pool({ connectionString, max: 5, idleTimeoutMillis: 30_000 }), { schema })
 export { schema }
