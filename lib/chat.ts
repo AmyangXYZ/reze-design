@@ -1,21 +1,28 @@
 import "server-only"
 
 import { createHmac } from "node:crypto"
+import { desc, lt, sql } from "drizzle-orm"
+import { Client } from "pg"
+import { db, hasDatabase, schema } from "@/lib/db"
 
-// The live room: one conversation for everyone with the editor open, kept in
-// this process's memory and nowhere else. The last HISTORY lines greet whoever
-// arrives; older lines, and everything on a deploy, are gone. Anyone reads;
-// only an account that isn't banned writes, at a human pace.
+// The live room: one conversation for everyone with the editor open. Its last
+// HISTORY lines live in this process's memory and in the chat_lines table,
+// which a server starting reads back, so a deploy doesn't empty the room; older
+// lines are gone. Anyone reads; only an account that isn't banned writes, at a
+// human pace.
 //
 // Each open editor holds one event stream (app/api/chat/stream): a "hello"
 // with the history, who is here and how many, then every new line, and who is
 // here and how many again whenever that changes. The streams ARE the online
 // count ("N online"): an account once however many tabs it has open, a
 // guest once per browser (its own random id), and one address for at most
-// GUESTS_PER_ADDRESS guests, so made-up ids can't inflate it. The site is one process on one box, so a Set of
-// streams is the whole fan-out. (During a deploy two processes overlap for a
-// few seconds, each with its own room; every stream then reconnects to the new
-// one, which starts empty.)
+// GUESTS_PER_ADDRESS guests, so made-up ids can't inflate it.
+//
+// The site is one process on one box, so a Set of streams is the fan-out. A
+// deploy overlaps two processes for a few seconds: each line is announced on
+// Postgres (NOTIFY chat) and every process LISTENs, so a line said on either
+// reaches the streams of both. The online count is each process's own; the
+// streams rebuild it on the new one as they reconnect.
 
 /** `id` is a tag made from the account's id (tagOf), never the id itself:
  *  everyone listening sees it. */
@@ -56,7 +63,10 @@ type Stream = {
 
 type Room = {
   lines: ChatLine[]
-  next: number
+  /** The history read back from chat_lines, once; join waits for it. */
+  loaded: Promise<void> | null
+  /** The connection that LISTENs for other processes' lines. */
+  listening: boolean
   streams: Set<Stream>
   /** Accounts here: their person, how many streams each holds, and since when. */
   here: Map<string, { person: ChatPerson; n: number; since: number }>
@@ -68,9 +78,79 @@ type Room = {
   peopleTimer: ReturnType<typeof setTimeout> | null
 }
 const g = globalThis as unknown as { __rezeChat?: Room }
-const room: Room = (g.__rezeChat ??= { lines: [], next: 1, streams: new Set(), here: new Map(), present: new Map(), sent: new Map(), peopleTimer: null })
+const room: Room = (g.__rezeChat ??= {
+  lines: [],
+  loaded: null,
+  listening: false,
+  streams: new Set(),
+  here: new Map(),
+  present: new Map(),
+  sent: new Map(),
+  peopleTimer: null,
+})
 // A room made by an older copy of this file (a dev reload) gains what it lacks.
 room.present ??= new Map()
+room.loaded ??= null
+room.listening ??= false
+
+const table = schema.chatLines
+const rowToLine = (r: typeof table.$inferSelect): ChatLine => ({
+  id: r.id,
+  at: r.at.getTime(),
+  who: { id: r.tag, name: r.name, image: r.image },
+  text: r.text,
+})
+
+/** A line into the room, said here or heard from another process: once each,
+ *  in id order, and to every stream. */
+function take(line: ChatLine): void {
+  if (room.lines.some((l) => l.id === line.id)) return
+  room.lines.push(line)
+  if (room.lines.length > 1 && room.lines[room.lines.length - 2].id > line.id) room.lines.sort((a, b) => a.id - b.id)
+  if (room.lines.length > HISTORY) room.lines.splice(0, room.lines.length - HISTORY)
+  for (const s of room.streams) s.send("line", line)
+}
+
+/** Reads the history back and starts listening, once per process. A failure
+ *  leaves the room as it is (memory only) rather than closed. */
+export function ready(): Promise<void> {
+  if (!hasDatabase) return Promise.resolve()
+  room.loaded ??= (async () => {
+    try {
+      const rows = await db.select().from(table).orderBy(desc(table.id)).limit(HISTORY)
+      for (const r of rows.reverse()) take(rowToLine(r))
+    } catch (err) {
+      console.error("[chat] history", err)
+    }
+    listen()
+  })()
+  return room.loaded
+}
+
+/** One connection held open for NOTIFY chat, the lines other processes say;
+ *  a lost one is opened again. */
+function listen(): void {
+  if (room.listening) return
+  room.listening = true
+  const client = new Client({ connectionString: process.env.DATABASE_URL })
+  const again = () => {
+    client.removeAllListeners()
+    client.end().catch(() => {})
+    room.listening = false
+    setTimeout(listen, 5_000)
+  }
+  client.on("error", again)
+  client.on("end", again)
+  client.on("notification", (m) => {
+    try {
+      take(JSON.parse(m.payload ?? "") as ChatLine)
+    } catch {}
+  })
+  client
+    .connect()
+    .then(() => client.query("LISTEN chat"))
+    .catch(again)
+}
 
 /** The guests counted online, oldest first. */
 export function guests(): ChatGuest[] {
@@ -121,6 +201,7 @@ function arrive(stream: Stream): string | null {
 
 /** A stream joins: it gets the history and who is here, then every line. */
 export function join(stream: Stream): () => void {
+  // Call ready() first: the history is in.
   room.streams.add(stream)
   const counted = arrive(stream)
   if (counted) announcePeople()
@@ -157,7 +238,7 @@ export function join(stream: Stream): () => void {
 export type SayResult = { ok: true } | { ok: false; error: "empty" | "long" | "slow" }
 
 /** A line from an account (already checked: signed in, not banned). */
-export function say(who: ChatPerson, raw: string): SayResult {
+export async function say(who: ChatPerson, raw: string): Promise<SayResult> {
   // Trimmed, and no wall of blank lines.
   const text = raw.replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim()
   if (!text) return { ok: false, error: "empty" }
@@ -168,9 +249,19 @@ export function say(who: ChatPerson, raw: string): SayResult {
   times.push(now)
   room.sent.set(who.id, times)
 
-  const line: ChatLine = { id: room.next++, at: now, who, text }
-  room.lines.push(line)
-  if (room.lines.length > HISTORY) room.lines.splice(0, room.lines.length - HISTORY)
-  for (const s of room.streams) s.send("line", line)
+  if (!hasDatabase) {
+    take({ id: (room.lines.at(-1)?.id ?? 0) + 1, at: now, who, text })
+    return { ok: true }
+  }
+  await ready()
+  // Written first: the table gives the line its id, the same in every process.
+  const [row] = await db.insert(table).values({ tag: who.id, name: who.name, image: who.image, text }).returning()
+  const line = rowToLine(row)
+  take(line)
+  // The other process, during a deploy (a NOTIFY payload holds 8000 bytes; a
+  // line is at most 500 characters).
+  await db.execute(sql`select pg_notify('chat', ${JSON.stringify(line)})`)
+  // Kept to the last HISTORY lines.
+  await db.delete(table).where(lt(table.id, line.id - HISTORY + 1))
   return { ok: true }
 }

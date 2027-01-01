@@ -202,12 +202,14 @@ the next step. Output sizes come from `frameDims`, never a table of their own.
   holding a scene page 3 s counts a view, a finished video of 3 s or more an
   export of each public look it wore; once an account a thing a day, through
   a signed, single-use ticket. Written to `view_count` / `export_count` once a
-  minute. Views are not shown; exports are ("N exports"). Trending reads
-  neither.
+  minute. Neither is shown (they are our stats until they have piled up), and
+  trending reads neither.
 - **The live room** (`lib/chat.ts`, `/api/chat`, `/api/chat/stream`,
   `hooks/use-chat-room.ts`, `components/editor/live-chat.tsx`): one
-  conversation in the server's memory, the last 200 lines for whoever arrives,
-  nothing in the database, emptied by every deploy. Anyone reads; an account
+  conversation, the last 200 lines for whoever arrives, in memory and in
+  `chat_lines` (trimmed to 200, read back when a server starts, so a deploy
+  keeps them). Each line is also announced on Postgres (`NOTIFY chat`), so the
+  two processes a deploy overlaps both carry it. Anyone reads; an account
   that isn't banned (read from the row, not the session) writes, 500
   characters, 2 lines in 3 s and 20 a minute. Speakers travel as a tag made
   from their id (`tagOf`), never the id. A stranger counts toward the online

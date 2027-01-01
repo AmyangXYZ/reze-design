@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm"
 import { auth } from "@/lib/auth"
 import { db, hasDatabase } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
-import { MAX_CHARS, say, tagOf } from "@/lib/chat"
+import { MAX_CHARS, say, tagOf, type SayResult } from "@/lib/chat"
 
 const NO_STORE = { "Cache-Control": "no-store" }
 
@@ -24,7 +24,14 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { text?: unknown } | null
   const text = typeof body?.text === "string" ? body.text.slice(0, MAX_CHARS * 4) : ""
   // Rate limits key on the tag, which is one per account.
-  const result = say({ id: tagOf(session.user.id), name: row.username ?? row.name, image: row.image ?? null }, text)
+  let result: SayResult
+  try {
+    result = await say({ id: tagOf(session.user.id), name: row.username ?? row.name, image: row.image ?? null }, text)
+  } catch (err) {
+    // The line couldn't be stored: not said, so the sender can try again.
+    console.error("[chat] say", err)
+    return NextResponse.json({ ok: false, error: "offline" }, { status: 503, headers: NO_STORE })
+  }
   return NextResponse.json(result, { status: result.ok ? 200 : result.error === "slow" ? 429 : 400, headers: NO_STORE })
 }
 

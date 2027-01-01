@@ -811,7 +811,6 @@ export function LibraryDetail({
   description,
   actions,
   like,
-  exports,
   aside,
   tags,
   browse,
@@ -825,15 +824,12 @@ export function LibraryDetail({
   actions: React.ReactNode
   /** Its likes, and yours: a word among the actions. A draft has none. */
   like?: { count: number; liked: boolean; canLike: boolean; onToggle: () => void }
-  /** Finished exports that wore it, in the byline. A draft has none. */
-  exports?: number
   /** A draft's Publish, in the middle of the room its byline and description
    *  would take. */
   aside?: React.ReactNode
   tags: string[]
   browse: TagPick
 }) {
-  const t = useT()
   const [open, setOpen] = useState(false)
   const [clipped, setClipped] = useState(false)
   const para = useRef<HTMLParagraphElement>(null)
@@ -882,13 +878,7 @@ export function LibraryDetail({
         <>
           <div className="flex h-5 min-w-0 items-center gap-1.5 font-mono text-2xs text-muted-foreground">
             {!draft && <AuthorLink name={author} at className="truncate select-text" />}
-            {!draft && (
-              <span className="ml-auto flex shrink-0 items-center gap-1.5">
-                {exports !== undefined && <span className="tabular-nums">{t.library.exports(exports)}</span>}
-                {exports !== undefined && createdAt && <span>·</span>}
-                {createdAt && <Stamp iso={createdAt} show="day" />}
-              </span>
-            )}
+            {!draft && createdAt && <Stamp iso={createdAt} show="day" className="ml-auto shrink-0" />}
           </div>
           {/* Two lines, and the rest on a click: the one place the dock may move. */}
           <p

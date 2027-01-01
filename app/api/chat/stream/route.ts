@@ -6,7 +6,7 @@
 
 import { auth } from "@/lib/auth"
 import { hasDatabase } from "@/lib/db"
-import { join, tagOf, type ChatPerson } from "@/lib/chat"
+import { join, tagOf, type ChatPerson, ready } from "@/lib/chat"
 
 const KEEPALIVE = 25_000
 const VISITOR = /^[a-zA-Z0-9-]{8,64}$/
@@ -83,6 +83,8 @@ export async function GET(request: Request) {
     leave?.()
     leave = null
   }
+  // The history read back from the table first (once per process).
+  await ready()
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
       const write = (chunk: string) => {

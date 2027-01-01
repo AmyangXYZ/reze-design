@@ -17,6 +17,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  serial,
   text,
   timestamp,
   uniqueIndex,
@@ -297,4 +298,20 @@ export const renderStyles = pgTable("render_styles", {
   staging: jsonb("staging").$type<LookStaging>().notNull(),
   position: integer("position").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+})
+
+/**
+ * The live room's last lines (lib/chat.ts), so a deploy doesn't empty it:
+ * each line is written as it is said, the table is trimmed to the last 200,
+ * and a server starting reads them back. The speaker is kept as the room
+ * shows them, a tag and not the account's id, and nothing else is.
+ */
+export const chatLines = pgTable("chat_lines", {
+  id: serial("id").primaryKey(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  /** The speaker's tag (tagOf), name and picture as they were. */
+  tag: text("tag").notNull(),
+  name: text("name").notNull(),
+  image: text("image"),
+  text: text("text").notNull(),
 })
