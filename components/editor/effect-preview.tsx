@@ -894,6 +894,16 @@ fn rzSceneFrame(uv: vec2f) -> vec3f {
   let s = pvSceneAt(uv);
   return s.col * s.alpha + PV_BACKDROP * (1.0 - s.alpha);
 }
+/** The frame out of focus. The stand-in keeps no pyramid, so a ring of reads
+ *  at the blur's width: a card is small, and this is enough to show it. */
+fn rzSceneSoft(uv: vec2f, blur: f32) -> vec3f {
+  var acc = rzSceneFrame(uv);
+  for (var i = 0; i < 8; i++) {
+    let a = f32(i) * 0.7853982;
+    acc += rzSceneFrame(uv + vec2f(cos(a), sin(a)) * blur * 1.5);
+  }
+  return acc / 9.0;
+}
 /** The scene mirrored in a \`#reflection\` plane. The stand-in scene is drawn
  *  once, so a card shows the surface without it. */
 fn rzReflection(uv: vec2f, blur: f32) -> vec4f { return vec4f(0.0); }

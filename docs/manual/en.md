@@ -551,11 +551,24 @@ The older `bg*` names (`bgWorldPos`, `bgResolution`, …) still work.
 | `rzSceneDepth(uv)` · `rzSceneHit(uv)` · `rzSceneFar()` | Depth at any pixel, whether anything was drawn, the far plane |
 | `rzBackground()` | The background colour |
 | `rzSceneFrame(uv)` | The finished frame, other effects included |
+| `rzSceneSoft(uv, blur)` | The scene over everything behind it, out of focus: `blur` is a Gaussian's sigma as a share of the frame's short side (0 sharp, 0.01 a soft focus, 0.05 shapes of colour) |
 | `rzReflection(uv, blur)` | With `#reflection`: the scene mirrored in the plane, display colour in rgb and its coverage in a (0 where the reflection is empty). `blur` 0 is polished, 1 the softest |
 
 These read the frame at any uv — refraction, heat haze, CRT curvature, a
 pixelated cast. **Calling `rzSceneFrame` makes the effect a filter**: it runs
 after every other effect and absorbs them (*Holo Card*, *World Slash*).
+
+**To blur the picture, call `rzSceneSoft` — never read the frame around a pixel
+in a loop.** The engine composes the scene over its background and the other
+effects' background layers once a frame and keeps a chain of blurred levels of
+it, so the soft picture is one read whatever the blur: smooth, with what is
+really behind every soft edge. A loop of taps costs every tap at every pixel
+(a filter is always drawn at full resolution), grains when the taps are few,
+and cannot know what is behind the scene. Calling it makes the effect a filter
+too, but one laid **under** the other effects' foregrounds: it did not read
+them, so lyrics, frames and captions stay sharp on top (*Blur Pulse*). An
+effect that also calls `rzSceneFrame` is an ordinary filter, over everything.
+It cannot call `rzWorldSpecular` (the soft picture rides the sky's binding).
 
 A point of the plane finds its reflection at its own place on screen, so water
 shading the pixel at `uv` reads `rzReflection(uv, blur)`; to break the picture
@@ -765,6 +778,7 @@ Every built-in is commented with the mistake it avoids.
 | *Sticker Outline* · *Holy Light* · *Bloody Ash* · *Red Rain* | `rzCastDistance` — outlines and rims off the silhouette |
 | *Holo Card* | `rzSceneFrame` — a filter carrying every other effect |
 | *Bokeh Opening* | `rzSceneFrame` blurred under flat light spots; one eased move, then nothing |
+| *Blur Pulse* | `rzSceneSoft` — the scene out of focus on a beat and toward the frame's edges, lyrics left sharp; a measured curve stored as a table |
 | *Afterimage* · *Doubles* | A kept frame; `rzCastDistance` at an offset, spaced in world units |
 | *Stained Glass* | `rzSceneFrame` with `rzCastDistance` — the cast redrawn as leaded glass |
 | *Mosaic* | `#anchor` points through `rzProject`; a filter over part of the frame |

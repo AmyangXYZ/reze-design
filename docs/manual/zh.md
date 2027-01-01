@@ -447,11 +447,20 @@ fn foreground(ray: vec3f, uv: vec2f, time: f32, depth: f32) -> vec4f
 | `rzSceneDepth(uv)` · `rzSceneHit(uv)` · `rzSceneFar()` | 任意像素的深度、是否有内容、远平面 |
 | `rzBackground()` | 背景颜色 |
 | `rzSceneFrame(uv)` | 完成的画面，包括其他特效 |
+| `rzSceneSoft(uv, blur)` | 场景连同它身后的一切，虚化后的画面：`blur` 是高斯模糊的 sigma，以画面短边为 1（0 清晰，0.01 柔焦，0.05 只剩色块） |
 | `rzReflection(uv, blur)` | 配合 `#reflection`：场景在该平面中的倒影，rgb 为显示空间颜色，a 为覆盖度（倒影为空处为 0）。`blur` 0 为镜面，1 最柔 |
 
 这些函数可以在任意 uv 读取画面，用于折射、热浪、CRT 弯曲、像素化角色等。**调用
 `rzSceneFrame` 会让特效成为滤镜**：它在所有其他特效之后运行，并把它们包含在内（*Holo Card*、
 *World Slash*）。
+
+**要模糊画面，请调用 `rzSceneSoft`，不要在循环里围着一个像素反复读取画面。** 引擎每帧把场景叠在
+背景和其他特效的背景层之上合成一次，并保留它的一串逐级模糊的版本，所以不管模糊多大，虚化的画面
+都只读一次：平滑，而且柔边后面是真正的背景。循环采样在每个像素都要付出全部采样的代价（滤镜总是
+以全分辨率绘制），采样少时会出现颗粒，也无法知道场景后面是什么。调用它同样会让特效成为滤镜，
+但它被放在其他特效前景层的**下面**：它没有读取这些前景，所以歌词、边框、字幕在它上面保持清晰
+（*Blur Pulse*）。同时调用 `rzSceneFrame` 的特效则是普通滤镜，盖在一切之上。它不能调用
+`rzWorldSpecular`（虚化画面占用了天空的绑定）。
 
 平面上的一点，其倒影就在它自己的屏幕位置，所以水面在 `uv` 处着色时读取 `rzReflection(uv, blur)`；
 要让波纹打碎倒影，把沿水面滑动后的点投影出来（`rzProject(hit + slide).xy`）再读取（*Glowing Water*）。
@@ -635,6 +644,7 @@ WGSL 保留了很多常用词，用它们给函数或变量命名会编译失败
 | *Sticker Outline* · *Holy Light* · *Bloody Ash* · *Red Rain* | `rzCastDistance`：沿轮廓的描边和边缘光 |
 | *Holo Card* | `rzSceneFrame`：包含所有其他特效的滤镜 |
 | *Bokeh Opening* | 模糊的 `rzSceneFrame` 上叠平面光斑；一次带缓动的变化，之后不再绘制 |
+| *Blur Pulse* | `rzSceneSoft`：场景按节拍虚化，画面边缘常虚，歌词保持清晰；实测曲线存成一张表 |
 | *Afterimage* · *Doubles* | 保留的画面；在偏移位置读 `rzCastDistance`，间距用世界单位 |
 | *Stained Glass* | `rzSceneFrame` 配合 `rzCastDistance`：把角色重绘为铅条彩色玻璃 |
 | *Mosaic* | 用 `rzProject` 投影 `#anchor` 锚点；只作用于画面一部分的滤镜 |
