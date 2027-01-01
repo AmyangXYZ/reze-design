@@ -1,6 +1,6 @@
 // Sending a line to the live room (lib/chat.ts). An account only, and not a
 // banned one: the ban is read from the account itself, not the session, which
-// can be a week stale (lib/auth.ts).
+// can be five minutes stale (lib/auth.ts).
 
 import { NextResponse } from "next/server"
 import { eq } from "drizzle-orm"

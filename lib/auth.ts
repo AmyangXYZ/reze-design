@@ -105,18 +105,19 @@ export const auth = betterAuth({
     // walk into the account that owns it).
     accountLinking: { enabled: true, trustedProviders: ["google", "email-otp"] },
   },
-  // The signed-in session rides in a signed cookie for a week, so the session
-  // check every page makes reads the cookie instead of the database, and a
-  // signed-in tab wakes it at most once a week. The session itself lasts 30
-  // days: it is extended only on a database read, which now comes weekly, so
-  // a session as short as the cookie would sign active people out. A ban or a
-  // revoked session reaches an open tab when that cookie expires.
+  // The signed-in session rides in a signed cookie for five minutes, so the
+  // session check every page makes reads the cookie instead of the database,
+  // and a signed-in tab asks the database at most once in five minutes. The
+  // session itself lasts 30 days, extended on those reads. A ban, a Verified
+  // mark or a revoked session reaches an open tab when that cookie expires:
+  // within five minutes. (It was a week while the database billed per wake;
+  // version 2 retires the week-long cookies already out there.)
   // Which request header names the visitor, for the per-network code limit.
   // Behind Cloudflare that is `cf-connecting-ip` (CLIENT_IP_HEADER on the
   // server): the first X-Forwarded-For entry is whatever the client sent. Unset,
   // better-auth's own default.
   ...(process.env.CLIENT_IP_HEADER ? { advanced: { ipAddress: { ipAddressHeaders: [process.env.CLIENT_IP_HEADER] } } } : {}),
-  session: { expiresIn: 30 * 86_400, cookieCache: { enabled: true, maxAge: 7 * 86_400 } },
+  session: { expiresIn: 30 * 86_400, cookieCache: { enabled: true, maxAge: 5 * 60, version: "2" } },
   user: {
     additionalFields: {
       banned: { type: "boolean", required: false, input: false },
