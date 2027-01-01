@@ -1,14 +1,14 @@
 import "server-only"
 
 import { createHmac } from "node:crypto"
-import { desc, lt, sql } from "drizzle-orm"
+import { desc, gt, lt, or, sql } from "drizzle-orm"
 import { Client } from "pg"
 import { db, hasDatabase, schema } from "@/lib/db"
 
 // The live room: one conversation for everyone with the editor open. Its last
-// HISTORY lines live in this process's memory and in the chat_lines table,
-// which a server starting reads back, so a deploy doesn't empty the room; older
-// lines are gone. Anyone reads; only an account that isn't banned writes, at a
+// HISTORY lines, none older than LIFE, live in this process's memory and in
+// the chat_lines table, which a server starting reads back, so a deploy doesn't
+// empty the room; older lines are gone. Anyone reads; only an account that isn't banned writes, at a
 // human pace.
 //
 // Each open editor holds one event stream (app/api/chat/stream): a "hello"
@@ -35,6 +35,10 @@ export type ChatHere = ChatPerson & { since: number }
 export type ChatGuest = { country: string | null; device: string | null; since: number }
 
 const HISTORY = 200
+/** How long a line lives: a day. Past that it is gone even when the room holds
+ *  fewer than HISTORY, so nobody arrives to a conversation from days ago (the
+ *  time between lines names the hour, not the day). */
+const LIFE = 24 * 3600_000
 const GUESTS_PER_ADDRESS = 3
 
 const SECRET = process.env.BETTER_AUTH_SECRET ?? "dev"
@@ -117,7 +121,12 @@ export function ready(): Promise<void> {
   if (!hasDatabase) return Promise.resolve()
   room.loaded ??= (async () => {
     try {
-      const rows = await db.select().from(table).orderBy(desc(table.id)).limit(HISTORY)
+      const rows = await db
+        .select()
+        .from(table)
+        .where(gt(table.at, new Date(Date.now() - LIFE)))
+        .orderBy(desc(table.id))
+        .limit(HISTORY)
       for (const r of rows.reverse()) take(rowToLine(r))
     } catch (err) {
       console.error("[chat] history", err)
@@ -216,6 +225,9 @@ export function join(stream: Stream): () => void {
     } else room.here.set(p.id, { person: p, n: 1, since: stream.since })
     announcePeople()
   }
+  // Lines past their day leave the room as someone arrives.
+  const since = Date.now() - LIFE
+  if (room.lines.length && room.lines[0].at < since) room.lines = room.lines.filter((l) => l.at >= since)
   stream.send("hello", { lines: room.lines, people: people(), guests: guests(), online: onlineCount(), you: p?.id ?? null })
   return () => {
     room.streams.delete(stream)
@@ -261,7 +273,7 @@ export async function say(who: ChatPerson, raw: string): Promise<SayResult> {
   // The other process, during a deploy (a NOTIFY payload holds 8000 bytes; a
   // line is at most 500 characters).
   await db.execute(sql`select pg_notify('chat', ${JSON.stringify(line)})`)
-  // Kept to the last HISTORY lines.
-  await db.delete(table).where(lt(table.id, line.id - HISTORY + 1))
+  // Kept to the last HISTORY lines, and to those within their day.
+  await db.delete(table).where(or(lt(table.id, line.id - HISTORY + 1), lt(table.at, new Date(Date.now() - LIFE))))
   return { ok: true }
 }
