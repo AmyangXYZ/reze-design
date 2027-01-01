@@ -43,6 +43,7 @@ import { useSession } from "@/lib/auth-client"
 import { usePhone } from "@/lib/device"
 
 import { useT } from "@/lib/i18n"
+import { aspectRatio, sceneAspectFrom } from "@/lib/aspect"
 import { cn } from "@/lib/utils"
 import { WORDMARK } from "@/components/wordmark"
 import { SiteChip, VideoLink } from "@/components/video-link"
@@ -68,6 +69,14 @@ export type GalleryScene = {
   authorImage?: string | null
   /** A maker we vouch for: a check beside their name. */
   authorVerified?: boolean
+  /** The scene's frame (lib/aspect.ts); absent = Fit, whose cover is 16:9. */
+  aspect?: string
+}
+
+/** A cover's shape, width over height: the scene's frame, or 16:9 for Fit. */
+const shapeOf = (s: GalleryScene): number => {
+  const a = sceneAspectFrom(s.aspect)
+  return a ? aspectRatio(a) : 16 / 9
 }
 
 /**
@@ -161,6 +170,8 @@ let facetsInflight: Promise<FacetCounts> | null = null
 // your shelves are personal, and a stale "liked" would be a wrong one.
 const SAVED_PAGE = "gallery.all.v1"
 const SAVED_TAGS = "gallery.tags.v2"
+/** The wall's list this browser was last on. */
+const SAVED_WALL = "gallery.wall.v1"
 let hydrated = false
 /** Views whose first page has come back from the network, or failed to. */
 const answered = new Set<Key>()
@@ -730,25 +741,22 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   const searchOpen = searching || browse.query.trim() !== ""
   const narrowed = browse.facet !== "all" || browse.tag !== null || browse.maker !== null || browse.query.trim() !== ""
   const home = !narrowed && rank === null
-  // A computer's home is a stage, as a TV streamer's: the whole screen is one
-  // scene, the one whose card was clicked or the keys reach, over a
-  // lane of rows. No card grows a preview there: the stage is the preview. A
-  // phone keeps the spotlight and its rows.
-  const tv = home && !phone
-  /** The scene on the stage and the row it was picked from; none picked yet,
-   *  the stage plays today's spotlight draw, the five shown small above the
-   *  lane. The first pick ends the play for the visit: from then on the stage
-   *  stays on what was picked. */
-  const [staged, setStaged] = useState<{ id: string; row: string | null } | null>(null)
-  /** Puts a card's scene on the stage. */
-  const stage = (s: GalleryRow, card: HTMLElement) => {
-    setStaged({ id: s.id, row: card.closest<HTMLElement>("[data-row]")?.dataset.row ?? null })
-  }
+  // A computer's gallery is ONE page, a stage as a TV streamer's: the whole
+  // first screen is one scene from today's spotlight draw, and under it a wall
+  // of covers, one list at a time (Trending, Latest, yours, liked, a tag, a
+  // maker, a search), picked from the words above it. A cover never changes the stage: it opens its preview,
+  // which holds everything a scene offers. A phone keeps the spotlight and
+  // its rows.
+  const tv = !phone
+  /** The one of today's five picked for the stage; none picked yet, the stage
+   *  plays the five in turn. The first pick ends the play for the visit. */
+  const [staged, setStaged] = useState<string | null>(null)
   // A different list starts at its top.
   const viewKey = `${browse.facet}|${browse.tag ?? ""}|${browse.maker ?? ""}|${browse.query.trim()}|${rank ?? ""}`
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: 0 })
-  }, [viewKey])
+    // The one page keeps its place: only the wall under the words changes.
+    if (!tv) scrollRef.current?.scrollTo({ top: 0 })
+  }, [viewKey, tv])
   // The two rankings of the whole catalogue (Latest, Trending) never repeat a
   // scene: a small catalogue ranked twice is two copies of the same row. A tag's or a maker's shelf is its own list, whole, as a
   // streaming service repeats a title under each of its categories. Each takes
@@ -841,36 +849,27 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
     return laid.shelves.map((sh) => ({ ...sh, rows: sh.ids.flatMap((id) => byId.get(id) ?? []) }))
   }, [home, laid, byId])
   // The stage: the scene picked, or today's draw in turn until one is.
+  // The wall's Trending is the list whole, not a row's worth: what its shelf
+  // laid out, in that order, then the rest of what is loaded after it.
+  const hotRows = useMemo(() => {
+    const shelf = shelves.find((sh) => sh.key === "hot")
+    if (!shelf) return rows
+    const laidIds = new Set(shelf.rows.map((r) => r.id))
+    return [...shelf.rows, ...rows.filter((r) => !laidIds.has(r.id))]
+  }, [shelves, rows])
+  const hidePreviewRef = useRef(() => {})
   const [spotAt, setSpotAt] = useState(0)
   const [spotHeld, setSpotHeld] = useState(false)
-  const onStage = (staged && byId.get(staged.id)) || feat[Math.min(spotAt, feat.length - 1)]
+  const onStage = (staged && byId.get(staged)) || feat[Math.min(spotAt, feat.length - 1)]
   useEffect(() => {
     if (!tv || staged || spotHeld || feat.length < 2) return
     const timer = window.setTimeout(() => {
       // A card the keys are on holds the play as a pointer does.
-      if (document.activeElement?.closest("[data-row]")) return
+      if (document.activeElement?.closest("[data-card]")) return
       setSpotAt((i) => (i + 1) % feat.length)
     }, SPOT_MS)
     return () => clearTimeout(timer)
   }, [tv, staged, spotHeld, feat.length, spotAt])
-  // A wheel over the stage turns the lane a row, one row a gesture, as a wheel
-  // over the lane does: the lane takes the gesture's first notch, then waits
-  // for the wheel to rest.
-  const wheelRest = useRef(0)
-  const wheelLocked = useRef(false)
-  const wheelStage = (e: React.WheelEvent) => {
-    const lane = scrollRef.current
-    if (!lane || lane.contains(e.target as Node) || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return
-    clearTimeout(wheelRest.current)
-    wheelRest.current = window.setTimeout(() => (wheelLocked.current = false), 200)
-    if (wheelLocked.current || e.deltaY === 0) return
-    wheelLocked.current = true
-    const laneRows = [...lane.querySelectorAll<HTMLElement>("[data-row]")]
-    if (!laneRows.length) return
-    const at = laneRows.reduce((best, r, i) => (Math.abs(r.offsetTop - lane.scrollTop) < Math.abs(laneRows[best].offsetTop - lane.scrollTop) ? i : best), 0)
-    const next = laneRows[Math.max(0, Math.min(laneRows.length - 1, at + Math.sign(e.deltaY)))]
-    lane.scrollTo({ top: next.offsetTop, behavior: "smooth" })
-  }
   const byDate = (a: GalleryRow, b: GalleryRow) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)
   // Yours read as a record of what you made: newest first, not by trend.
   const gridRows = narrowed
@@ -893,10 +892,100 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
             : rank === "new"
               ? t.rail.sortNew
               : t.rail.sortHot
+  // It is laid on whichever list is on the page: the home's wall, or a
+  // section's, a tag's, a maker's or a search's whole list.
+  const [wallEl, setWallEl] = useState<HTMLDivElement | null>(null)
+  const [wallW, setWallW] = useState(0)
+  useEffect(() => {
+    if (!wallEl) return
+    const ro = new ResizeObserver(() => setWallW(wallEl.clientWidth))
+    ro.observe(wallEl)
+    return () => ro.disconnect()
+  }, [wallEl])
+  const wallRows = !tv ? undefined : home ? hotRows : gridRows
+  // The words above the wall: the two rankings, your two shelves, then the
+  // tags and makers the home laid out; a tag, maker or search from elsewhere
+  // (a chip on the stage, the bar's field) stands after them while it is on.
+  const wallAt = browse.query.trim()
+    ? "search"
+    : browse.tag
+      ? `tag:${browse.tag}`
+      : browse.maker
+        ? `maker:${browse.maker}`
+        : browse.facet !== "all"
+          ? browse.facet
+          : rank === "new"
+            ? "new"
+            : "hot"
+  const wallTabs = [
+    { key: "hot", title: t.rail.sortHot },
+    { key: "new", title: t.rail.sortNew },
+    ...(session ? [{ key: "yours", title: t.rail.yours }, { key: "liked", title: t.rail.liked }] : []),
+    ...(laid?.shelves.filter((sh) => sh.key !== "hot" && sh.key !== "new").map((sh) => ({ key: sh.key, title: sh.title })) ?? []),
+  ]
+  if (!wallTabs.some((x) => x.key === wallAt)) wallTabs.push({ key: wallAt, title: gridTitle })
+  const pickWall = (key: string) => {
+    hidePreviewRef.current()
+    browse.setQuery("")
+    browse.clear()
+    setRank(key === "new" ? "new" : null)
+    if (key === "yours" || key === "liked") browse.setFacet(key)
+    else if (key.startsWith("tag:")) browse.setTag(key.slice(4))
+    else if (key.startsWith("maker:")) browse.setMaker(key.slice(6))
+  }
+  // Columns of one width, as a pinboard's: each cover keeps its scene's shape,
+  // so a tall scene stands taller than its neighbours rather than narrower.
+  // Each goes to the column that is shortest so far, which keeps the order
+  // reading across and the columns level.
+  // The wall opens on the list it was left on, in this browser (a search is
+  // not kept). Your own two lists wait for the session they need.
+  const wallRestored = useRef(false)
+  useEffect(() => {
+    if (!tv || wallRestored.current) return
+    let saved: string | null = null
+    try {
+      saved = localStorage.getItem(SAVED_WALL)
+    } catch {}
+    const personal = saved === "yours" || saved === "liked"
+    if (personal && !session) return
+    wallRestored.current = true
+    if (saved && saved !== "hot" && !initialFacet && wallAt === "hot") pickWall(saved)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the session it may need is in
+  }, [tv, session])
+  useEffect(() => {
+    if (!tv || !wallRestored.current || wallAt === "search") return
+    try {
+      localStorage.setItem(SAVED_WALL, wallAt)
+    } catch {}
+  }, [tv, wallAt])
+  const { cols: wallCols, lead: wallLead } = useMemo(() => {
+    if (!wallRows || wallW <= 0) return { cols: [] as GalleryRow[][], lead: 0 }
+    const GAP = 12
+    const n = Math.max(2, Math.round((wallW + GAP) / (300 + GAP)))
+    const colW = (wallW - GAP * (n - 1)) / n
+    const cols: GalleryRow[][] = Array.from({ length: n }, () => [])
+    const heights = new Array<number>(n).fill(0)
+    for (const s of wallRows) {
+      const at = heights.indexOf(Math.min(...heights))
+      cols[at].push(s)
+      heights[at] += colW / shapeOf(s) + GAP
+    }
+    /** A 16:9 cover's height: the stage keeps that much of its foot clear. */
+    return { cols, lead: (colW * 9) / 16 }
+  }, [wallRows, wallW])
+  // How much of the first screen the wall takes: its words, its first row
+  // whole, and a sliver of the next so the page reads as going on.
+  const wallPeek = Math.round(32 + 16 + (wallLead || 216) + 40)
   // What the grid pages on as it scrolls: Trending and your shelves down their
   // own query, Latest down the newest list.
   const moreFrom: "view" | "newest" | null =
-    !home && (isFacet(view) || (!narrowed && rank === "hot")) && cursor ? "view" : !home && !narrowed && rank === "new" && newestCursor ? "newest" : null
+    // The wall pages as the grid does: Trending, Latest and your shelves go on
+    // down their lists as it scrolls; a tag's or a maker's is what was fetched.
+    (tv ? home || isFacet(view) : !home && (isFacet(view) || (!narrowed && rank === "hot"))) && cursor
+      ? "view"
+      : (tv || !home) && !narrowed && rank === "new" && newestCursor
+        ? "newest"
+        : null
   // The grid's count is the whole list's: what is loaded once nothing is left to
   // page in, the server's count for an un-narrowed section, and nothing while a
   // narrowed list is still paging (its total is not known).
@@ -921,8 +1010,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   // page's hundred covers.
   const previewApi = useRef<PreviewApi | null>(null)
   const showPreview = (s: GalleryRow, card: HTMLElement) => {
-    if (tv) stage(s, card)
-    else if (!phone) previewApi.current?.show(s, card)
+    if (!phone) previewApi.current?.show(s, card)
   }
   // Moving by the arrows, the pointer is not the one choosing: each move
   // scrolls covers under a pointer resting on the page, and their hover took
@@ -947,10 +1035,15 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
     return () => window.removeEventListener("mousemove", moved)
   }, [])
   const hidePreview = useCallback((now = false) => previewApi.current?.hide(now), [])
+  useEffect(() => {
+    hidePreviewRef.current = () => hidePreview(true)
+  }, [hidePreview])
 
   const onPageScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget
-    setSolid(el.scrollTop > 40)
+    // Over the stage the bar stays clear, as it rests: it turns to a sheet
+    // only once the wall's covers pass under it.
+    setSolid(el.scrollTop > (tv ? el.clientHeight - wallPeek - 72 : 40))
     if (!loading && moreFrom && el.scrollTop + el.clientHeight > el.scrollHeight - 800) loadMore(moreFrom)
   }
   const [solid, setSolid] = useState(false)
@@ -978,11 +1071,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
       e.preventDefault()
       keyNav.current = true
       const cards = [...(contentRef.current?.querySelectorAll<HTMLElement>("[data-card]") ?? [])]
-      // From the card in focus, or else the one whose scene is on the stage: a
-      // click lets go of focus, and the keys go on from what it picked.
-      const cur =
-        (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-card]") ??
-        contentRef.current?.querySelector<HTMLElement>("[data-card][data-staged]")
+      const cur = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-card]")
       if (!cur) return cards[0]?.focus()
       const r = cur.getBoundingClientRect()
       const cx = r.left + r.width / 2
@@ -999,10 +1088,6 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
         .sort((a, b) => Math.hypot(a.dx, a.dy * 2) - Math.hypot(b.dx, b.dy * 2))[0]
       if (!pick) return
       pick.c.focus({ preventScroll: true })
-      // On the stage's lane a row comes to the lane's top, where it snaps; the
-      // card then into its row.
-      const lane = pick.c.closest<HTMLElement>("[data-row]")
-      if (lane && lane !== cur.closest("[data-row]")) lane.scrollIntoView({ block: "start" })
       pick.c.scrollIntoView({ block: "nearest", inline: "nearest" })
       clearTimeout(settle)
       settle = window.setTimeout(() => reshow.current(pick.c), SETTLE_MS + 50)
@@ -1019,53 +1104,119 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
    *  click, or arriving on it from the keyboard grows the preview, whose Open
    *  opens the scene; Enter opens it from the keyboard. The cover is neither
    *  dragged nor right-clicked: the preview holds everything it offers. */
-  const card = (s: GalleryRow, wide?: boolean, row?: string) => (
-      <div key={s.id} className={cn("flex shrink-0 flex-col gap-2", wide ? "w-full" : "w-[calc((100vw-10.75rem)/6.3)] compact:w-[44vw]")}>
+  const card = (s: GalleryRow, wide?: boolean, shaped?: boolean) => (
+      <div
+        key={s.id}
+        className={cn("flex shrink-0 flex-col gap-2", shaped ? "group/tile relative w-full" : wide ? "w-full" : "w-[calc((100vw-10.75rem)/6.3)] compact:w-[44vw]")}>
         <Link
           href={sceneHref(s)}
           data-card={s.id}
-          // The card whose scene is on the stage, in the ink.
-          data-staged={(tv && staged?.id === s.id && (staged.row ?? "hot") === row) || undefined}
           draggable={false}
           onContextMenu={(e) => e.preventDefault()}
-          // On the stage a pointer passing over changes nothing: a click
-          // picks. Off it, a rest grows the preview.
+          // A rest on it grows the preview; on the wall the cover is big
+          // enough already, and its own foot shows what the preview would.
           onMouseEnter={(e) => {
-            if (keyNav.current || tv) return
+            if (keyNav.current || shaped) return
             showPreview(s, e.currentTarget)
           }}
           onMouseLeave={() => {
-            if (!tv && !keyNav.current) hidePreview()
+            if (!keyNav.current && !shaped) hidePreview()
           }}
           onFocus={(e) => {
-            if (e.currentTarget.matches(":focus-visible")) showPreview(s, e.currentTarget)
+            if (!shaped && e.currentTarget.matches(":focus-visible")) showPreview(s, e.currentTarget)
           }}
           onPointerDown={() => router.prefetch(sceneHref(s))}
           // The cover is a picture, not a door: a click grows the preview at
           // once, before its pause is up, and its Open opens. Enter still
-          // opens, and a modified click still opens a new tab.
-          // On the stage a click only picks the scene, however many times: the
-          // stage's Open and Fork are the ways in.
+          // opens, and a modified click still opens a new tab. On the wall
+          // there is no preview and a click does nothing: its Open opens.
           onClick={(e) => {
             if (e.detail === 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
-            if (tv) {
-              e.preventDefault()
-              return stage(s, e.currentTarget)
-            }
             e.preventDefault()
-            previewApi.current?.show(s, e.currentTarget, true)
+            if (!shaped) previewApi.current?.show(s, e.currentTarget, true)
           }}
-          className="block aspect-video w-full overflow-hidden rounded-interior bg-white/5 outline-none focus-visible:ring-2 focus-visible:ring-foreground transition-transform data-staged:scale-[1.04] data-staged:outline-solid data-staged:outline-[3px] data-staged:outline-offset-2 data-staged:outline-foreground"
+          style={shaped ? { aspectRatio: shapeOf(s) } : undefined}
+          className={cn(
+            "block w-full overflow-hidden rounded-interior bg-white/5 outline-none focus-visible:ring-2 focus-visible:ring-foreground",
+            !shaped && "aspect-video",
+          )}
         >
           {s.poster && <CardCover src={s.poster} root={scrollRef} />}
         </Link>
-        {/* Its name, and who made it under that. */}
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="truncate text-xs text-foreground">{s.name}</span>
-          <span className="flex min-w-0 items-center gap-1 font-mono text-2xs text-muted-foreground">
-            <AuthorLink name={s.author} at className="truncate" />
-          </span>
-        </div>
+        {shaped ? (
+          // On the wall the cover is the whole tile. Its name and maker are set
+          // on its foot at the left and its likes at the right, over a shade,
+          // always. Under the pointer (or the keys) the cover dims and its
+          // two ways in stand in its middle, the maker's video at its top
+          // corner: nothing on the tile moves.
+          <div className="pointer-events-none absolute inset-0 rounded-interior text-white">
+            <span aria-hidden className="absolute inset-0 rounded-interior bg-linear-to-t from-black/75 via-transparent via-45% to-transparent" />
+            <span aria-hidden className="absolute inset-0 rounded-interior bg-black/45 opacity-0 transition-opacity group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 touch:opacity-100" />
+            <div className="absolute inset-0 flex flex-wrap content-center items-center justify-center gap-2 opacity-0 transition-opacity [text-shadow:none] *:pointer-events-auto group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 touch:opacity-100">
+              <Button asChild size="sm" className="h-8 rounded-interior bg-foreground px-4 text-xs font-medium text-background hover:bg-foreground/85">
+                <Link href={sceneHref(s)}>{t.gallery.open}</Link>
+              </Button>
+              {!s.displayOnly && (
+                <Button
+                  variant="bare"
+                  onClick={() => requestFork(s)}
+                  className="h-8 rounded-interior border border-foreground/50 bg-black/40 px-4 text-xs font-medium text-foreground hover:bg-black/60"
+                >
+                  {t.share.fork}
+                </Button>
+              )}
+            </div>
+            <div className="absolute top-2 right-2 flex max-w-[calc(100%-1rem)] opacity-0 transition-opacity [text-shadow:none] *:pointer-events-auto group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 touch:opacity-100">
+              <VideoLink url={s.video} className="h-6 min-w-0 px-2 text-2xs [&_svg]:size-3.5" />
+            </div>
+            {/* Yours: edit and delete, at the other top corner. */}
+            {s.mine && (
+              <div className="absolute top-2 left-2 flex items-center gap-1 opacity-0 transition-opacity [text-shadow:none] *:pointer-events-auto group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 touch:opacity-100">
+                <Tip label={t.gallery.editPublished}>
+                  <Button
+                    variant="bare"
+                    aria-label={t.gallery.editPublished}
+                    onClick={() => editScene(s)}
+                    className="flex size-7 items-center justify-center rounded-chip border border-white/60 bg-black/60 text-white hover:bg-black/80"
+                  >
+                    <Pencil className="size-3.5" strokeWidth={2} />
+                  </Button>
+                </Tip>
+                <Tip label={t.library.deletePublished}>
+                  <Button
+                    variant="bare"
+                    aria-label={t.library.deletePublished}
+                    onClick={() => remove(s)}
+                    className="flex size-7 items-center justify-center rounded-chip border border-white/60 bg-black/60 text-red-400 hover:bg-black/80"
+                  >
+                    <Trash2 className="size-3.5" strokeWidth={2} />
+                  </Button>
+                </Tip>
+              </div>
+            )}
+            <div className="absolute inset-x-0 bottom-0 flex items-end gap-3 px-3 pb-2.5">
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="truncate text-sm font-medium">{s.name}</span>
+                <span className="truncate font-mono text-2xs">@{s.author}</span>
+              </span>
+              {/* A fact about the scene, in the cover's white whether or not
+                  you are signed in to press it. No box of its own here: it
+                  ends where the name begins at the other side, on the
+                  maker's line. */}
+              <span className="pointer-events-auto shrink-0 [text-shadow:none] [&_button]:h-4! [&_button]:px-0! [&_button]:text-white! [&_button]:hover:bg-transparent!">
+                <LibraryLike likeCount={likesOf(s)} liked={statFor(s.id).liked} canLike={signedIn} onToggle={() => void toggleLike(s.id)} />
+              </span>
+            </div>
+          </div>
+        ) : (
+          // Its name, and who made it under that.
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="truncate text-xs text-foreground">{s.name}</span>
+            <span className="flex min-w-0 items-center gap-1 font-mono text-2xs text-muted-foreground">
+              <AuthorLink name={s.author} at className="truncate" />
+            </span>
+          </div>
+        )}
       </div>
   )
 
@@ -1095,7 +1246,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
             // either side, a 32px line, so the wordmark stands where it stands
             // in the editor.
             "absolute inset-x-0 top-0 z-30 flex h-[4.25rem] items-start gap-7 pt-5 pr-7 pl-7 text-xs transition-[background-color] compact:h-auto compact:flex-wrap compact:gap-x-4 compact:gap-y-0 compact:pb-2",
-            solid || !home ? "bg-black/80 backdrop-blur-md" : "bg-linear-to-b from-black/60 to-transparent",
+            solid || (!tv && !home) ? "bg-black/80 backdrop-blur-md" : "bg-linear-to-b from-black/60 to-transparent",
           )}
         >
           <Link href="/" className={cn("flex h-8 shrink-0 items-center", WORDMARK)}>
@@ -1112,9 +1263,10 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
             )}
           >
             {sectionWord("home", t.gallery.title)}
-            {sectionWord("new", t.rail.sortNew)}
-            {session && sectionWord("yours", t.rail.yours)}
-            {session && sectionWord("liked", t.rail.liked)}
+            {/* A computer's lists are the words above its wall. */}
+            {phone && sectionWord("new", t.rail.sortNew)}
+            {phone && session && sectionWord("yours", t.rail.yours)}
+            {phone && session && sectionWord("liked", t.rail.liked)}
           </nav>
           {/* On a phone too, at the end of the sections' line; an open search
               takes that line, as it takes the sections. */}
@@ -1152,58 +1304,70 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
           </label>
         </div>
 
-        {/* The stage: the whole screen, behind the bar and the lanes. */}
-        {tv &&
-          (onStage ? (
-            <Stage
-              s={onStage}
-              phone={phone}
-              likesOf={likesOf}
-              liked={(id) => statFor(id).liked}
-              canLike={signedIn}
-              onLike={(id) => void toggleLike(id)}
-              onFork={requestFork}
-              onEdit={editScene}
-              onRemove={remove}
-              onTag={(tag) => go(`tag:${tag}`)}
-              onWheel={wheelStage}
-              href={sceneHref}
-              feat={feat}
-              onSpot={(id) => setStaged({ id, row: "spot" })}
-              onSpotHold={setSpotHeld}
-            />
-          ) : (
-            <div className="absolute inset-x-0 top-0 bottom-[17.5rem] flex items-center justify-center text-xs text-muted-foreground">
-              {failed ? t.gallery.failed : loading ? t.gallery.loading : t.gallery.empty}
-            </div>
-          ))}
-
-        <div
-          ref={scrollRef}
-          onScroll={tv ? undefined : onPageScroll}
-          className={cn(
-            "no-scrollbar overflow-x-hidden overflow-y-auto",
-            // On the stage, a lane at the foot of the screen: one row at a
-            // time, the next one's title under it, each scroll a row.
-            tv ? "absolute inset-x-0 top-[calc(100dvh-17.5rem)] bottom-0 z-10 snap-y snap-mandatory" : "h-full",
-          )}
-        >
-          <div ref={contentRef} className={cn("relative", tv ? "pb-48" : "pb-20")}>
+        <div ref={scrollRef} onScroll={onPageScroll} className="no-scrollbar h-full overflow-x-hidden overflow-y-auto">
+          <div ref={contentRef} style={{ "--wall-peek": `${wallPeek}px` } as React.CSSProperties} className="relative pb-20">
             {tv ? (
-              shelves.map((shelf) => (
-                <div key={shelf.key} data-row={shelf.key} className="snap-start">
-                  <Row
-                    title={shelf.title}
-                    className="mt-0 pt-1"
-                    onMore={() =>
-                      go(shelf.key === "hot" ? "hot" : shelf.key === "new" ? "new" : (shelf.key as `tag:${string}` | `maker:${string}`))
-                    }
-                    onScroll={() => {}}
-                  >
-                    {shelf.rows.map((s) => card(s, false, shelf.key))}
-                  </Row>
+              <>
+                {/* The stage: the whole first screen, behind the bar; the wall
+                    starts over its foot and the page scrolls on down it. */}
+                <div className="relative h-dvh">
+                  {onStage ? (
+                    <Stage
+                      s={onStage}
+                      phone={phone}
+                      likesOf={likesOf}
+                      liked={(id) => statFor(id).liked}
+                      canLike={signedIn}
+                      onLike={(id) => void toggleLike(id)}
+                      onFork={requestFork}
+                      onEdit={editScene}
+                      onRemove={remove}
+                      onTag={(tag) => go(`tag:${tag}`)}
+                      href={sceneHref}
+                      feat={feat}
+                      onSpot={setStaged}
+                      onSpotHold={setSpotHeld}
+                    />
+                  ) : (
+                    <div className="absolute inset-x-0 top-0 bottom-(--wall-peek) flex items-center justify-center text-xs text-muted-foreground">
+                      {failed ? t.gallery.failed : loading ? t.gallery.loading : t.gallery.empty}
+                    </div>
+                  )}
                 </div>
-              ))
+                {(
+                  <section className="relative z-10 -mt-(--wall-peek) min-h-dvh px-12">
+                    {/* The lists, as words: the one shown underlined. */}
+                    <nav className="no-scrollbar flex h-8 items-center gap-5 overflow-x-auto">
+                      {wallTabs.map((tab) => (
+                        <Button
+                          key={tab.key}
+                          variant="bare"
+                          onClick={() => pickWall(tab.key)}
+                          className={cn(
+                            "relative shrink-0 py-1 text-xs after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px]",
+                            wallAt === tab.key ? "text-foreground after:bg-blue-400" : "text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          {tab.title}
+                        </Button>
+                      ))}
+                    </nav>
+                    <div ref={setWallEl} className="mt-4 flex items-start gap-3">
+                      {wallCols.map((col, i) => (
+                        <div key={i} className="flex min-w-0 flex-1 flex-col gap-3">
+                          {col.map((s) => card(s, true, true))}
+                        </div>
+                      ))}
+                    </div>
+                    {!loading && wallRows?.length === 0 && <p className="mt-8 text-xs text-muted-foreground">{t.rail.noMatches}</p>}
+                    {loading && (
+                      <div className="mt-8 flex justify-center text-muted-foreground">
+                        <Loader2 className="size-4 animate-spin" />
+                      </div>
+                    )}
+                  </section>
+                )}
+              </>
             ) : home ? (
               <>
                 {feat.length > 0 ? (
@@ -1439,14 +1603,18 @@ function PreviewLayer({
     const r = cur.card.getBoundingClientRect()
     const box = content.getBoundingClientRect()
     // A phone's covers are already large: there it opens to a little past its
-    // card rather than to the desktop's 360px floor.
-    const w = Math.min(window.innerWidth - 32, touch ? r.width * 1.4 : Math.max(360, r.width * 1.5))
-    const imgH = (w * 9) / 16
-    // Its cover centred on the card's, kept on screen.
-    const left = Math.max(16, Math.min(window.innerWidth - w - 16, r.left + r.width / 2 - w / 2))
-    const top = Math.max(72, r.top + r.height / 2 - imgH / 2)
-    onCard.current = `translate(${r.left - left}px, ${r.top - top}px) scale(${r.width / w})`
+    // card; a computer's opens big, the cover worth looking at.
+    // A tall scene's is as wide as its cover is at most of the window's height.
+    const shape = shapeOf(cur.s)
+    const wide = touch ? r.width * 1.4 : Math.max(400, Math.min(560, r.width * 1.5))
+    const w = Math.min(window.innerWidth - 32, shape < 1 ? Math.max(300, Math.min(wide, window.innerHeight * 0.5 * shape)) : wide)
+    const imgH = w / shape
     pop.style.width = `${w}px`
+    // Its cover centred on the card's, kept whole inside the window: the page
+    // never moves to make room for it.
+    const left = Math.max(16, Math.min(window.innerWidth - w - 16, r.left + r.width / 2 - w / 2))
+    const top = Math.max(72, Math.min(window.innerHeight - pop.offsetHeight - 16, r.top + r.height / 2 - imgH / 2))
+    onCard.current = `translate(${r.left - left}px, ${r.top - top}px) scale(${r.width / w})`
     pop.style.left = `${left - box.left}px`
     pop.style.top = `${top - box.top}px`
     // Laid on the card first, with no motion, then let go to its own size.
@@ -1520,7 +1688,7 @@ function PreviewLayer({
       className="gallery-pop absolute z-20 overflow-hidden rounded-interior"
     >
       {/* A picture, not a door: Open is the one way into the scene. */}
-      <div className="aspect-video overflow-hidden">
+      <div style={{ aspectRatio: shapeOf(s) }} className="overflow-hidden">
         {s.poster && (
           // Decoded before its first frame: the card has it loaded, and a
           // preview that grew with an empty picture flashed.
@@ -1528,75 +1696,82 @@ function PreviewLayer({
           <img src={s.poster} alt="" draggable={false} decoding="sync" className="size-full object-cover object-[50%_20%]" />
         )}
       </div>
-      <div data-pop-body className="px-3.5 pt-3 pb-3.5">
-        <div className={cn("flex items-center gap-2 *:shrink-0", s.mine ? "flex-nowrap" : "flex-wrap")}>
-          <Button asChild size="sm" className="h-8 rounded-interior bg-foreground px-4 text-xs font-medium text-background hover:bg-foreground/85">
-            <Link href={href(s)}>{t.gallery.open}</Link>
-          </Button>
-          {/* A phone watches; nothing on it edits, so it has no Fork. */}
-          {!s.displayOnly && !touch && (
-            <Button
-              variant="bare"
-              onClick={() => onFork(s)}
-              className="h-8 rounded-interior border border-foreground/50 px-4 text-xs font-medium text-foreground hover:bg-white/10"
-            >
-              {t.share.fork}
-            </Button>
-          )}
-          <LibraryLike likeCount={likesOf(s)} liked={liked(s.id)} canLike={canLike} onToggle={() => onLike(s.id)} />
-          {/* Yours: icons, so the row keeps one line and the link its end. */}
-          {s.mine && (
-            <span className="-ml-1 flex items-center">
-              <Tip label={t.gallery.editPublished}>
-                <Button
-                  variant="bare"
-                  aria-label={t.gallery.editPublished}
-                  onClick={() => onEdit(s)}
-                  className="flex size-7 items-center justify-center rounded-chip text-muted-foreground hover:bg-white/10 hover:text-foreground"
-                >
-                  <Pencil className="size-3.5" strokeWidth={1.5} />
-                </Button>
-              </Tip>
-              <Tip label={t.library.deletePublished}>
-                <Button
-                  variant="bare"
-                  aria-label={t.library.deletePublished}
-                  onClick={() => onRemove(s)}
-                  className="flex size-7 items-center justify-center rounded-chip text-muted-foreground hover:bg-white/10 hover:text-red-400"
-                >
-                  <Trash2 className="size-3.5" strokeWidth={1.5} />
-                </Button>
-              </Tip>
-            </span>
-          )}
-          <VideoLink url={s.video} className="ml-auto h-7 min-w-0 shrink! px-2 text-2xs [&_svg]:size-3.5" />
-        </div>
-        <h3 className="mt-3 truncate text-sm font-medium text-foreground">{s.name}</h3>
-        <div className="mt-1 flex min-w-0 items-center gap-1.5 font-mono text-2xs text-muted-foreground">
-          <AuthorLink name={s.author} at className="truncate text-foreground" />
-          <span>·</span>
-          <Stamp iso={s.createdAt} show="words" />
-        </div>
-        {s.description && <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{s.description}</p>}
-        {(s.tags.length > 0 || s.displayOnly) && (
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {s.displayOnly && <DisplayOnlyTag />}
-            {[...new Set(s.tags)].map((tag) => (
-              <Button
-                key={tag}
-                variant="bare"
-                onClick={() => {
-                  open.current = null
-                  setCur(null)
-                  onTag(tag)
-                }}
-                className="rounded-full border border-line-strong px-2 py-0.5 text-2xs text-foreground hover:bg-white/10"
-              >
-                {tag}
-              </Button>
-            ))}
+      {/* Two sides, so a wide card has no empty half: what the scene is at
+          the left, what to do with it at the right. A narrow card (a tall
+          scene's) stacks them. */}
+      <div data-pop-body className="flex flex-wrap items-start gap-x-6 gap-y-3 px-4 pt-3.5 pb-4">
+        <div className="min-w-44 flex-1">
+          <h3 className="line-clamp-2 text-sm font-medium text-foreground">{s.name}</h3>
+          <div className="mt-1 flex min-w-0 items-center font-mono text-2xs text-muted-foreground">
+            <AuthorLink name={s.author} at className="truncate text-foreground" />
           </div>
-        )}
+          {s.description && <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{s.description}</p>}
+          {(s.tags.length > 0 || s.displayOnly) && (
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {s.displayOnly && <DisplayOnlyTag />}
+              {[...new Set(s.tags)].map((tag) => (
+                <Button
+                  key={tag}
+                  variant="bare"
+                  onClick={() => {
+                    open.current = null
+                    setCur(null)
+                    onTag(tag)
+                  }}
+                  className="rounded-full border border-line-strong px-2 py-0.5 text-2xs text-foreground hover:bg-white/10"
+                >
+                  {tag}
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="flex flex-col items-end gap-2.5">
+          <div className="flex items-center gap-2 *:shrink-0">
+            <Button asChild size="sm" className="h-8 rounded-interior bg-foreground px-4 text-xs font-medium text-background hover:bg-foreground/85">
+              <Link href={href(s)}>{t.gallery.open}</Link>
+            </Button>
+            {/* A phone watches; nothing on it edits, so it has no Fork. */}
+            {!s.displayOnly && !touch && (
+              <Button
+                variant="bare"
+                onClick={() => onFork(s)}
+                className="h-8 rounded-interior border border-foreground/50 px-4 text-xs font-medium text-foreground hover:bg-white/10"
+              >
+                {t.share.fork}
+              </Button>
+            )}
+            <LibraryLike likeCount={likesOf(s)} liked={liked(s.id)} canLike={canLike} onToggle={() => onLike(s.id)} />
+            {/* Yours: icons, so the row keeps one line and the link its end. */}
+            {s.mine && (
+              <span className="-ml-1 flex items-center">
+                <Tip label={t.gallery.editPublished}>
+                  <Button
+                    variant="bare"
+                    aria-label={t.gallery.editPublished}
+                    onClick={() => onEdit(s)}
+                    className="flex size-7 items-center justify-center rounded-chip text-muted-foreground hover:bg-white/10 hover:text-foreground"
+                  >
+                    <Pencil className="size-3.5" strokeWidth={1.5} />
+                  </Button>
+                </Tip>
+                <Tip label={t.library.deletePublished}>
+                  <Button
+                    variant="bare"
+                    aria-label={t.library.deletePublished}
+                    onClick={() => onRemove(s)}
+                    className="flex size-7 items-center justify-center rounded-chip text-muted-foreground hover:bg-white/10 hover:text-red-400"
+                  >
+                    <Trash2 className="size-3.5" strokeWidth={1.5} />
+                  </Button>
+                </Tip>
+              </span>
+            )}
+          </div>
+          <VideoLink url={s.video} className="h-7 max-w-56 px-2 text-2xs [&_svg]:size-3.5" />
+          {/* When it was published, under what can be done with it. */}
+          <Stamp iso={s.createdAt} show="words" className="font-mono text-2xs whitespace-nowrap text-muted-foreground" />
+        </div>
       </div>
     </div>
   )
@@ -1858,15 +2033,13 @@ function Billboard({
  */
 function Stage({
   s,
-  onWheel,
   feat,
   onSpot,
   onSpotHold,
   ...actions
 }: SceneActions & {
   s: GalleryRow
-  onWheel: (e: React.WheelEvent) => void
-  /** Today's spotlight draw, small above the lane's first row at the right. */
+  /** Today's spotlight draw, small above the wall at the right. */
   feat: GalleryRow[]
   onSpot: (id: string) => void
   onSpotHold: (held: boolean) => void
@@ -1876,7 +2049,7 @@ function Stage({
   const [shown, setShown] = useState<GalleryRow[]>([s])
   if (shown[0]?.id !== s.id) setShown([s, ...shown.filter((x) => x.id !== s.id)].slice(0, 3))
   return (
-    <section className="absolute inset-0 overflow-hidden" onWheel={onWheel}>
+    <section className="absolute inset-0 overflow-hidden">
       {/* The whole picture, lifted: its foot rises above the lane's cards, and
           what it gives up is a strip at the top, behind the bar. */}
       {shown.map((f) => (
@@ -1894,8 +2067,9 @@ function Stage({
         key={s.id}
         s={s}
         // Centred in the picture's open height, between the bar (4.25rem)
-        // and the lane (17.5rem).
-        className="cover-enter absolute top-[calc(50%-6.625rem)] left-12 flex w-[min(68rem,72vw)] -translate-y-1/2 flex-col [text-shadow:var(--white-ink-shadow)]"
+        // and the wall (--wall-peek), and a little above that centre: the
+        // title is the block's weight, and dead centre reads low.
+        className="cover-enter absolute top-[calc(50%+0.875rem-var(--wall-peek)/2)] left-12 flex w-[min(68rem,72vw)] -translate-y-1/2 flex-col [text-shadow:var(--white-ink-shadow)]"
         {...actions}
       />
       {/* Today's five, the one on the stage lifted and outlined; a pointer
@@ -1904,7 +2078,7 @@ function Stage({
         <div
           onMouseEnter={() => onSpotHold(true)}
           onMouseLeave={() => onSpotHold(false)}
-          className="absolute right-12 bottom-[calc(17.5rem+1.5rem)] z-10 flex gap-2"
+          className="absolute right-12 bottom-[calc(var(--wall-peek)+1.5rem)] z-10 flex gap-2"
         >
           {feat.map((f) => (
             <Button

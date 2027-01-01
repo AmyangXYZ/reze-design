@@ -9,7 +9,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { ArrowLeft, UserRound, X } from "lucide-react"
+import { ArrowLeft, ChevronDown, ChevronRight, UserRound, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { Textarea } from "@/components/ui/textarea"
@@ -90,6 +90,22 @@ function Face({ who, className }: { who: { name: string; image: string | null };
   )
 }
 
+/** A list's heading, which folds it: a chevron, down when open. */
+function Fold({ open, onToggle, className, children }: { open: boolean; onToggle: () => void; className?: string; children: React.ReactNode }) {
+  const Chevron = open ? ChevronDown : ChevronRight
+  return (
+    <Button
+      variant="bare"
+      aria-expanded={open}
+      onClick={onToggle}
+      className={cn("flex h-6 w-full items-center gap-1 text-left text-2xs text-muted-foreground hover:text-foreground", className)}
+    >
+      <Chevron className="size-3.5 shrink-0" strokeWidth={1.5} />
+      {children}
+    </Button>
+  )
+}
+
 export function LiveChat({
   open,
   lines,
@@ -135,6 +151,10 @@ export function LiveChat({
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<SendError | null>(null)
   const [showPeople, setShowPeople] = useState(false)
+  // The two lists of who is here fold: members open, guests (the long one,
+  // and nobody to visit) shut until asked for.
+  const [membersOpen, setMembersOpen] = useState(true)
+  const [guestsOpen, setGuestsOpen] = useState(false)
   const [signInOpen, setSignInOpen] = useState(false)
   const list = useRef<HTMLDivElement | null>(null)
   const root = useRef<HTMLDivElement>(null)
@@ -312,8 +332,10 @@ export function LiveChat({
         <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2">
           {/* Who is here: accounts by name, each to their page (a new tab:
               the editor keeps its scene), and how long they have been in. */}
-          <div className="flex h-6 items-center text-2xs text-muted-foreground">{c.signedIn(here.length)}</div>
-          {here.map((p) => (
+          <Fold open={membersOpen} onToggle={() => setMembersOpen((o) => !o)}>
+            {c.signedIn(here.length)}
+          </Fold>
+          {membersOpen && here.map((p) => (
             <div key={p.id} className="flex h-9 items-center gap-2.5">
               <Face who={p} className="size-6" />
               <Link href={`/${p.name}`} target="_blank" className="min-w-0 truncate hover:underline">
@@ -327,8 +349,10 @@ export function LiveChat({
               guess at the device, in the reader's language. */}
           {guests.length > 0 && (
             <>
-              <div className="mt-2 flex h-6 items-center text-2xs text-muted-foreground">{c.signedOut(guests.length)}</div>
-              {guests.map((gst, i) => (
+              <Fold open={guestsOpen} onToggle={() => setGuestsOpen((o) => !o)} className="mt-2">
+                {c.signedOut(guests.length)}
+              </Fold>
+              {guestsOpen && guests.map((gst, i) => (
                 <div key={`${gst.since}:${i}`} className="flex h-9 items-center gap-2.5">
                   <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-muted-foreground">
                     <UserRound className="size-3.5" />
@@ -394,9 +418,10 @@ export function LiveChat({
                           {l.text}
                         </p>
                       </ContextMenuTrigger>
+                      {/* One word: as wide as it, not the menus' usual column. */}
                       {onDelete && (
-                        <ContextMenuContent>
-                          <ContextMenuItem variant="danger" onSelect={() => onDelete(l.id)}>
+                        <ContextMenuContent className="min-w-0">
+                          <ContextMenuItem variant="danger" className="pr-3" onSelect={() => onDelete(l.id)}>
                             {c.delete}
                           </ContextMenuItem>
                         </ContextMenuContent>

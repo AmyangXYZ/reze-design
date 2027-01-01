@@ -37,8 +37,9 @@ selected/active, as a fill or an underline · `amber-400` warning (it still work
 `red-400` destructive or error. Words are always in the ink: the accent is a
 mark beside them, never their colour. A warning or an error is a `<Notice>`
 (`components/ui/notice.tsx`): ink words after an amber or red dot (a toast's
-icon is the same mark). A destructive label (Delete, Sign out, a danger menu
-row) is ink, red only where the pointer is. A liked heart is red; its count is
+icon is the same mark). A delete is red at rest: a Delete row in a right-click
+menu and the gallery's delete icon on your own cover. Any other destructive
+label (Sign out, a confirm's button) is ink, red only where the pointer is. A liked heart is red; its count is
 ink. The live chat's unread mark, a small dot on the online count, is red: the
 one red that is neither an error nor destructive, because that is the mark
 everyone reads as "new". No tinted boxes behind words. No

@@ -419,7 +419,7 @@ const en = {
     output: "Output",
     export: "Export",
     aspect: "Aspect ratio",
-    aspectFit: "Fit",
+    aspectFit: "Window",
     /** The kept frame's ratio on the cover; clicking it lets the frame go. */
     fps: (n: string) => `${n} fps`,
     renderVideo: "Render video",
@@ -1813,7 +1813,7 @@ const zh: Dictionary = {
     output: "输出",
     export: "导出",
     aspect: "画面比例",
-    aspectFit: "适应",
+    aspectFit: "窗口",
     fps: (n: string) => `${n} fps`,
     renderVideo: "渲染视频",
     capturePng: "截取 PNG",

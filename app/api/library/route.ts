@@ -244,6 +244,8 @@ async function galleryPage(
       // The author's avatar and check, as the presets carry them.
       authorImage: user.image,
       authorVerified: user.verified,
+      // The scene's own frame (absent = Fit), so its cover is laid out in it.
+      aspect: sql<string | null>`${schema.libraryItems.payload}->'doc'->'settings'->>'aspect'`,
       // Selected so the cursor can be stated in the same terms the rows were
       // ranked by. Stripped from the response below — it is paging machinery,
       // not something a card shows.
@@ -294,12 +296,13 @@ async function galleryPage(
     sort === "new" ? row.createdAt.getTime() : sort === "top" ? row.likeCount : Number(row.hot)
 
   return {
-    scenes: page.map(({ posterKey, createdAt, hot, ...s }) => {
+    scenes: page.map(({ posterKey, createdAt, hot, aspect, ...s }) => {
       // Dropped rather than sent: the rank is how the next page finds its
       // place, and a card has no use for it.
       void hot
       return {
         ...s,
+        ...(aspect ? { aspect } : {}),
         createdAt: createdAt.toISOString(),
         poster: posterKey ? `${process.env.R2_PUBLIC_BASE_URL}/${posterKey}` : null,
       }

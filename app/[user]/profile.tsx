@@ -46,7 +46,7 @@ export type ProfileGrade = PublishedPreset & { spec: GradeSpec }
 
 /** Three across a laptop, four from 1280px, five on the widest screens — near
  *  300px a card, big enough to read a poster, small enough to see the body of work. */
-const SCENE_GRID = "grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5"
+const SCENE_GRID = "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5"
 
 /** Presets, smaller and more of them. */
 const PRESET_GRID = "grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
@@ -374,9 +374,8 @@ function Hero({ handle, scene, ...rest }: { handle: string; scene: ProfileScene 
 }
 
 /**
- * A scene on the wall: the picture unframed, the title and when beneath it, and
- * how it has been received over the picture on hover — always shown where
- * nothing can hover.
+ * A scene on the wall, as the gallery's: the picture is the whole card, its
+ * title and when on its foot, and how it has been received beside them.
  */
 function SceneCard({ handle, scene, ...rest }: { handle: string; scene: ProfileScene } & React.HTMLAttributes<HTMLAnchorElement>) {
   return (
@@ -388,7 +387,7 @@ function SceneCard({ handle, scene, ...rest }: { handle: string; scene: ProfileS
       prefetch={false}
       className="group block outline-none"
     >
-      <div className="relative aspect-video overflow-hidden rounded-surface bg-white/5 group-focus-visible:ring-2 group-focus-visible:ring-foreground">
+      <div className="relative aspect-video overflow-hidden rounded-interior bg-white/5 group-focus-visible:ring-2 group-focus-visible:ring-foreground">
         {scene.poster ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={scene.poster} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
@@ -397,16 +396,18 @@ function SceneCard({ handle, scene, ...rest }: { handle: string; scene: ProfileS
             <WandSparkles className="size-5" />
           </span>
         )}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-3 bg-gradient-to-t from-black/70 to-transparent px-3 pt-10 pb-2.5 text-sm text-white tabular-nums opacity-0 transition-opacity duration-233 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-          <span className="flex items-center gap-1 leading-none">
+        {/* The gallery wall's tile: the name and when at the foot's left, how
+            it has been received at its right, over a shade, always. */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-3 bg-linear-to-t from-black/75 to-transparent px-3 pt-10 pb-2.5 text-white">
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="truncate text-sm font-medium">{scene.name}</span>
+            <When iso={scene.createdAt} className="truncate font-mono text-2xs tabular-nums" />
+          </span>
+          <span className="flex h-4 shrink-0 items-center gap-1.5 font-mono text-xs tabular-nums">
             <Heart className="size-3.5 shrink-0" />
             <span className="leading-none">{scene.likeCount}</span>
           </span>
         </div>
-      </div>
-      <div className="mt-3 flex items-baseline justify-between gap-3">
-        <div className="min-w-0 truncate text-sm font-medium text-foreground">{scene.name}</div>
-        <When iso={scene.createdAt} className="shrink-0 text-sm text-muted-foreground tabular-nums" />
       </div>
     </Link>
   )
