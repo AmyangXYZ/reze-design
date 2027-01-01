@@ -61,8 +61,9 @@ export async function GET(request: Request) {
   // When the tab opened the editor (?s=), so a deploy or a reconnect doesn't
   // make everyone "just arrived".
   const now = Date.now()
-  const s = Number(params.get("s"))
-  const since = Number.isFinite(s) ? Math.min(now, Math.max(now - SINCE_AT_MOST, s)) : now
+  // Absent (an older page): now. Number(null) is 0, which clamped to 12 h ago.
+  const s = params.has("s") ? Number(params.get("s")) : NaN
+  const since = Number.isFinite(s) && s > 0 ? Math.min(now, Math.max(now - SINCE_AT_MOST, s)) : now
   const visitor = !person && v && VISITOR.test(v) ? v : null
   const header = process.env.CLIENT_IP_HEADER ?? "x-forwarded-for"
   const address = request.headers.get(header)?.split(",")[0]?.trim() || "unknown"
