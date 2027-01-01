@@ -6,8 +6,12 @@
 > was written: no `dev.reze.design` (one stack; features are tried on a laptop),
 > no UptimeRobot (the box's own check mails the admin), the online count shipped
 > (1.11.1, everyone since 1.12.0), and scenes carry a frame ratio (1.12.0).
-> Left: Vercel down to Hobby and Neon to free now, both deleted with the
-> `_domainconnect` record around 2027-01-07; the community's counts (§8).
+> Since then (2027-01-01): views and exports counted by account (not shown),
+> the live room (1.12.1, its last 200 lines kept in `chat_lines`), the online
+> count from the room's streams. The Vercel account is blocked, so there is no
+> Vercel fallback any more, and `@vercel/analytics` is gone: the box, the
+> nightly R2 dumps and the env copies in Dropbox are the whole story. Left:
+> delete the Vercel project, Neon and the `_domainconnect` record.
 
 The site moves off Vercel + Neon onto one Vultr VPS behind Cloudflare, tried
 first at `dev.reze.design`. Then come the community features (aspect-true
