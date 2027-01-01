@@ -79,6 +79,16 @@ const fitHeight = (h: number) => Math.max(MIN_HEIGHT, Math.min(h, window.innerHe
 /** The 24-hour clock, as QQ and WeChat print it: "22:48", no AM/PM. */
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
 
+/** A speaker's face, to their page: a new tab, as their name in the list of
+ *  who is here, so the editor keeps its scene. */
+function Face({ who, className }: { who: { name: string; image: string | null }; className: string }) {
+  return (
+    <Link href={`/${who.name}`} target="_blank" aria-label={who.name} title={who.name} className="block shrink-0 rounded-full">
+      <UserAvatar name={who.name} image={who.image} solid className={className} />
+    </Link>
+  )
+}
+
 export function LiveChat({
   open,
   lines,
@@ -300,7 +310,7 @@ export function LiveChat({
           <div className="flex h-6 items-center text-2xs text-muted-foreground">{c.signedIn(here.length)}</div>
           {here.map((p) => (
             <div key={p.id} className="flex h-9 items-center gap-2.5">
-              <UserAvatar name={p.name} image={p.image} solid className="size-6" />
+              <Face who={p} className="size-6" />
               <Link href={`/${p.name}`} target="_blank" className="min-w-0 truncate hover:underline">
                 {p.name}
               </Link>
@@ -365,7 +375,7 @@ export function LiveChat({
                   {/* Mirrored lanes: a face's column on each side, the face in
                       the speaker's own and the other left empty, so bubbles
                       stop the same distance from either edge. */}
-                  <span className="w-5 shrink-0">{head && !mine && <UserAvatar name={l.who.name} image={l.who.image} solid className="size-5" />}</span>
+                  <span className="w-5 shrink-0">{head && !mine && <Face who={l.who} className="size-5" />}</span>
                   <div className={cn("flex min-w-0 flex-1 flex-col", mine ? "items-end" : "items-start")}>
                     {head && !mine && <span className="truncate text-2xs leading-4 text-muted-foreground">{l.who.name}</span>}
                     <p
@@ -378,7 +388,7 @@ export function LiveChat({
                     </p>
                   </div>
                   {/* Yours carry your face too, on your side. */}
-                  <span className="w-5 shrink-0">{head && mine && <UserAvatar name={l.who.name} image={l.who.image} solid className="size-5" />}</span>
+                  <span className="w-5 shrink-0">{head && mine && <Face who={l.who} className="size-5" />}</span>
                 </div>
               </div>
             )

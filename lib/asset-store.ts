@@ -457,8 +457,10 @@ export type LocalAsset = {
   /** When the last of those scenes was edited (ms): 0 until `withLastUse`. */
   used: number
   /** Where its files are: a stored scene's bundle and the path in it (a model's
-   *  folder, ending in "/", or the one file), or a kept URL (lib/kept-assets). */
-  source: { scene: string; path: string } | { url: string }
+   *  folder, ending in "/", or the one file), a kept URL (lib/kept-assets), or
+   *  what the open scene is holding right now (a motion's file or where it
+   *  came from; a model's files, read when picked). */
+  source: { scene: string; path: string } | { url: string } | { here: File | string | (() => Promise<File[]>) }
 }
 
 /** Every model, stage, motion and track the stored scenes hold, once each. */

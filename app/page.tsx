@@ -207,6 +207,7 @@ import {
   type SceneAttach,
   LAMP_SHADOWS,
 } from "@/lib/scene"
+import type { BundleEntry } from "@/lib/bundle"
 import { collectSceneSlots as collectSlots, type CollectedAnim, type SceneSlots } from "@/lib/scene-collect"
 import { setStageTint } from "@/lib/timeline/stage-tint"
 import { isScenePatch, mergePatchFiles, mergeScenePatch, patchRoots } from "@/lib/scene-patch"
@@ -248,7 +249,7 @@ import { dictionaries, LOCALES, LOCALE_LABELS, useI18n, useT, type Dictionary, t
 import { stockName, localGroupLabel, wornName } from "@/lib/stock-text"
 import { carryStageLamps } from "@/lib/stage-lamps"
 import { attachLamp, lampAimAt, lampInWorld } from "@/lib/lamp-attach"
-import { type BundleFile, bundleFileOf, expandUploadFiles, holdBundle, openZip, releaseBundle } from "@/lib/uploads"
+import { type BundleFile, bundleFileOf, expandUploadFiles, holdBundle, openZip, releaseBundle, ZipEntry } from "@/lib/uploads"
 import { gradeSpec, NEUTRAL_SPEC, sameGradeLook, NEW_GRADE_SPEC, recallIntensity, rememberIntensity } from "@/lib/grade"
 import {
   nameKey,
@@ -2682,6 +2683,8 @@ function Lab() {
   // save), so an upload slot can offer it before the file dialog. Read from a
   // ref at the click: the file dialog needs the click's own gesture, so the
   // choice cannot wait on a read.
+  // The scene's files as it would save them now (collectLabSlots, set below).
+  const collectRef = useRef<() => { entries: BundleEntry[] }>(() => ({ entries: [] }))
   const localPool = useRef<{ assets: LocalAsset[]; names: Record<string, string> }>({ assets: [], names: {} })
   const [picker, setPicker] = useState<{ kind: LocalAsset["kind"]; assets: LocalAsset[]; names: Record<string, string> } | null>(null)
   // What the open picker does with its answer: handlers, so a ref, not state.
@@ -2689,7 +2692,55 @@ function Lab() {
   const pickerActs = useRef<{ upload: () => void; use: (files: File[]) => void }>({ upload: () => {}, use: () => {} })
   /** The upload, or first the picker when there is something of `kind` to pick. */
   const choose = useCallback((kind: LocalAsset["kind"], upload: () => void, use: (files: File[]) => void) => {
-    const pool = localPool.current
+    const stored = localPool.current
+    // A motion the open scene is playing is there to pick whether or not it
+    // has been stored yet, or ever will be (a served scene's, the demo's): the
+    // dance one character has goes on the next. Once each by file name, and
+    // not again when the stored list already has it from this scene.
+    const open = readOpenScene()?.id ?? ""
+    const here: LocalAsset[] = []
+    if (kind === "motion") {
+      const listed = new Set(stored.assets.filter((a) => a.kind === "motion" && a.scenes.includes(open)).map((a) => a.name))
+      for (const { src } of [...Object.values(animRef.current), ...Object.values(morphRef.current)]) {
+        const name = typeof src === "string" ? decodeURIComponent(src.slice(src.lastIndexOf("/") + 1).split("?")[0]) : src.name
+        if (!name || listed.has(name)) continue
+        listed.add(name)
+        here.push({ kind, name, hash: `here:${name}`, bytes: typeof src === "string" ? 0 : src.size, scenes: [open], used: Date.now(), source: { here: src } })
+      }
+    }
+    // A model or stage in the open scene, the same way: picked again it is a
+    // second one of it. Its files as the scene would save them, under its folder.
+    if (kind === "model" || kind === "stage") {
+      const top = kind === "model" ? "models/" : "stages/"
+      const listed = new Set(stored.assets.filter((a) => a.kind === kind && a.scenes.includes(open)).map((a) => a.name))
+      const entries = collectRef.current().entries.filter((e) => e.path.startsWith(top))
+      for (const main of entries) {
+        const name = main.path.slice(main.path.lastIndexOf("/") + 1)
+        if (main.path.split("/").length < 3 || !/\.(pmx|pmd|glb|gltf)$/i.test(name) || listed.has(name)) continue
+        listed.add(name)
+        const dir = main.path.slice(0, main.path.indexOf("/", top.length) + 1)
+        const own = entries.filter((e) => e.path.startsWith(dir))
+        here.push({
+          kind,
+          name,
+          hash: `here:${main.path}`,
+          bytes: own.reduce((n, e) => n + e.file.size, 0),
+          scenes: [open],
+          used: Date.now(),
+          // Named from its folder down, as a stored model's files come back.
+          source: {
+            here: () =>
+              Promise.all(
+                own.map(async (e) => {
+                  const blob = e.file instanceof ZipEntry ? await e.file.file() : e.file
+                  return new File([blob], e.path.slice(top.length), { type: blob.type })
+                }),
+              ),
+          },
+        })
+      }
+    }
+    const pool = { ...stored, assets: [...here, ...stored.assets] }
     if (!pool.assets.some((a) => a.kind === kind)) return upload()
     pickerActs.current = { upload, use }
     setPicker({ kind, ...pool })
@@ -2704,7 +2755,20 @@ function Lab() {
   }, [])
   const pickerPick = useCallback((a: LocalAsset) => {
     setPicker(null)
-    void ("url" in a.source ? keptAssetFiles(a.source.url, a.kind === "model" || a.kind === "stage") : storedAssetFiles(a.source)).then((files) => {
+    const src = a.source
+    const files: Promise<File[]> =
+      "here" in src
+        ? typeof src.here === "function"
+          ? src.here().catch(() => [])
+          : typeof src.here !== "string"
+            ? Promise.resolve([src.here])
+            : fetch(src.here)
+              .then(async (r) => (r.ok ? [new File([await r.blob()], a.name)] : []))
+              .catch(() => [])
+        : "url" in src
+          ? keptAssetFiles(src.url, a.kind === "model" || a.kind === "stage")
+          : storedAssetFiles(src)
+    void files.then((files) => {
       if (files.length) pickerActs.current.use(files)
       else toast.error(pickGoneRef.current)
     })
@@ -7945,6 +8009,9 @@ function Lab() {
   /** The open scene's files and assets record, written now: the autosave's
    *  work, which leaving a scene (the scene manager) cannot wait 150ms for.
    *  Refreshed every render, so it always writes the scene as it stands. */
+  useEffect(() => {
+    collectRef.current = collectLabSlots
+  })
   const persistAssets = useRef<() => Promise<void>>(async () => {})
   const saveWarned = useRef(false)
   useEffect(() => {
