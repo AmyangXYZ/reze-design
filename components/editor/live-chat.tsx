@@ -47,6 +47,16 @@ function timeMarks(lines: Line[]): Set<string> {
   return marks
 }
 const HEIGHT_KEY = storageKey("chat-height")
+/** The newest line you have seen (its time, ms), so a reload doesn't make the
+ *  whole history unread again. */
+const READ_KEY = storageKey("chat-read")
+const readStored = (): number => {
+  try {
+    return Number(window.localStorage.getItem(READ_KEY)) || 0
+  } catch {
+    return 0
+  }
+}
 const HEIGHT = 440
 const MIN_HEIGHT = 240
 /** Room kept above the window: the top row's. */
@@ -118,10 +128,16 @@ export function LiveChat({
   const [fadeRef, fadeBelow, fadeAbove] = useScrollFade<HTMLDivElement>()
   const input = useRef<HTMLTextAreaElement>(null)
 
-  // What you have read: everything up to the newest line while the window is open.
+  // What you have read: everything up to the newest line while the window is
+  // open, kept in this browser across reloads and tabs.
   const newest = lines.at(-1)?.at ?? 0
-  const [readTo, setReadTo] = useState(newest)
-  if (open && readTo !== newest) setReadTo(newest)
+  const [readTo, setReadTo] = useState(readStored)
+  if (open && newest > readTo) setReadTo(newest)
+  useEffect(() => {
+    try {
+      if (readTo > readStored()) window.localStorage.setItem(READ_KEY, String(readTo))
+    } catch {}
+  }, [readTo])
   const unread = open ? 0 : lines.filter((l) => l.at > readTo && l.who.id !== me?.id).length
   useEffect(() => onUnread?.(unread), [unread, onUnread])
 
