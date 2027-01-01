@@ -217,7 +217,7 @@ import type { LaneRow } from "@/components/scene/effect-lanes"
 import { curveable, type DialCurvesData } from "@/components/scene/dial-curves"
 import { labelledDials } from "@/lib/effect-look"
 import { effectRef, gradeRef, graphRef, unpublishedUses } from "@/lib/refs"
-import { ShareSceneDialog, type ScenePublishSource } from "@/components/editor/share-scene"
+import { ShareScenePanel, type ScenePublishSource } from "@/components/editor/share-scene"
 import {
   clearLocalBundle,
   deleteDraftRecord,
@@ -3114,6 +3114,8 @@ function Lab() {
   useRefuseStrayDrops()
   const [exportOpen, setExportOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
+  /** A publish in flight: the dock's close and Escape hold (share-scene). */
+  const [shareBusy, setShareBusy] = useState(false)
   // The art director: a side panel, canvas live — you watch it work.
   const [agentOpen, setAgentOpen] = useState(false)
   // The live room: a small window off the online count.
@@ -3149,7 +3151,10 @@ function Lab() {
   // The Escape closer only while OPEN: registered permanently, a hidden panel
   // sitting at the top of the stack ate the key that should have closed the
   // library underneath it.
-  const exportZ = useZOrder(exportRaise, exportOpen ? () => setExportOpen(false) : undefined)
+  const exportZ = useZOrder(
+    exportRaise,
+    shareOpen ? () => !shareBusy && setShareOpen(false) : exportOpen ? () => setExportOpen(false) : undefined,
+  )
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null)
   const exportPct =
     exportProgress && exportProgress.total > 0
@@ -10113,61 +10118,6 @@ function Lab() {
           and the session, both client-only. The handle dialog opens itself the
           first time a signed-in user has a handle they have not claimed —
           which publishing is exactly when they need to. */}
-      {mounted && (
-        <ShareSceneDialog
-          open={shareOpen}
-          onOpenChange={setShareOpen}
-          sceneId={scene.state.id}
-          sceneName={sceneName}
-          onRename={setSceneName}
-          updatesId={updatesSceneId}
-          updatesPoster={updatesPoster}
-          updatesMeta={updatesMeta}
-          onPublished={(id, meta) => {
-            setUpdatesSceneId(id)
-            // This local scene publishes over that one from now on.
-            setPublishedAs(scene.state.id, id)
-            setUpdatesMeta(meta)
-            if (meta.poster) setUpdatesPoster(meta.poster)
-          }}
-          // The scene is up; the gallery is where it landed. Closing first, or
-          // the browse surface opens underneath a dialog still sitting on it.
-          onGallery={() => {
-            setShareOpen(false)
-            openGallery()
-          }}
-          collect={collectScenePublish}
-          captureCover={captureCover}
-          // Looks worn by this scene that the scene's readers could not resolve:
-          // a draft that only exists on this device, or — for a PUBLIC scene — an
-          // item published privately, which its audience cannot fetch. Takes the
-          // visibility being published under, because the bar differs.
-          unpublished={(visibility) =>
-            unpublishedUses(
-              {
-                gradeSpec: appliedGradeSpec,
-                gradeName: settings.grade.preset,
-                effects: bgEffects,
-                groups: groupsByModel,
-                stageModels: new Set(stages.map((s) => s.id)),
-              },
-              visibility,
-            )
-          }
-          // Published from that list: the scene follows the look to its entry.
-          // Grades and graphs are worn by name, so a new name is all they need;
-          // an effect takes the entry's id too, the library's own re-pointing.
-          onLookPublished={(kind, oldName, item) => {
-            if (kind === "effect") {
-              setBgEffects((list) => list.map((e) => (wears(e, item as EffectItem) ? { ...e, id: item.id, name: item.name } : e)))
-            } else if (item.name !== oldName) {
-              if (kind === "grade")
-                setSettings((s2) => (s2.grade.preset === oldName ? { ...s2, grade: { ...s2.grade, preset: item.name } } : s2))
-              else renameGroupLooks(oldName, item.name)
-            }
-          }}
-        />
-      )}
       {mounted && <HandleDialog />}
 
       <CommandPalette
@@ -13353,9 +13303,9 @@ function Lab() {
         >
           <div data-ink-zone className="flex min-h-0 flex-1 flex-col">
           {/* As the art director's: from the title row's middle to the last
-              control's (Render, h-8 over the panel's pb-3). Publishing draws
-              its own, from the same top to its own last control. */}
-          <span aria-hidden data-divider className={cn("absolute top-2.5 bottom-7 left-0 w-px bg-line-strong", shareOpen && "hidden")} />
+              control's (Render, h-8 over the panel's pb-3; Publish, h-9 over
+              its pb-4). */}
+          <span aria-hidden data-divider className={cn("absolute top-2.5 left-0 w-px bg-line-strong", shareOpen ? "bottom-8.5" : "bottom-7")} />
           <Cover>
             {/* The shell export and publish share: a file to keep, a scene to
                 put online. The title row stays; the contents under it swap,
@@ -13367,6 +13317,8 @@ function Lab() {
               <Button
                 variant="bare"
                 aria-label={shareOpen ? t.library.close : t.lab.closeExport}
+                // Held while a publish uploads: closing would abandon it.
+                disabled={shareOpen && shareBusy}
                 onClick={() => (shareOpen ? setShareOpen(false) : setExportOpen(false))}
                 className="flex size-5 items-center justify-center text-muted-foreground hover:text-foreground"
               >
@@ -13376,6 +13328,64 @@ function Lab() {
             {/* Kept mounted under publishing (a render must survive it), and
                 shown again it deals its rows in afresh. */}
             <div className={cn("mt-2 flex min-h-0 flex-1 flex-col", shareOpen && "hidden")}>{exportBody}</div>
+            {/* Publishing, in the same column: mounted only while open, so
+                every publish starts from a clean form. */}
+            {shareOpen && (
+              <div className="mt-2 flex min-h-0 flex-1 flex-col">
+      <ShareScenePanel
+                sceneId={scene.state.id}
+                sceneName={sceneName}
+                onRename={setSceneName}
+                updatesId={updatesSceneId}
+                updatesPoster={updatesPoster}
+                updatesMeta={updatesMeta}
+                onPublished={(id, meta) => {
+                  setUpdatesSceneId(id)
+                  // This local scene publishes over that one from now on.
+                  setPublishedAs(scene.state.id, id)
+                  setUpdatesMeta(meta)
+                  if (meta.poster) setUpdatesPoster(meta.poster)
+                }}
+                // The scene is up; the gallery is where it landed. Closing first, or
+                // the browse surface opens underneath a dialog still sitting on it.
+                onBusy={setShareBusy}
+                onGallery={() => {
+                  setShareOpen(false)
+                  openGallery()
+                }}
+                collect={collectScenePublish}
+                captureCover={captureCover}
+                // Looks worn by this scene that the scene's readers could not resolve:
+                // a draft that only exists on this device, or — for a PUBLIC scene — an
+                // item published privately, which its audience cannot fetch. Takes the
+                // visibility being published under, because the bar differs.
+                unpublished={(visibility) =>
+                  unpublishedUses(
+                    {
+                      gradeSpec: appliedGradeSpec,
+                      gradeName: settings.grade.preset,
+                      effects: bgEffects,
+                      groups: groupsByModel,
+                      stageModels: new Set(stages.map((s) => s.id)),
+                    },
+                    visibility,
+                  )
+                }
+                // Published from that list: the scene follows the look to its entry.
+                // Grades and graphs are worn by name, so a new name is all they need;
+                // an effect takes the entry's id too, the library's own re-pointing.
+                onLookPublished={(kind, oldName, item) => {
+                  if (kind === "effect") {
+                    setBgEffects((list) => list.map((e) => (wears(e, item as EffectItem) ? { ...e, id: item.id, name: item.name } : e)))
+                  } else if (item.name !== oldName) {
+                    if (kind === "grade")
+                      setSettings((s2) => (s2.grade.preset === oldName ? { ...s2, grade: { ...s2.grade, preset: item.name } } : s2))
+                    else renameGroupLooks(oldName, item.name)
+                  }
+                }}
+              />
+              </div>
+            )}
           </Cover>
           </div>
         </aside>

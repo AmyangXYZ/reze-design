@@ -6,21 +6,16 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { Check, Copy, ExternalLink, Eye, GalleryThumbnails, Globe, ImagePlus, Loader2, X } from "lucide-react"
+import { Check, Copy, ExternalLink, Eye, GalleryThumbnails, ImagePlus, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog"
-import { useCover } from "@/components/ui/cover"
 import { Input } from "@/components/ui/input"
 import { Mark, Notice } from "@/components/ui/notice"
 import { Textarea } from "@/components/ui/textarea"
 import { TagsInput } from "@/components/editor/tags-input"
 import {
   PUBLISH_BODY,
-  PUBLISH_CLOSE,
-  PUBLISH_DIALOG,
   PUBLISH_FOOT,
   PUBLISH_FORM,
-  PUBLISH_HEAD,
   PUBLISH_INPUT,
   PUBLISH_TEXTAREA,
   PublishButton,
@@ -128,9 +123,7 @@ export type ScenePublishSource = {
 
 type Step = "idle" | "packing" | "uploading" | "publishing" | "done"
 
-export function ShareSceneDialog(props: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
+export function ShareScenePanel(props: {
   sceneId: string
   sceneName: string
   onRename: (name: string) => void
@@ -154,19 +147,16 @@ export function ShareSceneDialog(props: {
   unpublished: (visibility: Visibility) => UnpublishedUse[]
   /** A look this scene wears was published from here under `newName`. */
   onLookPublished: (kind: UnpublishedUse["kind"], oldName: string, item: LibraryItem) => void
-  /** Closes this dialog and opens the gallery — offered once the scene is up. */
+  /** Closes the panel and opens the gallery — offered once the scene is up. */
   onGallery: () => void
+  /** Whether a publish is in flight: the dock holds its close and Escape while
+   *  it is, since closing mid-upload would abandon a bundle on its way. */
+  onBusy?: (busy: boolean) => void
 }) {
-  // Mounted only while open, so every publish starts from a clean form. Kept
-  // mounted, the dialog reopened onto the previous publish's success screen —
-  // with the previous scene's link.
-  return (
-    // Not modal: on a desktop it is a column beside the scene, worked beside
-    // the console as export is, and only its own close or Escape ends it.
-    <Dialog open={props.open} onOpenChange={(o) => !o && props.onOpenChange(false)} modal={false}>
-      {props.open && <ShareSceneForm {...props} />}
-    </Dialog>
-  )
+  // The dock mounts it only while share is open, so every publish starts from
+  // a clean form; kept mounted, it reopened onto the previous publish's
+  // success screen, with the previous scene's link.
+  return <ShareSceneForm {...props} />
 }
 
 function ShareSceneForm({
@@ -183,6 +173,7 @@ function ShareSceneForm({
   unpublished,
   onLookPublished,
   onGallery,
+  onBusy,
 }: {
   /** The working scene's client-minted id. Keys the saved draft — the upload gets
    *  its own id per publish (see `publishScope`). */
@@ -210,6 +201,7 @@ function ShareSceneForm({
   unpublished: (visibility: Visibility) => UnpublishedUse[]
   onLookPublished: (kind: UnpublishedUse["kind"], oldName: string, item: LibraryItem) => void
   onGallery: () => void
+  onBusy?: (busy: boolean) => void
 }) {
   const t = useT()
   const { data: session } = useSession()
@@ -294,6 +286,11 @@ function ShareSceneForm({
   const [copied, setCopied] = useState(false)
 
   const busy = step !== "idle" && step !== "done"
+  // The dock's close and Escape hold while a publish is in flight.
+  useEffect(() => {
+    onBusy?.(busy)
+  }, [busy, onBusy])
+  useEffect(() => () => onBusy?.(false), [onBusy])
 
   // Written as you type, not on close: the way this form gets abandoned is the tab
   // going away to a screenshot tool, which fires no close handler.
@@ -462,21 +459,10 @@ function ShareSceneForm({
         : t.share.publishing
 
   return (
-    <DialogContent
-      onOpenAutoFocus={(e) => e.preventDefault()}
-      onCloseAutoFocus={(e) => e.preventDefault()}
-      // A publish in flight owns the dialog: closing it mid-upload would abandon
-      // a bundle already on its way to storage. All three exits are held here
-      // rather than on the Dialog root, which no longer sees `busy`.
-      showCloseButton={!busy}
-      onEscapeKeyDown={(e) => busy && e.preventDefault()}
-      onInteractOutside={(e) => busy && e.preventDefault()}
-      aria-describedby={undefined}
-      paper="column"
-      className={PUBLISH_DIALOG + " w-[34rem] sm:max-w-[34rem]"}
-      closeClassName={PUBLISH_CLOSE}
-    >
-        <ShareHead title={updatesId ? t.share.updateScene : t.share.title} blurb={updatesId ? t.share.updateBlurb : null} busy={busy} />
+    // In the export dock (app/page.tsx), under its title row and close: the
+    // same column, insets and layer as the render panel's.
+    <div className="flex min-h-0 flex-1 flex-col">
+        {updatesId && <p className="shrink-0 px-4 text-xs leading-snug text-muted-foreground">{t.share.updateBlurb}</p>}
 
         {step === "done" && shareUrl ? (
           <div className="min-h-0 min-w-0 space-y-3 overflow-y-auto px-4 pt-4 pb-4">
@@ -783,39 +769,6 @@ function ShareSceneForm({
             </div>
           </form>
         )}
-    </DialogContent>
-  )
-}
-
-/** The dialog's title row. Laid in the right-hand column (paper, so inside the
- *  cover) it is set as the export column's is: a mono line and a Close word,
- *  flush at the column's top. Elsewhere, the publish dialogs' own row. */
-function ShareHead({ title, blurb, busy }: { title: string; blurb: string | null; busy: boolean }) {
-  const t = useT()
-  const cover = useCover()
-  if (!cover)
-    return (
-      <div className={PUBLISH_HEAD}>
-        <DialogTitle className="flex h-5 items-center gap-2 text-sm font-medium">
-          <Globe className="size-4" />
-          {title}
-        </DialogTitle>
-        {blurb && <p className="mt-1 text-xs leading-snug text-muted-foreground">{blurb}</p>}
-      </div>
-    )
-  return (
-    <div data-share-head className="shrink-0 px-4">
-      <div className="flex h-5 items-center gap-4">
-        <DialogTitle className="min-w-0 flex-1 truncate text-sm font-medium">{title}</DialogTitle>
-        {!busy && (
-          <DialogClose asChild>
-            <Button variant="bare" aria-label={t.library.close} className="flex size-5 items-center justify-center text-muted-foreground hover:text-foreground">
-              <X className="size-3.5" />
-            </Button>
-          </DialogClose>
-        )}
-      </div>
-      {blurb && <p className="mt-1 text-xs leading-snug text-muted-foreground">{blurb}</p>}
     </div>
   )
 }
