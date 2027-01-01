@@ -10,7 +10,6 @@ import { TouchGestures } from "@/components/touch-gestures";
 import { CrashLogCapture } from "@/components/crash-log-capture";
 import { I18nProvider } from "@/lib/i18n";
 import "./globals.css";
-import { Analytics } from "@vercel/analytics/next"
 import { preload } from "react-dom";
 import { DEFAULT_SCENE_DOC } from "@/lib/default-scene";
 import { parseAssetsDoc } from "@/lib/scene";
@@ -138,8 +137,6 @@ export default function RootLayout({
           <Toaster />
         </I18nProvider>
         <BootSlowNote />
-        {/* Vercel's own analytics, only where Vercel serves the site. */}
-        {process.env.VERCEL && <Analytics/>}
       </body>
     </html>
   );
