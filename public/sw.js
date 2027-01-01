@@ -115,6 +115,7 @@ self.addEventListener("fetch", (e) => {
   if (url.origin === ASSET_HOST) return e.respondWith(asset(req, e.clientId))
   if (DEV || url.origin !== self.location.origin) return
   if (url.pathname.startsWith("/_next/static/")) return e.respondWith(keptFirst(req))
-  if (url.pathname.startsWith("/_next/") || url.pathname.startsWith("/api/auth/")) return
+  // The live room's event stream is a connection, not a page to keep.
+  if (url.pathname.startsWith("/_next/") || url.pathname.startsWith("/api/auth/") || url.pathname.startsWith("/api/chat")) return
   e.respondWith(networkFirst(req))
 })

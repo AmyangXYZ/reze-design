@@ -1,0 +1,69 @@
+"use client"
+
+// The live room from this tab (lib/chat.ts): one event stream for the whole
+// editor, open or closed, so new lines can mark the online count. The page
+// keeps every line it has heard while it stays open (up to KEEP); the server
+// greets a newcomer with its last 200. Reconnects by itself (EventSource), and
+// again when the account changes, so the room lists who is signed in.
+
+import { useCallback, useEffect, useState } from "react"
+import type { ChatHere, ChatLine } from "@/lib/chat"
+
+const KEEP = 1000
+
+/** One line's identity across reconnects: ids start again after a deploy. */
+const keyOf = (l: ChatLine) => `${l.at}:${l.id}`
+
+function merge(held: ChatLine[], heard: ChatLine[]): ChatLine[] {
+  const seen = new Set(held.map(keyOf))
+  const out = [...held, ...heard.filter((l) => !seen.has(keyOf(l)))].sort((a, b) => a.at - b.at)
+  return out.length > KEEP ? out.slice(out.length - KEEP) : out
+}
+
+export type SendError = "empty" | "long" | "slow" | "signin" | "banned" | "offline"
+
+export function useChatRoom(accountId: string | null) {
+  const [lines, setLines] = useState<ChatLine[]>([])
+  const [people, setPeople] = useState<ChatHere[]>([])
+  /** Your tag in the room (lib/chat.ts tagOf), to know your own lines. */
+  const [you, setYou] = useState<string | null>(null)
+
+  useEffect(() => {
+    const source = new EventSource("/api/chat/stream")
+    source.addEventListener("hello", (e) => {
+      const { lines: history, people: here, you: tag } = JSON.parse((e as MessageEvent<string>).data) as {
+        lines: ChatLine[]
+        people: ChatHere[]
+        you: string | null
+      }
+      setYou(tag)
+      setLines((held) => merge(held, history))
+      setPeople(here)
+    })
+    source.addEventListener("line", (e) => {
+      const line = JSON.parse((e as MessageEvent<string>).data) as ChatLine
+      setLines((held) => merge(held, [line]))
+    })
+    source.addEventListener("people", (e) => setPeople(JSON.parse((e as MessageEvent<string>).data) as ChatHere[]))
+    return () => source.close()
+  }, [accountId])
+
+  /** Sends a line; null when it went, else why not. Yours comes back on the
+   *  stream like everyone's. */
+  const send = useCallback(async (text: string): Promise<SendError | null> => {
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text }),
+        cache: "no-store",
+      })
+      const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: SendError } | null
+      return body?.ok ? null : (body?.error ?? "offline")
+    } catch {
+      return "offline"
+    }
+  }, [])
+
+  return { lines, people, you, send }
+}

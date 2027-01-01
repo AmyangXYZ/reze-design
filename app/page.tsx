@@ -264,6 +264,8 @@ import { useDrafts } from "@/hooks/use-drafts"
 import { useSession } from "@/lib/auth-client"
 import { useOnline } from "@/hooks/use-online"
 import { OnlineCount } from "@/components/editor/online-count"
+import { LiveChat } from "@/components/editor/live-chat"
+import { useChatRoom } from "@/hooks/use-chat-room"
 import { useSceneHistory } from "@/hooks/use-scene-history"
 import { useSceneTools } from "@/hooks/use-scene-tools"
 import { useAgent } from "@/hooks/use-agent"
@@ -3115,6 +3117,9 @@ function Lab() {
   const [shareOpen, setShareOpen] = useState(false)
   // The art director: a side panel, canvas live — you watch it work.
   const [agentOpen, setAgentOpen] = useState(false)
+  // The live room: a small window off the online count.
+  const [chatOpen, setChatOpen] = useState(false)
+  const [chatUnread, setChatUnread] = useState(0)
   const [agentRaise, setAgentRaise] = useState(0)
   const agentZ = useZOrder(agentRaise, agentOpen ? () => setAgentOpen(false) : undefined)
   // The art director and Export share the right edge: one at a time.
@@ -4022,6 +4027,7 @@ function Lab() {
     if (exportOpen || shareOpen || agentOpen) closeBrowse()
   }, [exportOpen, shareOpen, agentOpen, closeBrowse])
 
+
   // Grade: main's full selection model. Drafts and community feed both the
   // quick list and NAME RESOLUTION — a scene applying a community grade must
   // resolve it the way the render will.
@@ -4031,6 +4037,8 @@ function Lab() {
   // never leaves this device until it is published, and publishing is where an
   // account becomes the answer.
   const { data: authSession } = useSession()
+  // The live room, held for the whole editor so new lines mark the count.
+  const chatRoom = useChatRoom(authSession?.user.id ?? null)
   const online = useOnline()
   const authorName = authSession?.user.username ?? t.effectLibrary.you
   // Fetch the published rows BEFORE a library is opened, not when one is.
@@ -13237,7 +13245,22 @@ function Lab() {
       )}
       {/* How many accounts have the editor open now, where the frame rate
           used to sit. Later the door to the live chat: give it onOpen. */}
-      {mounted && <OnlineCount online={online} />}
+      {mounted && <OnlineCount online={online} unread={chatUnread} onOpen={() => setChatOpen((v) => !v)} />}
+
+      {/* ── Live room ── a small window over the online count. No scrim: you
+          keep working while you talk. */}
+      {mounted && (
+        <LiveChat
+          open={chatOpen}
+          lines={chatRoom.lines}
+          people={chatRoom.people}
+          onSend={chatRoom.send}
+          onUnread={setChatUnread}
+          online={online}
+          me={authSession && chatRoom.you ? { id: chatRoom.you, name: authSession.user.username ?? authSession.user.name, image: authSession.user.image ?? null } : null}
+          onClose={() => setChatOpen(false)}
+        />
+      )}
 
       {/* ── Art director ──
           MOUNTED while closed, like export: closing the panel mid-request must

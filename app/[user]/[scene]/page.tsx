@@ -34,7 +34,6 @@ const sceneRow = (id: string) =>
           video: schema.libraryItems.video,
           payload: schema.libraryItems.payload,
           likeCount: schema.libraryItems.likeCount,
-          viewCount: schema.libraryItems.viewCount,
           createdAt: schema.libraryItems.createdAt,
           visibility: schema.libraryItems.visibility,
           posterKey: schema.libraryItems.posterKey,
@@ -125,7 +124,6 @@ export default async function ScenePage({ params }: { params: Promise<{ user: st
       credits={row.credits}
       video={row.video}
       likeCount={row.likeCount}
-      viewCount={row.viewCount}
       publishedAt={row.createdAt}
       displayOnly={row.displayOnly}
     />

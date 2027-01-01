@@ -69,9 +69,6 @@ type ViewerProps = {
   /** The video its maker posted, or empty. */
   video?: string
   likeCount: number
-  /** Its views as the cached page knew them; the live number comes with the
-   *  view's ticket (useViews). */
-  viewCount: number
   /** When it was published, ISO. Printed under the author. */
   publishedAt: string
   /** The author asked that it be watched, not forked: no Open in editor. */
@@ -112,7 +109,8 @@ export function SceneViewer(props: ViewerProps) {
   const t = useT()
   const router = useRouter()
   const like = useLike(props.sceneId, props.likeCount)
-  const views = useViews(props.sceneId, props.viewCount)
+  // Counted, not shown: the page stays the maker's words and the likes.
+  useCountView(props.sceneId)
   /** The maker's own render of it, for the phone's rail. */
   const video = props.video ? parseVideoLink(props.video) : null
   // Phone only: the caption and the 借物表 start folded to one line each, as
@@ -247,8 +245,6 @@ export function SceneViewer(props: ViewerProps) {
                 {props.verified && <VerifiedBadge />}
                 <span>·</span>
                 <PublishedAt iso={props.publishedAt} />
-                <span>·</span>
-                <span className="shrink-0 tabular-nums">{t.share.views(views)}</span>
               </p>
             </div>
             <div data-ink-zone className="no-scrollbar pointer-events-auto mt-8 flex min-h-0 flex-col overflow-y-auto">
@@ -339,7 +335,7 @@ export function SceneViewer(props: ViewerProps) {
             </Link>
             {props.verified && <VerifiedBadge />}
             <span className="shrink-0 font-mono text-2xs text-foreground">
-              · <PublishedAt iso={props.publishedAt} /> · {t.share.views(views)}
+              · <PublishedAt iso={props.publishedAt} />
             </span>
           </p>
           <h1 className="mt-1 line-clamp-2 text-sm text-foreground select-text">{props.title}</h1>
@@ -456,18 +452,15 @@ export function SceneViewer(props: ViewerProps) {
   )
 }
 
-/** The scene's views: asked for on arrival, with a ticket that counts this
- *  visit once the page has been watched 3 s (lib/counts.ts). A visit that
- *  counts adds itself here at once; everyone else sees it within a minute. */
-function useViews(sceneId: string, initial: number): number {
-  const [views, setViews] = useState(initial)
+/** Counts this visit as a view once the page has been watched 3 s, when an
+ *  account is signed in (lib/counts.ts). Not shown anywhere yet. */
+function useCountView(sceneId: string): void {
   useEffect(() => {
     let stale = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let arm: (() => void) | undefined
     void startView(sceneId).then((s) => {
       if (stale || !s) return
-      if (typeof s.views === "number") setViews(s.views)
       const ticket = s.ticket
       if (!ticket) return
       // Watched: 3 s with the tab in front, counted from when it is.
@@ -477,7 +470,7 @@ function useViews(sceneId: string, initial: number): number {
         timer = setTimeout(() => {
           if (document.visibilityState !== "visible") return
           if (arm) document.removeEventListener("visibilitychange", arm)
-          void finishCount(ticket).then((n) => !stale && n > 0 && setViews((v) => v + n))
+          void finishCount(ticket)
         }, 3_500)
       }
       document.addEventListener("visibilitychange", arm)
@@ -489,7 +482,6 @@ function useViews(sceneId: string, initial: number): number {
       if (arm) document.removeEventListener("visibilitychange", arm)
     }
   }, [sceneId])
-  return views
 }
 
 function useLike(sceneId: string, initial: number) {

@@ -13,10 +13,13 @@ export const initials = (n: string) => (n.match(/[a-zA-Z0-9一-鿿]/g) ?? []).sl
 export function UserAvatar({
   name,
   image,
+  solid = false,
   className,
 }: {
   name: string
   image?: string | null
+  /** Full-strength hue, for a sheet that may be light (the live chat). */
+  solid?: boolean
   /** Size, and a text size for the initials when it is large. */
   className?: string
 }) {
@@ -28,7 +31,7 @@ export function UserAvatar({
     <span
       className={cn(
         "flex size-4 shrink-0 items-center justify-center rounded-full font-mono text-2xs font-semibold",
-        tagSwatch(name),
+        tagSwatch(name, solid),
         className,
       )}
     >

@@ -39,7 +39,9 @@ mark beside them, never their colour. A warning or an error is a `<Notice>`
 (`components/ui/notice.tsx`): ink words after an amber or red dot (a toast's
 icon is the same mark). A destructive label (Delete, Sign out, a danger menu
 row) is ink, red only where the pointer is. A liked heart is red; its count is
-ink. No tinted boxes behind words. No
+ink. The live chat's unread mark, a small dot on the online count, is red: the
+one red that is neither an error nor destructive, because that is the mark
+everyone reads as "new". No tinted boxes behind words. No
 lighter or darker shades, including on hover: a solid accent button hovers at
 `bg-blue-400/90`, and its text is `text-on-accent`, never `text-white`.
 Outlines are in the ink: a focus ring, a focused field's border, a picked
@@ -193,6 +195,23 @@ the time; the export, Share's framing and its captured cover, and the scene
 viewer's letterbox all follow it (Share frames Fit as 16:9). Gallery cards
 still crop covers to 16:9: laying the gallery out by each scene's shape is
 the next step. Output sizes come from `frameDims`, never a table of their own.
+
+# Counts and the live room
+
+- **Views and exports** (`lib/counts.ts`, `/api/counts`): a signed-in account
+  holding a scene page 3 s counts a view, a finished video of 3 s or more an
+  export of each public look it wore; once an account a thing a day, through
+  a signed, single-use ticket. Written to `view_count` / `export_count` once a
+  minute. Views are not shown; exports are ("N exports"). Trending reads
+  neither.
+- **The live room** (`lib/chat.ts`, `/api/chat`, `/api/chat/stream`,
+  `hooks/use-chat-room.ts`, `components/editor/live-chat.tsx`): one
+  conversation in the server's memory, the last 200 lines for whoever arrives,
+  nothing in the database, emptied by every deploy. Anyone reads; an account
+  that isn't banned (read from the row, not the session) writes, 500
+  characters, 2 lines in 3 s and 20 a minute. Speakers travel as a tag made
+  from their id (`tagOf`), never the id. A stranger counts toward the online
+  number and nothing else.
 
 # The library: stock, community items, drafts
 

@@ -41,10 +41,25 @@ const TAG_SWATCHES = [
   "bg-fuchsia-400/25 text-fuchsia-200",
 ]
 
-export function tagSwatch(tag: string): string {
+/** The same nine hues at full strength with dark initials: for a sheet that
+ *  turns light as well as dark (the live chat's paper), where the tinted ones
+ *  wash out. */
+const TAG_SWATCHES_SOLID = [
+  "bg-rose-400 text-zinc-950",
+  "bg-orange-400 text-zinc-950",
+  "bg-amber-400 text-zinc-950",
+  "bg-emerald-400 text-zinc-950",
+  "bg-teal-400 text-zinc-950",
+  "bg-sky-400 text-zinc-950",
+  "bg-indigo-400 text-zinc-950",
+  "bg-violet-400 text-zinc-950",
+  "bg-fuchsia-400 text-zinc-950",
+]
+
+export function tagSwatch(tag: string, solid = false): string {
   let h = 0
   for (let i = 0; i < tag.length; i++) h = (h * 31 + tag.charCodeAt(i)) >>> 0
-  return TAG_SWATCHES[h % TAG_SWATCHES.length]
+  return (solid ? TAG_SWATCHES_SOLID : TAG_SWATCHES)[h % TAG_SWATCHES.length]
 }
 
 type LikeProps = { likeCount: number; liked: boolean; canLike: boolean; onToggle?: () => void }

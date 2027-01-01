@@ -509,6 +509,12 @@
   border-radius: 8px;
   backdrop-filter: blur(var(--blur-xs));
 }
+/* The live chat's window: paper that turns with the scene, over it, so it
+   keeps the blur that makes a translucent sheet readable, and its edge. */
+[data-paper][data-paper-at="chat"] {
+  border-color: var(--chrome-line-strong);
+  backdrop-filter: blur(var(--blur-xs));
+}
 /* The floating editors (graph, WGSL, grade) are workbenches: the dark paper's
    ink and hairline on a solid black ground, so a dense graph or a page of code
    never competes with the scene. */

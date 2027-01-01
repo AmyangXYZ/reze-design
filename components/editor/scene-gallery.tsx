@@ -872,8 +872,11 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
     lane.scrollTo({ top: next.offsetTop, behavior: "smooth" })
   }
   const byDate = (a: GalleryRow, b: GalleryRow) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)
+  // Yours read as a record of what you made: newest first, not by trend.
   const gridRows = narrowed
-    ? rows
+    ? browse.facet === "yours"
+      ? [...rows].sort(byDate)
+      : rows
     : rank === "new"
       ? unique(newest.flatMap((s) => byId.get(s.id) ?? [])).sort(byDate)
       : rows
