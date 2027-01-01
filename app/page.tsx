@@ -262,7 +262,6 @@ import { communityItems, preloadCommunity } from "@/lib/community-store"
 import { syncMine } from "@/lib/mine-store"
 import { useDrafts } from "@/hooks/use-drafts"
 import { useSession } from "@/lib/auth-client"
-import { useOnline } from "@/hooks/use-online"
 import { OnlineCount } from "@/components/editor/online-count"
 import { LiveChat } from "@/components/editor/live-chat"
 import { useChatRoom } from "@/hooks/use-chat-room"
@@ -4039,7 +4038,6 @@ function Lab() {
   const { data: authSession } = useSession()
   // The live room, held for the whole editor so new lines mark the count.
   const chatRoom = useChatRoom(authSession?.user.id ?? null)
-  const online = useOnline()
   const authorName = authSession?.user.username ?? t.effectLibrary.you
   // Fetch the published rows BEFORE a library is opened, not when one is.
   // Everyone's rows need no session, so they start at once; yours (private
@@ -13245,7 +13243,7 @@ function Lab() {
       )}
       {/* How many accounts have the editor open now, where the frame rate
           used to sit. Later the door to the live chat: give it onOpen. */}
-      {mounted && <OnlineCount online={online} unread={chatUnread} onOpen={() => setChatOpen((v) => !v)} />}
+      {mounted && <OnlineCount online={chatRoom.online} unread={chatUnread} onOpen={() => setChatOpen((v) => !v)} />}
 
       {/* ── Live room ── a small window over the online count. No scrim: you
           keep working while you talk. */}
@@ -13256,7 +13254,7 @@ function Lab() {
           people={chatRoom.people}
           onSend={chatRoom.send}
           onUnread={setChatUnread}
-          online={online}
+          online={chatRoom.online}
           me={authSession && chatRoom.you ? { id: chatRoom.you, name: authSession.user.username ?? authSession.user.name, image: authSession.user.image ?? null } : null}
           onClose={() => setChatOpen(false)}
         />
