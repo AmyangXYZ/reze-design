@@ -2702,7 +2702,7 @@ function Lab() {
     if (kind === "motion") {
       const listed = new Set(stored.assets.filter((a) => a.kind === "motion" && a.scenes.includes(open)).map((a) => a.name))
       for (const { src } of [...Object.values(animRef.current), ...Object.values(morphRef.current)]) {
-        const name = typeof src === "string" ? decodeURIComponent(src.slice(src.lastIndexOf("/") + 1).split("?")[0]) : src.name
+        const name = typeof src === "string" ? decodeURIComponent(src.slice(src.lastIndexOf("/") + 1).split("?")[0]) : src.name.slice(src.name.lastIndexOf("/") + 1)
         if (!name || listed.has(name)) continue
         listed.add(name)
         here.push({ kind, name, hash: `here:${name}`, bytes: typeof src === "string" ? 0 : src.size, scenes: [open], used: Date.now(), source: { here: src } })
@@ -2761,7 +2761,8 @@ function Lab() {
         ? typeof src.here === "function"
           ? src.here().catch(() => [])
           : typeof src.here !== "string"
-            ? Promise.resolve([src.here])
+            ? // by its file name: a file out of the scene's bundle is named by its path there
+              Promise.resolve([new File([src.here], a.name, { type: src.here.type })])
             : fetch(src.here)
               .then(async (r) => (r.ok ? [new File([await r.blob()], a.name)] : []))
               .catch(() => [])
