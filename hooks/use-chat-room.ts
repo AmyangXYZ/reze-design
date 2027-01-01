@@ -36,18 +36,22 @@ export function useChatRoom(accountId: string | null) {
   const [online, setOnline] = useState<number | null>(null)
   /** Your tag in the room (lib/chat.ts tagOf), to know your own lines. */
   const [you, setYou] = useState<string | null>(null)
+  /** Whether you may take a line out (the server checks again when you do). */
+  const [admin, setAdmin] = useState(false)
 
   useEffect(() => {
     const source = new EventSource(`/api/chat/stream?v=${encodeURIComponent(visitorId())}&s=${OPENED}`)
     source.addEventListener("hello", (e) => {
-      const { lines: history, people: here, guests: g, online: n, you: tag } = JSON.parse((e as MessageEvent<string>).data) as {
+      const { lines: history, people: here, guests: g, online: n, you: tag, admin: mayRemove } = JSON.parse((e as MessageEvent<string>).data) as {
         lines: ChatLine[]
         people: ChatHere[]
         guests: ChatGuest[]
         online: number
         you: string | null
+        admin?: boolean
       }
       setYou(tag)
+      setAdmin(!!mayRemove)
       setOnline(n)
       setLines((held) => merge(held, history))
       setPeople(here)
@@ -56,6 +60,11 @@ export function useChatRoom(accountId: string | null) {
     source.addEventListener("line", (e) => {
       const line = JSON.parse((e as MessageEvent<string>).data) as ChatLine
       setLines((held) => merge(held, [line]))
+    })
+    // An admin took a line out.
+    source.addEventListener("gone", (e) => {
+      const { id } = JSON.parse((e as MessageEvent<string>).data) as { id: number }
+      setLines((held) => held.filter((l) => l.id !== id))
     })
     source.addEventListener("people", (e) => {
       const update = JSON.parse((e as MessageEvent<string>).data) as { people: ChatHere[]; guests: ChatGuest[]; online: number }
@@ -86,5 +95,11 @@ export function useChatRoom(accountId: string | null) {
     }
   }, [])
 
-  return { lines, people, guests, online, you, send }
+  /** Takes a line out of the room, for everyone (an admin's). It leaves the
+   *  screen when the stream says it is gone. */
+  const remove = useCallback((id: number) => {
+    void fetch(`/api/chat?id=${id}`, { method: "DELETE", cache: "no-store" }).catch(() => {})
+  }, [])
+
+  return { lines, people, guests, online, you, admin, send, remove }
 }

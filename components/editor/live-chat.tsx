@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { ArrowLeft, UserRound, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { Textarea } from "@/components/ui/textarea"
 import { Notice } from "@/components/ui/notice"
 import { UserAvatar } from "@/components/user-avatar"
@@ -96,6 +97,7 @@ export function LiveChat({
   guests,
   onSend,
   onUnread,
+  onDelete,
   online,
   me,
   onClose,
@@ -110,6 +112,9 @@ export function LiveChat({
   onSend: (text: string) => Promise<SendError | null>
   /** Lines from others since the window was last open, for the count's mark. */
   onUnread?: (n: number) => void
+  /** An admin's: takes a line out of the room for everyone. A right-click on
+   *  the line offers it; absent for everyone else. */
+  onDelete?: (id: number) => void
   online: number | null
   /** The signed-in account, or null: a visitor reads, an account speaks. */
   me: Person | null
@@ -378,14 +383,25 @@ export function LiveChat({
                   <span className="w-5 shrink-0">{head && !mine && <Face who={l.who} className="size-5" />}</span>
                   <div className={cn("flex min-w-0 flex-1 flex-col", mine ? "items-end" : "items-start")}>
                     {head && !mine && <span className="truncate text-2xs leading-4 text-muted-foreground">{l.who.name}</span>}
-                    <p
-                      className={cn(
-                        "rounded-interior px-2 py-0.5 leading-5 whitespace-pre-wrap select-text [overflow-wrap:anywhere]",
-                        mine ? "bg-foreground text-background" : "bg-foreground/10",
+                    <ContextMenu>
+                      <ContextMenuTrigger asChild disabled={!onDelete}>
+                        <p
+                          className={cn(
+                            "rounded-interior px-2 py-0.5 leading-5 whitespace-pre-wrap select-text [overflow-wrap:anywhere]",
+                            mine ? "bg-foreground text-background" : "bg-foreground/10",
+                          )}
+                        >
+                          {l.text}
+                        </p>
+                      </ContextMenuTrigger>
+                      {onDelete && (
+                        <ContextMenuContent>
+                          <ContextMenuItem variant="danger" onSelect={() => onDelete(l.id)}>
+                            {c.delete}
+                          </ContextMenuItem>
+                        </ContextMenuContent>
                       )}
-                    >
-                      {l.text}
-                    </p>
+                    </ContextMenu>
                   </div>
                   {/* Yours carry your face too, on your side. */}
                   <span className="w-5 shrink-0">{head && mine && <Face who={l.who} className="size-5" />}</span>

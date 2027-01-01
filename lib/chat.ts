@@ -1,7 +1,7 @@
 import "server-only"
 
 import { createHmac } from "node:crypto"
-import { desc, gt, lt, or, sql } from "drizzle-orm"
+import { desc, gt, lt, or, sql, eq } from "drizzle-orm"
 import { Client } from "pg"
 import { db, hasDatabase, schema } from "@/lib/db"
 
@@ -54,6 +54,8 @@ const LIMITS = [
 type Stream = {
   send: (event: string, data: unknown) => void
   person: ChatPerson | null
+  /** An admin's stream: its reader may take a line out of the room (remove). */
+  admin?: boolean
   /** A guest's browser id, when not signed in. */
   visitor: string | null
   address: string
@@ -115,6 +117,24 @@ function take(line: ChatLine): void {
   for (const s of room.streams) s.send("line", line)
 }
 
+/** A line out of the room, removed here or in another process: from the
+ *  history and from every reader's screen. */
+function drop(id: number): void {
+  const at = room.lines.findIndex((l) => l.id === id)
+  if (at < 0) return
+  room.lines.splice(at, 1)
+  for (const s of room.streams) s.send("gone", { id })
+}
+
+/** An admin takes a line out: gone for everyone now, and from the stored
+ *  history, so nobody arriving later reads it. The caller checks the admin. */
+export async function remove(id: number): Promise<void> {
+  drop(id)
+  if (!hasDatabase) return
+  await db.delete(table).where(eq(table.id, id))
+  await db.execute(sql`select pg_notify('chat', ${JSON.stringify({ gone: id })})`)
+}
+
 /** Reads the history back and starts listening, once per process. A failure
  *  leaves the room as it is (memory only) rather than closed. */
 export function ready(): Promise<void> {
@@ -152,7 +172,9 @@ function listen(): void {
   client.on("end", again)
   client.on("notification", (m) => {
     try {
-      take(JSON.parse(m.payload ?? "") as ChatLine)
+      const heard = JSON.parse(m.payload ?? "") as ChatLine | { gone: number }
+      if ("gone" in heard) drop(heard.gone)
+      else take(heard)
     } catch {}
   })
   client
@@ -228,7 +250,7 @@ export function join(stream: Stream): () => void {
   // Lines past their day leave the room as someone arrives.
   const since = Date.now() - LIFE
   if (room.lines.length && room.lines[0].at < since) room.lines = room.lines.filter((l) => l.at >= since)
-  stream.send("hello", { lines: room.lines, people: people(), guests: guests(), online: onlineCount(), you: p?.id ?? null })
+  stream.send("hello", { lines: room.lines, people: people(), guests: guests(), online: onlineCount(), you: p?.id ?? null, admin: !!stream.admin })
   return () => {
     room.streams.delete(stream)
     if (counted) {

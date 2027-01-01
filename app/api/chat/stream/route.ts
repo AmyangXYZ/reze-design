@@ -4,6 +4,7 @@
 // 25 s keeps the connection alive through the proxies (Cloudflare drops an
 // idle one at 100 s); the browser's EventSource reconnects by itself.
 
+import { isAdminEmail } from "@/lib/admin"
 import { auth } from "@/lib/auth"
 import { hasDatabase } from "@/lib/db"
 import { join, tagOf, type ChatPerson, ready } from "@/lib/chat"
@@ -52,6 +53,9 @@ export async function GET(request: Request) {
     session && !session.user.banned
       ? { id: tagOf(session.user.id), name: session.user.username ?? session.user.name, image: session.user.image ?? null }
       : null
+  // An admin is told so, to be offered a line's removal; the removal itself
+  // checks again (app/api/chat/route.ts).
+  const admin = !!session && session.user.emailVerified && isAdminEmail(session.user.email)
 
   // A guest is counted by its browser's own id (?v=), and its address caps how
   // many it can be: behind Cloudflare CLIENT_IP_HEADER, else the proxy's
@@ -94,7 +98,7 @@ export async function GET(request: Request) {
           stop()
         }
       }
-      leave = join({ person, visitor, address, since, country: person ? null : country, device, send: (event, data) => write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`) })
+      leave = join({ person, admin, visitor, address, since, country: person ? null : country, device, send: (event, data) => write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`) })
       keepalive = setInterval(() => write(": keepalive\n\n"), KEEPALIVE)
       request.signal.addEventListener("abort", () => {
         stop()

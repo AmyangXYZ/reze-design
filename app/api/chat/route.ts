@@ -7,7 +7,8 @@ import { eq } from "drizzle-orm"
 import { auth } from "@/lib/auth"
 import { db, hasDatabase } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
-import { MAX_CHARS, say, tagOf, type SayResult } from "@/lib/chat"
+import { requireAdmin } from "@/lib/admin"
+import { MAX_CHARS, remove, say, tagOf, type SayResult } from "@/lib/chat"
 
 const NO_STORE = { "Cache-Control": "no-store" }
 
@@ -33,6 +34,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "offline" }, { status: 503, headers: NO_STORE })
   }
   return NextResponse.json(result, { status: result.ok ? 200 : result.error === "slow" ? 429 : 400, headers: NO_STORE })
+}
+
+/** An admin takes a line out of the room: `?id=` is the line's. */
+export async function DELETE(request: Request) {
+  if (!(await requireAdmin(request.headers))) return NextResponse.json({ ok: false }, { status: 403, headers: NO_STORE })
+  const id = Number(new URL(request.url).searchParams.get("id"))
+  if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ ok: false }, { status: 400, headers: NO_STORE })
+  try {
+    await remove(id)
+  } catch (err) {
+    console.error("[chat] remove", err)
+    return NextResponse.json({ ok: false }, { status: 503, headers: NO_STORE })
+  }
+  return NextResponse.json({ ok: true }, { headers: NO_STORE })
 }
 
 export const dynamic = "force-dynamic"

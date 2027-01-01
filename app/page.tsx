@@ -13277,6 +13277,7 @@ function Lab() {
           guests={chatRoom.guests}
           onSend={chatRoom.send}
           onUnread={setChatUnread}
+          onDelete={chatRoom.admin ? chatRoom.remove : undefined}
           online={chatRoom.online}
           me={authSession && chatRoom.you ? { id: chatRoom.you, name: authSession.user.username ?? authSession.user.name, image: authSession.user.image ?? null } : null}
           onClose={() => setChatOpen(false)}
