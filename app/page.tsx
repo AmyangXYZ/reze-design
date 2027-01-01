@@ -108,6 +108,7 @@ import { MaterialsPanel } from "@/components/scene/material-sidebar"
 import { MaterialSphereIcon } from "@/components/scene/slot-icons"
 import { exportDims, RenderPanel } from "@/components/editor/render-panel"
 import { AspectMenu } from "@/components/editor/aspect-menu"
+import { FpsReadout } from "@/components/scene/fps-readout"
 import { aspectRatio, frameDims, type SceneAspect } from "@/lib/aspect"
 import { CommandPalette } from "@/components/editor/command-palette"
 import { RECENT_DEPTH, type PaletteItem, type SceneGap } from "@/lib/command-search"
@@ -9412,8 +9413,11 @@ function Lab() {
             <AccountButton onOpenLibrary={openForAccount}>
               {() => (
             <div className="pointer-events-auto flex h-8 shrink-0 items-center gap-2">
-              {/* The scene's frame: Fit or a ratio, saved with the scene. The
-                  row's left end, so its changing width moves nothing. */}
+              {/* The frame rate, in its own fixed box; gone while a video
+                  renders, when the canvas is not drawing for the screen. */}
+              {!framing.exporting && <FpsReadout engineRef={engineRef} />}
+              {/* The scene's frame: Fit or a ratio, saved with the scene, in a
+                  fixed box, so nothing beside it moves. */}
               <AspectMenu aspect={settings.aspect} onChange={setSceneAspect} disabled={framing.exporting} />
               {/* The finished file is first class, so its door stands beside
                   Share at all times; a running export reports here. */}
