@@ -16,7 +16,7 @@ import { Notice } from "@/components/ui/notice"
 import { UserAvatar } from "@/components/user-avatar"
 import { SignInDialog } from "@/components/editor/account-panel"
 import { scrollFade, useScrollFade } from "@/components/editor/scroll-fade"
-import { useZOrder } from "@/hooks/use-z-order"
+import { ABOVE_STACK, useZOrder } from "@/hooks/use-z-order"
 import { useI18n } from "@/lib/i18n"
 import { storageKey } from "@/lib/storage"
 import type { ChatGuest, ChatHere, ChatLine, ChatPerson } from "@/lib/chat"
@@ -125,7 +125,9 @@ export function LiveChat({
   const unread = open ? 0 : lines.filter((l) => l.at > readTo && l.who.id !== me?.id).length
   useEffect(() => onUnread?.(unread), [unread, onUnread])
 
-  const { z, onPointerDownCapture, onFocusCapture } = useZOrder(open, open ? onClose : undefined)
+  // In the stack for Escape (the topmost surface closes first), but always drawn
+  // over it: the chat floats above every dock and library.
+  const { onPointerDownCapture, onFocusCapture } = useZOrder(open, open ? onClose : undefined)
 
   // Its height: dragged at the top edge, kept for next time, never past the
   // top row.
@@ -206,7 +208,7 @@ export function LiveChat({
       aria-hidden={!open || undefined}
       onPointerDownCapture={onPointerDownCapture}
       onFocusCapture={onFocusCapture}
-      style={{ zIndex: z, height: height ?? HEIGHT, bottom: FOOT }}
+      style={{ zIndex: ABOVE_STACK, height: height ?? HEIGHT, bottom: FOOT }}
       className={cn(
         "absolute right-3 flex w-[20rem] flex-col overflow-hidden rounded-surface border border-line-strong bg-surface text-xs text-foreground shadow-float",
         // It folds into the online count that opens it and grows back out,

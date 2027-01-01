@@ -7,6 +7,9 @@ import { useCallback, useEffect, useId, useRef, useSyncExternalStore } from "rea
 // Above the docks (which the libraries already cleared at z-40), below the z-50 overlay layer
 const BASE = 40
 const MAX_STACK = 9
+/** Above the whole stack, below the overlays: the live chat, which floats over
+ *  every dock and library whichever was raised last. */
+export const ABOVE_STACK = BASE + MAX_STACK
 
 let order: string[] = []
 const listeners = new Set<() => void>()
