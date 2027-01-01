@@ -328,6 +328,7 @@ function LibraryContent({ onOpenChange, initialFacet, applied, onApply, onRemove
             draft={itemState(selected) === "draft"}
             tags={selected.tags}
             browse={browse}
+            exports={itemState(selected) === "draft" ? undefined : statFor(selected.id).exports}
             like={
               itemState(selected) === "draft"
                 ? undefined

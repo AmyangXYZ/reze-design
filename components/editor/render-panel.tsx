@@ -46,6 +46,7 @@ import { useT } from "@/lib/i18n"
 import { VALUE_BOX } from "@/components/scene/scene-sidebar"
 import { cn } from "@/lib/utils"
 import { useSession } from "@/lib/auth-client"
+import { finishCount, startExport } from "@/lib/count-client"
 import { ColorField } from "@/components/color-picker"
 import {
   MARK_DEFAULT_COLOR,
@@ -399,6 +400,7 @@ export const RenderPanel = memo(function RenderPanel({
   fitAspect,
   onProgressChange,
   rasterLyricsAt,
+  wornItems,
   planes,
   overlays,
 }: {
@@ -450,6 +452,9 @@ export const RenderPanel = memo(function RenderPanel({
    *  atlas is sized for the VIEWPORT while composing, which is the wrong size
    *  for a 4K render — see useEngine. */
   rasterLyricsAt?: (heightPx: number) => Promise<void>
+  /** The published looks the scene wears (grade, graphs, effects), by id: a
+   *  finished video of 3 s or more counts as an export of each (lib/counts.ts). */
+  wornItems?: () => string[]
   /** Moving cards, which the export advances itself — the live clock steps them
    *  by seeking, which is far too slow offline. */
   planes?: ExportPlane[]
@@ -793,6 +798,11 @@ export const RenderPanel = memo(function RenderPanel({
     setProgress(null)
     const ac = new AbortController()
     abortRef.current = ac
+    // A video of 3 s or more counts as an export of each published look it
+    // wears: the ticket is asked for now, beside the render, and handed back
+    // once the file is saved (and never before it is 3 s old).
+    const ticketAt = Date.now()
+    const ticket = segDuration / engine.getTimeScale() >= 3 ? startExport(wornItems?.() ?? []) : Promise.resolve(null)
     try {
       await rasterLyricsAt?.(height)
       const out = await exportVideo({
@@ -860,6 +870,9 @@ export const RenderPanel = memo(function RenderPanel({
       // background. The line above stays as the record; this is what carries the
       // news to wherever the user actually is. Same wording either way: a folder
       // of frames and a single file are both "the export finished".
+      void ticket.then((tk) => {
+        if (tk) setTimeout(() => void finishCount(tk), Math.max(0, ticketAt + 3_500 - Date.now()))
+      })
       toast.success(
         directory ? t.render.seqDone(totalFrames, savedAs, savedSize) : t.render.done(savedAs, savedSize),
       )

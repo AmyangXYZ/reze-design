@@ -78,6 +78,12 @@ export const libraryItems = pgTable(
     likeCount: integer("like_count").notNull().default(0),
     /** Published scenes using this preset, denormalised from scene_uses. */
     usageCount: integer("usage_count").notNull().default(0),
+    /** Scenes: people who watched it (its page held 3 s), once each a day.
+     *  Shown, never ranked on. lib/counts.ts writes it. */
+    viewCount: integer("view_count").notNull().default(0),
+    /** Grades, graphs and effects: finished exports that wore it, once a person
+     *  a day. Shown, never ranked on. lib/counts.ts writes it. */
+    exportCount: integer("export_count").notNull().default(0),
 
     // ── Scenes only ──────────────────────────────────────────────────────────
     /** 借物表 — free text, required at publish. A scene redistributes other

@@ -18,10 +18,11 @@ import { alias } from "drizzle-orm/pg-core"
 import { hasDatabase, db, schema } from "@/lib/db"
 import { LIBRARY_TAG } from "@/lib/public-pages"
 import { publicJson } from "@/lib/cdn"
+import { COUNTS_TAG } from "@/lib/counts"
 import { TREND_HALF_LIFE, isDefaultLook, publishWeight, trendScore } from "@/lib/trend"
 
 /** Everyone's counts for an item. Whether you liked it is /api/library/mine. */
-export type SharedStats = { likeCount: number; scenes: number; trend: number }
+export type SharedStats = { likeCount: number; scenes: number; exports: number; trend: number }
 
 export async function GET() {
   // No database configured: an honest empty answer, not a 500 the client has to
@@ -29,8 +30,27 @@ export async function GET() {
   if (!hasDatabase) return NextResponse.json({ stats: {} })
   // Everyone's counts, the same for everyone, so cached at the CDN (lib/cdn).
   // Which ones YOU liked is personal and comes from /api/library/mine.
-  return publicJson({ stats: await sharedStats() })
+  const [stats, counts] = await Promise.all([sharedStats(), exportCounts()])
+  // A copy: the cached object is never written to.
+  const merged = { ...stats }
+  for (const [id, n] of Object.entries(counts)) if (merged[id]) merged[id] = { ...merged[id], exports: n }
+  return publicJson({ stats: merged })
 }
+
+/** Finished exports that wore each look (lib/counts.ts). Apart from the rest,
+ *  under its own tag: the counts land once a minute, and clearing the library's
+ *  caches that often would refetch everything for one number. */
+const exportCounts = unstable_cache(
+  async () => {
+    const rows = await db
+      .select({ id: schema.libraryItems.id, n: schema.libraryItems.exportCount })
+      .from(schema.libraryItems)
+      .where(sql`${schema.libraryItems.exportCount} > 0`)
+    return Object.fromEntries(rows.map((r) => [r.id, r.n])) as Record<string, number>
+  },
+  ["export-counts"],
+  { tags: [COUNTS_TAG] },
+)
 
 /** Every item's counts, cached until a write marks the library stale
  *  (lib/public-pages). */
@@ -125,6 +145,7 @@ const sharedStats = unstable_cache(
       out[i.id] = {
         likeCount: i.likeCount,
         scenes: scenesUsing.get(i.id) ?? 0,
+        exports: 0,
         trend: trendScore(i.createdAt.getTime(), events.get(i.id) ?? [], publishWeight(i.kind)),
       }
     return out

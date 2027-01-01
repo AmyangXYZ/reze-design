@@ -153,6 +153,7 @@ const en = {
   share: {
     label: "Share",
     fork: "Fork",
+    views: (n: number) => `${n} ${n === 1 ? "view" : "views"}`,
     forkSignIn: "Sign in to open in the editor",
     forkNotice:
       "The models, motions and music in this scene belong to their creators. Use them for your own work only — don't redistribute, resell or use them commercially without the creators' permission.",
@@ -481,6 +482,8 @@ const en = {
   library: {
     title: "Shader graph library",
     shortTitle: "Shader graphs",
+    /** Finished exports that wore it, in the detail's byline. */
+    exports: (n: number) => `${n} ${n === 1 ? "export" : "exports"}`,
     searchPlaceholder: "Search graphs, tags, authors…",
     close: "Close",
     resize: "Resize library",
@@ -1547,6 +1550,7 @@ const zh: Dictionary = {
   share: {
     label: "分享",
     fork: "复刻",
+    views: (n: number) => `${n} 次观看`,
     forkSignIn: "登录后在编辑器中打开",
     forkNotice: "场景中的模型、动作和音乐归其作者所有。仅限个人创作使用，未经作者许可，禁止转载、倒卖或商用。",
     backToEditor: "返回编辑器",
@@ -1835,6 +1839,7 @@ const zh: Dictionary = {
   library: {
     title: "着色器图库",
     shortTitle: "着色器图",
+    exports: (n: number) => `${n} 次导出`,
     searchPlaceholder: "搜索图、包、作者…",
     close: "关闭",
     resize: "调整资源库宽度",

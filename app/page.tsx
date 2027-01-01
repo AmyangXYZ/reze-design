@@ -9050,6 +9050,15 @@ function Lab() {
       fitAspect={fitAspect}
       onProgressChange={setExportProgress}
       rasterLyricsAt={rasterLyricsAt}
+      wornItems={() =>
+        [
+          gradeRef(appliedGradeSpec),
+          ...documentEffects.map((e) => effectRef(e.wgsl)),
+          ...Object.values(groupsByModel)
+            .flat()
+            .map((g) => graphRef(g.graph)),
+        ].flatMap((r) => (r ? [r.id] : []))
+      }
       // Only the MOVING ones: a still card is already in its texture and
       // has no frames to advance.
       planes={planes.flatMap((p) => {

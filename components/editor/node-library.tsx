@@ -348,6 +348,7 @@ function LibraryContent({ targetId, targetLabel, currentGraphName, usedNames = [
             draft={itemState(selected) === "draft"}
             tags={selected.tags}
             browse={browse}
+            exports={itemState(selected) === "draft" ? undefined : statFor(selected.id).exports}
             like={
               itemState(selected) === "draft"
                 ? undefined
