@@ -15,12 +15,15 @@
 
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
+import { createRequire } from "node:module"
 import { readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Pool } from "pg"
 import { openJson, sealJson, stockSealName, SEAL_STAMP_HEADER } from "@/lib/sealed-json"
 import { stampedSealed } from "@/lib/cdn"
+
+// Loaded when the test runs, not bundled (see lib/test-stock.mts).
+const { Pool } = createRequire(`${process.cwd()}/`)("pg") as typeof import("pg")
 
 const WARM = process.argv[2] === "warm"
 const SAVED_FILE = join(tmpdir(), "reze-stock-seal-saved.json")

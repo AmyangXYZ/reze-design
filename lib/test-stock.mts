@@ -4,7 +4,7 @@
 // first; its top-level await holds the importing test until the rows are in.
 
 import { readFileSync } from "node:fs"
-import { Pool } from "pg"
+import { createRequire } from "node:module"
 import { installStock, installStyles } from "@/lib/stock"
 import type { LibraryItem } from "@/lib/library"
 import type { LookStyle } from "@/lib/materials"
@@ -16,6 +16,10 @@ const env = Object.fromEntries(
     .filter((m): m is RegExpMatchArray => m !== null)
     .map(([, k, v]) => [k, v.replace(/^"(.*)"$/, "$1")]),
 )
+// The driver is loaded from node_modules when the test runs, not bundled: it
+// is CommonJS and asks for Node's own modules by require, which an ESM bundle
+// cannot do ("Dynamic require of … is not supported").
+const { Pool } = createRequire(`${process.cwd()}/`)("pg") as typeof import("pg")
 const pool = new Pool({ connectionString: env.DATABASE_URL })
 const sql = { query: async (text: string, params?: unknown[]) => (await pool.query(text, params)).rows }
 const rows = (await sql.query(
