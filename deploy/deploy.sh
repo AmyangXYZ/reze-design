@@ -65,5 +65,7 @@ if ! docker rollout app; then
 fi
 
 echo "$(date -u +%FT%TZ) $SHA" >> deploys.log
-docker image prune -af --filter "until=168h" > /dev/null || true
+# Images no container uses, once a day old: yesterday's builds stay for a
+# rollback, and a day of many deploys doesn't pile up a week of them.
+docker image prune -af --filter "until=24h" > /dev/null || true
 echo "live: ${SHA:0:7}"
