@@ -13334,12 +13334,16 @@ function Lab() {
           so nothing reopens. */}
       {mounted && (
         // On the cover: a column of type at the right edge past a hairline,
-        // where the art director stands when it is open (one at a time).
+        // where the art director stands when it is open (one at a time). Its
+        // rows carry their own 1rem inset, so the column sits a rem further
+        // out on both sides (right-3, pl-2), as the art director's: the
+        // hairline stands where every dock's does (316px in), the type 24px
+        // off it and 28px off the edge, under the top row's last word.
         <aside
           data-edge="right"
           data-backing-top="flush"
           className={cn(
-            "cover-type dock-backing absolute top-16 right-7 flex max-h-[calc(100%-9rem)] w-[18rem] flex-col pl-6 text-xs",
+            "cover-type dock-backing absolute top-16 right-3 flex max-h-[calc(100%-9rem)] w-[19rem] flex-col pl-2 text-xs",
             "transition-[opacity,translate,visibility] duration-233 ease-[cubic-bezier(0.32,0.72,0,1)]",
             !(exportOpen || shareOpen) && "invisible translate-x-2 opacity-0",
           )}
