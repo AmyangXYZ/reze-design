@@ -13303,9 +13303,8 @@ function Lab() {
         >
           <div data-ink-zone className="flex min-h-0 flex-1 flex-col">
           {/* As the art director's: from the title row's middle to the last
-              control's (Render, h-8 over the panel's pb-3; Publish, h-9 over
-              its pb-4). */}
-          <span aria-hidden data-divider className={cn("absolute top-2.5 left-0 w-px bg-line-strong", shareOpen ? "bottom-8.5" : "bottom-7")} />
+              control's (Render or Publish, h-8 over the panel's pb-3). */}
+          <span aria-hidden data-divider className="absolute top-2.5 bottom-7 left-0 w-px bg-line-strong" />
           <Cover>
             {/* The shell export and publish share: a file to keep, a scene to
                 put online. The title row stays; the contents under it swap,

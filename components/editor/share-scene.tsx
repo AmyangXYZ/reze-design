@@ -461,7 +461,7 @@ function ShareSceneForm({
   return (
     // In the export dock (app/page.tsx), under its title row and close: the
     // same column, insets and layer as the render panel's.
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div data-share-column className="flex min-h-0 flex-1 flex-col">
         {updatesId && <p className="shrink-0 px-4 text-xs leading-snug text-muted-foreground">{t.share.updateBlurb}</p>}
 
         {step === "done" && shareUrl ? (
@@ -752,8 +752,8 @@ function ShareSceneForm({
                 // re-publishing to fix a stage does not mean re-framing a shot.
                 (!poster && !updatesId)
               }
-              data-paper-solid
-              className="h-9 w-full bg-blue-400 text-xs font-medium text-on-accent hover:bg-blue-400/90 disabled:opacity-50"
+              // The one solid thing is ink, as the render panel's button is.
+              className="h-8 w-full rounded-chip bg-foreground text-xs font-medium text-background hover:bg-foreground/85 disabled:opacity-40"
             >
               {busy ? (
                 <>

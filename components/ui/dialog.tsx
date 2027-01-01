@@ -42,11 +42,8 @@ function Dialog({
     const from = [document.activeElement, opener()]
     const top = openDialogs[openDialogs.length - 1]
     const nested = !!top && from.some((el) => el && top.content()?.contains(el))
-    // A column (publish) stands beside the work as export does: another
-    // dialog opening leaves it be.
     if (!nested)
       for (const d of [...openDialogs]) {
-        if (d.content()?.dataset.paperAt === "column") continue
         openDialogs.splice(openDialogs.indexOf(d), 1)
         d.close()
       }
@@ -69,18 +66,10 @@ const DialogContentRef = React.createContext<React.RefObject<HTMLElement | null>
  *  in the ink of the zone the box stands in. Where there is no box (the
  *  phone), the dialog keeps its own place. The box hides while paper is up
  *  and comes back once the last sheet has gone. */
-function layPaper(el: HTMLElement, at: "bar" | "center" | "page" | "column") {
+function layPaper(el: HTMLElement, at: "bar" | "center" | "page") {
   const bar = document.querySelector<HTMLElement>("[data-search-bar]")
   const r = bar?.getBoundingClientRect()
   if (!bar || !r || r.width === 0) return false
-  // A column stands at the right edge beside the scene framed for it (the
-  // page fits the frame clear of the column), so it is always on the black
-  // matte: white type.
-  if (at === "column") {
-    el.dataset.paper = "dark"
-    el.dataset.paperAt = at
-    return true
-  }
   const zone = bar.closest<HTMLElement>("[data-ink]")
   el.dataset.paper = zone?.dataset.ink === "light" ? "dark" : "light"
   // Re-laid when the cover's ink turns (hooks/use-cover-ink).
@@ -156,9 +145,8 @@ function DialogContent({
   /** Laid on the cover as paper: a small chooser out of the search box
    *  (true) or in the middle of the screen ("center"); or a task that sets
    *  the canvas aside ("page"), whose scrim is the paper and whose content is
-   *  type set on it; or a task done while watching the scene ("column"), set
-   *  as type in the right-hand column where export stands. */
-  paper?: boolean | "center" | "page" | "column"
+   *  type set on it. */
+  paper?: boolean | "center" | "page"
 }) {
   const contentRef = React.useContext(DialogContentRef)
   const laid = React.useRef(false)
@@ -195,19 +183,11 @@ function DialogContent({
           className={cn(
             "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] compact:max-w-[calc(100%-1.5rem)] select-none translate-x-[-50%] translate-y-[-50%] gap-4 rounded-surface border bg-background p-6 shadow-float duration-233 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
             className,
-            paper === "column" &&
-              "data-[paper-at=column]:top-[5.75rem] data-[paper-at=column]:right-7 data-[paper-at=column]:left-auto data-[paper-at=column]:max-h-[calc(100%-10.75rem)] data-[paper-at=column]:w-[18rem] data-[paper-at=column]:max-w-[18rem] data-[paper-at=column]:translate-x-0 data-[paper-at=column]:translate-y-0 data-[paper-at=column]:overflow-visible data-[paper-at=column]:rounded-none data-[paper-at=column]:border-0 data-[paper-at=column]:bg-transparent data-[paper-at=column]:pl-5 data-[paper-at=column]:shadow-none",
             // As paper the sheet is its ground layer; the content sits on it.
             paper &&
               "data-[paper]:transition-none data-[paper-at=bar]:rounded-interior data-[paper-at=center]:rounded-interior data-[paper-at=bar]:w-[24rem] data-[paper-at=bar]:max-w-[24rem] data-[paper-at=center]:w-[24rem] data-[paper-at=center]:max-w-[24rem] data-[paper-at=bar]:translate-x-0 data-[paper-at=bar]:translate-y-0 data-[paper]:gap-0 data-[paper]:overflow-hidden data-[paper]:border-0 data-[paper]:bg-transparent data-[paper]:p-0 data-[paper]:shadow-none",
           )}
           {...props}
-          // A column stands beside the work: pressing elsewhere is working,
-          // not leaving.
-          onInteractOutside={(e) => {
-            if (paper === "column") e.preventDefault()
-            props.onInteractOutside?.(e)
-          }}
         >
           {paper && (
             <div
