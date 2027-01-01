@@ -17,7 +17,9 @@ export function modelLooksKey(model: Pick<Model, "getMaterials">): string | null
   if (!materials.length) return null
   // FNV-1a over the list, two 32-bit lanes: a short key for a list that can
   // run to hundreds of materials.
-  const text = materials.map((m) => `${m.name}\u0000${m.vertexCount}`).join("\u0001")
+  // By the file's own names: materials the file named alike are numbered by
+  // the engine (Material.sourceName), and the key stays what it was before.
+  const text = materials.map((m) => `${m.sourceName ?? m.name}\u0000${m.vertexCount}`).join("\u0001")
   let a = 0x811c9dc5
   let b = 0x01000193
   for (let i = 0; i < text.length; i++) {
@@ -36,9 +38,15 @@ export function savableLooks(groups: StyleGroup[]): StyleGroup[] {
 
 /** Saved groups fitted to the model they are applied to. */
 export function fitLooks(saved: StyleGroup[], model: Pick<Model, "getMaterials">): StyleGroup[] {
-  const names = new Set(model.getMaterials().map((m) => m.name))
+  const own = model.getMaterials()
+  const names = new Set(own.map((m) => m.name))
+  // A name several materials shared in the file, saved before they were told
+  // apart, stands for all of them (lib/material-names).
+  const fit = (n: string) => (names.has(n) ? [n] : own.filter((m) => m.sourceName === n).map((m) => m.name))
   // Each look as its library item is now, dials and their names included.
-  return currentLooks(saved).map((g) => ({ ...g, materials: g.materials.filter((n) => names.has(n)) })).filter((g) => g.materials.length > 0)
+  return currentLooks(saved)
+    .map((g) => ({ ...g, materials: [...new Set(g.materials.flatMap(fit))] }))
+    .filter((g) => g.materials.length > 0)
 }
 
 /**

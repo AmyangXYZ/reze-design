@@ -27,6 +27,7 @@ import { stageMaterialRig } from "@/lib/gltf-stage"
 import { setStageTint } from "@/lib/timeline/stage-tint"
 import { BACKDROP_VIDEO_RE, openAnimatedImage } from "@/lib/backdrop"
 import { groundExtent, hexToLinearVec3, type CastBlink, type CastEyes, type CastJelly, type CastEyeHighlight, type CastEyeGlow, type FillLight } from "@/lib/scene-settings"
+import { savedMaterialsFor } from "@/lib/material-names"
 import { castRotationToEngine, placePlane, pushTimeline, seedLane, seedMaterialLanes, timelineOf, visibleAt, type VisibilityWindow } from "@/lib/timeline"
 import type { DialKey } from "@/lib/effects"
 import { mediaLightOf } from "@/lib/media-light"
@@ -685,6 +686,16 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
       // waiting for its look would leave the shot unframed for nothing.
       if (castCount === 1) applyCamera(engine, scene.state.camera, model)
     }
+    // The scene's material work for this model, in the names the model has
+    // now: a name several of its materials shared in the file stands for all
+    // of them (lib/material-names).
+    const saved = savedMaterialsFor(model, {
+      hidden: scene.state.hidden?.[entry.model.id],
+      groups: scene.state.groups?.[entry.model.id],
+      materialVisibility: entry.materialVisibility,
+      normals: entry.normals,
+      cloth: entry.cloth,
+    })
     const slot = slots.length
     slots.push(undefined)
     const stageRow = entry.stage ? stageList[stageList.length - 1]! : null
@@ -694,7 +705,7 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
     const style = async () => {
       const tLook = performance.now()
       // Styling: a document carrying groups for this model (a restored or imported scene)
-      const docGroups = scene.state.groups?.[entry.model.id]?.map((g) => ({ ...g, graph: withoutUnknownNodes(g.graph, entry.model.file) }))
+      const docGroups = saved.groups?.map((g) => ({ ...g, graph: withoutUnknownNodes(g.graph, entry.model.file) }))
       if (docGroups) {
         // A GROUP'S GRAPH IS A SNAPSHOT, and a snapshot goes stale silently.
         //
@@ -747,9 +758,9 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
           console.warn(`[look] ${entry.model.file}: ${entry.look} did not load:`, e)
         }
       }
-      const hidden = scene.state.hidden?.[entry.model.id] ?? []
+      const hidden = saved.hidden ?? []
       for (const name of hidden) engine.toggleMaterialVisible(entry.model.id, name)
-      const info = infoFor(entry.model.id, entry.model.file, model, hidden, castPlacement, entry.visibility, entry.materialVisibility)
+      const info = infoFor(entry.model.id, entry.model.file, model, hidden, castPlacement, entry.visibility, saved.materialVisibility)
       if (entry.castShadow === false) {
         engine.setModelCastShadow(entry.model.id, false)
         info.castShadow = false
@@ -769,13 +780,13 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
       if (entry.bloom === false) info.bloom = false
       // Its materials' own normal maps, out of the bundle. The model is still
       // out of sight here, so the wait is not frames without them.
-      const normals = await loadModelNormals(engine, entry.model.id, entry.normals, bundle)
+      const normals = await loadModelNormals(engine, entry.model.id, saved.normals, bundle)
       if (stale()) return
       if (normals) info.normals = normals
       // The sheet is built while the scene goes on loading; the document's list is what the model wears.
-      if (entry.cloth?.length) {
-        info.cloth = entry.cloth
-        void wearCloth(engine, entry.model.id, entry.cloth)
+      if (saved.cloth?.length) {
+        info.cloth = saved.cloth
+        void wearCloth(engine, entry.model.id, saved.cloth)
       }
       const modelGroups = withSpecialGroups(
         docGroups ?? autoGroups ?? [],
@@ -790,7 +801,7 @@ export async function loadSceneInto(engine: Engine, scene: Scene, stale: () => b
       // here because every reveal path — with a motion, without one, and the one
       // taken when a motion fails to load — comes through this block first.
       seedLane(engine, entry.model.id, entry.visibility)
-      seedMaterialLanes(engine, entry.model.id, entry.materialVisibility)
+      seedMaterialLanes(engine, entry.model.id, saved.materialVisibility)
       // Reveal this one NOW. Models with an animation stay hidden a moment longer:
       // their clip loader reveals them after show(), so the first visible frame
       // wears the motion's first pose instead of flashing bind pose. (If the clip
