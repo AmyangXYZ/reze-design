@@ -8,7 +8,11 @@
 // stream is also what counts this tab online, and brings the count.
 
 import { useCallback, useEffect, useState } from "react"
-import type { ChatHere, ChatLine } from "@/lib/chat"
+
+/** When this page opened, for "here 12 min": the same across reconnects and
+ *  deploys while the tab stays open. */
+const OPENED = typeof window === "undefined" ? 0 : Date.now()
+import type { ChatGuest, ChatHere, ChatLine } from "@/lib/chat"
 import { visitorId } from "@/lib/visitor"
 
 const KEEP = 1000
@@ -27,17 +31,19 @@ export type SendError = "empty" | "long" | "slow" | "signin" | "banned" | "offli
 export function useChatRoom(accountId: string | null) {
   const [lines, setLines] = useState<ChatLine[]>([])
   const [people, setPeople] = useState<ChatHere[]>([])
-  /** "N making MMD now": null until the stream first answers. */
+  const [guests, setGuests] = useState<ChatGuest[]>([])
+  /** "N online": null until the stream first answers. */
   const [online, setOnline] = useState<number | null>(null)
   /** Your tag in the room (lib/chat.ts tagOf), to know your own lines. */
   const [you, setYou] = useState<string | null>(null)
 
   useEffect(() => {
-    const source = new EventSource(`/api/chat/stream?v=${encodeURIComponent(visitorId())}`)
+    const source = new EventSource(`/api/chat/stream?v=${encodeURIComponent(visitorId())}&s=${OPENED}`)
     source.addEventListener("hello", (e) => {
-      const { lines: history, people: here, online: n, you: tag } = JSON.parse((e as MessageEvent<string>).data) as {
+      const { lines: history, people: here, guests: g, online: n, you: tag } = JSON.parse((e as MessageEvent<string>).data) as {
         lines: ChatLine[]
         people: ChatHere[]
+        guests: ChatGuest[]
         online: number
         you: string | null
       }
@@ -45,14 +51,16 @@ export function useChatRoom(accountId: string | null) {
       setOnline(n)
       setLines((held) => merge(held, history))
       setPeople(here)
+      setGuests(g ?? [])
     })
     source.addEventListener("line", (e) => {
       const line = JSON.parse((e as MessageEvent<string>).data) as ChatLine
       setLines((held) => merge(held, [line]))
     })
     source.addEventListener("people", (e) => {
-      const update = JSON.parse((e as MessageEvent<string>).data) as { people: ChatHere[]; online: number }
+      const update = JSON.parse((e as MessageEvent<string>).data) as { people: ChatHere[]; guests: ChatGuest[]; online: number }
       setPeople(update.people)
+      setGuests(update.guests ?? [])
       setOnline(update.online)
     })
     // Lost (a deploy, the network): no number rather than a stale one, until
@@ -78,5 +86,5 @@ export function useChatRoom(accountId: string | null) {
     }
   }, [])
 
-  return { lines, people, online, you, send }
+  return { lines, people, guests, online, you, send }
 }

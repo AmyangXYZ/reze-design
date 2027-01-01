@@ -1,6 +1,6 @@
 "use client"
 
-// The live room off "N making MMD now": a small window pinned to the bottom
+// The live room off "N online": a small window pinned to the bottom
 // right, over the count that opens it, as a site's help chat or a mail's
 // compose window are. Paper on the side opposite the cover's ink, as the open
 // timeline is, so it turns with the scene; its height dragged at its top edge
@@ -9,7 +9,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { ArrowLeft, X } from "lucide-react"
+import { ArrowLeft, UserRound, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Notice } from "@/components/ui/notice"
@@ -19,7 +19,7 @@ import { scrollFade, useScrollFade } from "@/components/editor/scroll-fade"
 import { useZOrder } from "@/hooks/use-z-order"
 import { useI18n } from "@/lib/i18n"
 import { storageKey } from "@/lib/storage"
-import type { ChatHere, ChatLine, ChatPerson } from "@/lib/chat"
+import type { ChatGuest, ChatHere, ChatLine, ChatPerson } from "@/lib/chat"
 import type { SendError } from "@/hooks/use-chat-room"
 import { cn } from "@/lib/utils"
 
@@ -73,6 +73,7 @@ export function LiveChat({
   open,
   lines,
   people,
+  guests,
   onSend,
   onUnread,
   online,
@@ -83,6 +84,8 @@ export function LiveChat({
   /** The room's lines and who is here (useChatRoom). */
   lines: Line[]
   people: ChatHere[]
+  /** The guests online, by country and device (never who). */
+  guests: ChatGuest[]
   /** Sends a line; null when it went, else why not. */
   onSend: (text: string) => Promise<SendError | null>
   /** Lines from others since the window was last open, for the count's mark. */
@@ -92,7 +95,16 @@ export function LiveChat({
   me: Person | null
   onClose: () => void
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  // A country code as the reader says it: "CN" is 中国 or China.
+  const regions = useMemo(() => {
+    try {
+      return new Intl.DisplayNames([locale], { type: "region" })
+    } catch {
+      return null
+    }
+  }, [locale])
+  const countryName = (code: string) => regions?.of(code) ?? code
   const c = t.lab.chat
   const [draft, setDraft] = useState("")
   const [sending, setSending] = useState(false)
@@ -278,9 +290,26 @@ export function LiveChat({
               <span className="ml-auto shrink-0 text-2xs text-muted-foreground tabular-nums">{c.here(Math.floor((now - p.since) / 60_000))}</span>
             </div>
           ))}
-          {/* Visitors are counted, not named. */}
-          {online !== null && online > here.length && (
-            <div className="mt-2 flex h-6 items-center text-2xs text-muted-foreground">{c.signedOut(online - here.length)}</div>
+          {/* Guests by where and on what, never who: their country and a
+              guess at the device, in the reader's language. */}
+          {guests.length > 0 && (
+            <>
+              <div className="mt-2 flex h-6 items-center text-2xs text-muted-foreground">{c.signedOut(guests.length)}</div>
+              {guests.map((gst, i) => (
+                <div key={`${gst.since}:${i}`} className="flex h-9 items-center gap-2.5">
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-muted-foreground">
+                    <UserRound className="size-3.5" />
+                  </span>
+                  {/* The heading says they are guests: each row is where,
+                      and small under it, on what. */}
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate leading-4">{gst.country ? countryName(gst.country) : c.guest}</span>
+                    {gst.device && <span className="truncate text-2xs leading-4 text-muted-foreground">{gst.device}</span>}
+                  </span>
+                  <span className="ml-auto shrink-0 text-2xs text-muted-foreground tabular-nums">{c.here(Math.floor((now - gst.since) / 60_000))}</span>
+                </div>
+              ))}
+            </>
           )}
         </div>
       ) : (

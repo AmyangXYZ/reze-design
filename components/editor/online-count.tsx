@@ -3,7 +3,7 @@
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/lib/i18n"
 
-/** "N making MMD now" at the cover's bottom right, live from the room's stream
+/** "N online" at the cover's bottom right, live from the room's stream
  * (`hooks/use-chat-room.ts`, `lib/chat.ts`).
  * Words for now; given
  * `onOpen` it becomes the door to whatever is live (the chat drawer), on the

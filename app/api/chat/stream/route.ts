@@ -10,6 +10,41 @@ import { join, tagOf, type ChatPerson } from "@/lib/chat"
 
 const KEEPALIVE = 25_000
 const VISITOR = /^[a-zA-Z0-9-]{8,64}$/
+/** The furthest back a tab may say it opened: a made-up time can only make
+ *  someone look settled in, and not for long. */
+const SINCE_AT_MOST = 12 * 3600_000
+
+/** A short guess at a device from its user agent: the system, then the
+ *  browser. Coarse on purpose: enough to tell two guests apart, no more. */
+function deviceOf(ua: string): string | null {
+  const os = /iPhone/.test(ua)
+    ? "iPhone"
+    : /iPad/.test(ua)
+      ? "iPad"
+      : /Android/.test(ua)
+        ? "Android"
+        : /Mac OS X/.test(ua)
+          ? "macOS"
+          : /Windows/.test(ua)
+            ? "Windows"
+            : /Linux/.test(ua)
+              ? "Linux"
+              : null
+  const browser = /MicroMessenger/.test(ua)
+    ? "WeChat"
+    : /\bQQ\//.test(ua)
+      ? "QQ"
+      : /Edg\//.test(ua)
+        ? "Edge"
+        : /Firefox\//.test(ua)
+          ? "Firefox"
+          : /Chrome\//.test(ua)
+            ? "Chrome"
+            : /Safari\//.test(ua)
+              ? "Safari"
+              : null
+  return [os, browser].filter(Boolean).join(" ") || null
+}
 
 export async function GET(request: Request) {
   const session = hasDatabase ? await auth.api.getSession({ headers: request.headers }) : null
@@ -21,10 +56,22 @@ export async function GET(request: Request) {
   // A guest is counted by its browser's own id (?v=), and its address caps how
   // many it can be: behind Cloudflare CLIENT_IP_HEADER, else the proxy's
   // first forwarded address.
-  const v = new URL(request.url).searchParams.get("v")
+  const params = new URL(request.url).searchParams
+  const v = params.get("v")
+  // When the tab opened the editor (?s=), so a deploy or a reconnect doesn't
+  // make everyone "just arrived".
+  const now = Date.now()
+  const s = Number(params.get("s"))
+  const since = Number.isFinite(s) ? Math.min(now, Math.max(now - SINCE_AT_MOST, s)) : now
   const visitor = !person && v && VISITOR.test(v) ? v : null
   const header = process.env.CLIENT_IP_HEADER ?? "x-forwarded-for"
   const address = request.headers.get(header)?.split(",")[0]?.trim() || "unknown"
+
+  // What the room may show of a guest: its country (Cloudflare's header; XX
+  // and T1 are unknown and Tor) and device, never the address.
+  const cc = request.headers.get("cf-ipcountry")?.toUpperCase() ?? null
+  const country = cc && /^[A-Z]{2}$/.test(cc) && cc !== "XX" ? cc : null
+  const device = person ? null : deviceOf(request.headers.get("user-agent") ?? "")
 
   const encoder = new TextEncoder()
   let leave: (() => void) | null = null
@@ -44,7 +91,7 @@ export async function GET(request: Request) {
           stop()
         }
       }
-      leave = join({ person, visitor, address, send: (event, data) => write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`) })
+      leave = join({ person, visitor, address, since, country: person ? null : country, device, send: (event, data) => write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`) })
       keepalive = setInterval(() => write(": keepalive\n\n"), KEEPALIVE)
       request.signal.addEventListener("abort", () => {
         stop()

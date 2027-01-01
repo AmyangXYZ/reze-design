@@ -623,7 +623,7 @@ const en = {
     showTimeline: "Show timeline",
     hideTimeline: "Hide timeline",
     exporting: "Rendering",
-    online: (n: number) => `${n} making MMD now`,
+    online: (n: number) => `${n} online`,
     /** The live room off the online count (components/editor/live-chat.tsx). */
     chat: {
       title: "Chat",
@@ -632,6 +632,7 @@ const en = {
       you: "you",
       signedIn: (n: number) => `Members · ${n}`,
       signedOut: (n: number) => `Guests · ${n}`,
+      guest: "Guest",
       here: (min: number) => (min < 1 ? "just now" : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h`),
       placeholder: "Message",
       signIn: "Sign in to chat",
@@ -1994,7 +1995,7 @@ const zh: Dictionary = {
     showTimeline: "显示时间轴",
     hideTimeline: "隐藏时间轴",
     exporting: "渲染中",
-    online: (n: number) => `${n} 人正在MMD`,
+    online: (n: number) => `${n} 人在线`,
     chat: {
       title: "聊天",
       online: (n: number) => `${n} 人在线`,
@@ -2002,6 +2003,7 @@ const zh: Dictionary = {
       you: "你",
       signedIn: (n: number) => `用户 · ${n}`,
       signedOut: (n: number) => `游客 · ${n}`,
+      guest: "游客",
       here: (min: number) => (min < 1 ? "刚来" : min < 60 ? `${min} 分钟` : `${Math.floor(min / 60)} 小时`),
       placeholder: "发消息",
       signIn: "登录后发言",

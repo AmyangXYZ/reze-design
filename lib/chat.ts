@@ -10,7 +10,7 @@ import { createHmac } from "node:crypto"
 // Each open editor holds one event stream (app/api/chat/stream): a "hello"
 // with the history, who is here and how many, then every new line, and who is
 // here and how many again whenever that changes. The streams ARE the online
-// count ("N making MMD now"): an account once however many tabs it has open, a
+// count ("N online"): an account once however many tabs it has open, a
 // guest once per browser (its own random id), and one address for at most
 // GUESTS_PER_ADDRESS guests, so made-up ids can't inflate it. The site is one process on one box, so a Set of
 // streams is the whole fan-out. (During a deploy two processes overlap for a
@@ -23,6 +23,9 @@ export type ChatPerson = { id: string; name: string; image: string | null }
 export type ChatLine = { id: number; at: number; who: ChatPerson; text: string }
 /** Someone in the room, and since when (ms). */
 export type ChatHere = ChatPerson & { since: number }
+/** A guest, as the room sees one: never its address, only the country it
+ *  comes from (an ISO code, Cloudflare's) and a short guess at its device. */
+export type ChatGuest = { country: string | null; device: string | null; since: number }
 
 const HISTORY = 200
 const GUESTS_PER_ADDRESS = 3
@@ -43,6 +46,12 @@ type Stream = {
   /** A guest's browser id, when not signed in. */
   visitor: string | null
   address: string
+  /** When this tab opened the editor, as it says (clamped by the stream
+   *  route): "here 12 min" survives a deploy and a reconnect. */
+  since: number
+  /** A guest's country code and device, for the list of who is here. */
+  country: string | null
+  device: string | null
 }
 
 type Room = {
@@ -53,7 +62,7 @@ type Room = {
   here: Map<string, { person: ChatPerson; n: number; since: number }>
   /** Everyone counted online: `u:` + tag or `g:` + browser id → its streams
    *  and (a guest's) address. */
-  present: Map<string, { n: number; address: string | null }>
+  present: Map<string, { n: number; address: string | null; guest: ChatGuest | null }>
   /** Each account's recent send times, for LIMITS. */
   sent: Map<string, number[]>
   peopleTimer: ReturnType<typeof setTimeout> | null
@@ -62,6 +71,11 @@ const g = globalThis as unknown as { __rezeChat?: Room }
 const room: Room = (g.__rezeChat ??= { lines: [], next: 1, streams: new Set(), here: new Map(), present: new Map(), sent: new Map(), peopleTimer: null })
 // A room made by an older copy of this file (a dev reload) gains what it lacks.
 room.present ??= new Map()
+
+/** The guests counted online, oldest first. */
+export function guests(): ChatGuest[] {
+  return [...room.present.values()].flatMap((p) => (p.guest ? [p.guest] : [])).sort((a, b) => a.since - b.since)
+}
 
 export function people(): ChatHere[] {
   return [...room.here.values()].map((h) => ({ ...h.person, since: h.since })).sort((a, b) => a.since - b.since)
@@ -77,7 +91,7 @@ export function onlineCount(): number {
 function announcePeople(): void {
   room.peopleTimer ??= setTimeout(() => {
     room.peopleTimer = null
-    const update = { people: people(), online: onlineCount() }
+    const update = { people: people(), guests: guests(), online: onlineCount() }
     for (const s of room.streams) s.send("people", update)
   }, 500)
 }
@@ -97,7 +111,11 @@ function arrive(stream: Stream): string | null {
     for (const q of room.present.values()) if (q.address === stream.address) fromAddress++
     if (fromAddress >= GUESTS_PER_ADDRESS) return null
   }
-  room.present.set(key, { n: 1, address: stream.person ? null : stream.address })
+  room.present.set(key, {
+    n: 1,
+    address: stream.person ? null : stream.address,
+    guest: stream.person ? null : { country: stream.country, device: stream.device, since: stream.since },
+  })
   return key
 }
 
@@ -112,10 +130,12 @@ export function join(stream: Stream): () => void {
     if (h) {
       h.n++
       h.person = p
-    } else room.here.set(p.id, { person: p, n: 1, since: Date.now() })
+      // The earliest of its tabs.
+      h.since = Math.min(h.since, stream.since)
+    } else room.here.set(p.id, { person: p, n: 1, since: stream.since })
     announcePeople()
   }
-  stream.send("hello", { lines: room.lines, people: people(), online: onlineCount(), you: p?.id ?? null })
+  stream.send("hello", { lines: room.lines, people: people(), guests: guests(), online: onlineCount(), you: p?.id ?? null })
   return () => {
     room.streams.delete(stream)
     if (counted) {

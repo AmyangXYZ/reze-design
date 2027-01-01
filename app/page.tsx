@@ -13252,6 +13252,7 @@ function Lab() {
           open={chatOpen}
           lines={chatRoom.lines}
           people={chatRoom.people}
+          guests={chatRoom.guests}
           onSend={chatRoom.send}
           onUnread={setChatUnread}
           online={chatRoom.online}
