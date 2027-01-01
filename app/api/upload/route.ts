@@ -1,7 +1,7 @@
 // Presigned upload for a scene's asset bundle, or its poster.
 //
-// The browser PUTs straight to R2 — Vercel caps request bodies at 4.5MB, and a
-// model zip is routinely ten times that. The key is permanent storage, not a
+// The browser PUTs straight to R2: a model zip is routinely tens of megabytes,
+// and the box (which caps a request body at 8 MB) never carries it. The key is permanent storage, not a
 // staging area, and the server picks it, never the request: a bundle goes to a
 // fresh opaque key under the CALLER's owner tag (lib/bundle-owner), sealed by
 // the browser before upload (lib/bundle-cipher); a poster stays under the

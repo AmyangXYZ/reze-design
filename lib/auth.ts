@@ -28,8 +28,8 @@ function social(id: "google" | "github") {
 const CODE_COOLDOWN_MS = 60_000
 const CODES_PER_IP_PER_HOUR = 10
 
-/** Limits on sending a sign-in code, kept in the database because each serverless
- *  instance has its own memory — better-auth's built-in limiter is per instance.
+/** Limits on sending a sign-in code, kept in the database so they hold
+ *  through a deploy (better-auth's built-in limiter is in the process's memory).
  *  Only this one path touches the table, so session checks stay off the database.
  *  Per email: one code a minute, so nobody can flood an inbox. Per IP: ten an
  *  hour, so one script cannot spend the day's send quota on strangers. */

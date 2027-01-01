@@ -1,7 +1,7 @@
 "use client"
 
 // Publishing a SCENE: zip the uploaded assets automatically, PUT them straight to
-// R2 (Vercel never sees the bytes), then publish the document. The user fills a
+// R2 (the server never sees the bytes), then publish the document. The user fills a
 // name and blurb — never re-uploads what the scene is already showing.
 
 import { useEffect, useMemo, useRef, useState } from "react"

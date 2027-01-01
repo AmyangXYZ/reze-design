@@ -4,7 +4,7 @@
 //
 // Owner or admin only: a picture is what a look is shown as, so a stranger must
 // not be able to set one. Small and checked: a PNG, at most PREVIEW_MAX bytes,
-// passed through this function rather than presigned (Vercel's body cap is far
+// passed through this route rather than presigned (the box's body cap is far
 // above it, and the server can then set the cache header R2's CORS would refuse
 // on a browser PUT — see app/api/upload). Bulk baking is
 // scripts/db-bake-graph-previews.mjs, not this route.

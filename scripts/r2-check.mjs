@@ -17,7 +17,7 @@ try {
   console.log("✓ credentials valid, bucket reachable")
 
   // Presigned PUT — the path a browser upload actually takes, since a 50MB zip
-  // can't go through a Vercel function (4.5MB body cap).
+  // doesn't go through the server (its request bodies are capped at 8 MB).
   const url = await getSignedUrl(s3, new PutObjectCommand({ Bucket: R2_BUCKET, Key: key, ContentType: "text/plain" }), {
     expiresIn: 60,
   })

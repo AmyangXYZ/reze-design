@@ -4,8 +4,8 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL })
 // only forces re-consent; it leaves these rows untouched.
 //
 // Guarded because this deletes whatever DATABASE_URL happens to point at, and
-// `vercel env pull` can put a production connection string in .env.local without
-// anything on screen looking different.
+// a production connection string can end up in .env.local without anything on
+// screen looking different.
 if (process.argv[2] === "--purge") {
   const host = new URL(process.env.DATABASE_URL).hostname
   if (process.argv[3] !== host) {

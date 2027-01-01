@@ -5,8 +5,8 @@
 # with an older commit's sha; its image is still on ghcr.io.
 #
 # Off until the box is ready: the deploy job runs only when the repository
-# variable DEPLOY_ENABLED is "true". The image is built either way, which also
-# proves every push still builds outside Vercel.
+# variable DEPLOY_ENABLED is "true". The image is built either way, which
+# proves every push still builds.
 #
 # Secrets (environment "production"):
 #   DEPLOY_SSH_KEY        private key of the box's `deploy` user
