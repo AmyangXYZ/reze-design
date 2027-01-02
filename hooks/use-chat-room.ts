@@ -3,7 +3,7 @@
 // The live room from this tab (lib/chat.ts): one event stream for the whole
 // editor, open or closed, so new lines can mark the online count. The page
 // keeps every line it has heard while it stays open (up to KEEP); the server
-// greets a newcomer with its last 200. Reconnects by itself (EventSource), and
+// greets a newcomer with its last 200. Reconnects by itself, and
 // again when the account changes, so the room lists who is signed in. The
 // stream is also what counts this tab online, and brings the count.
 
@@ -41,47 +41,68 @@ export function useChatRoom(accountId: string | null) {
   const [admin, setAdmin] = useState(false)
 
   useEffect(() => {
-    const source = new EventSource(`/api/chat/stream?v=${encodeURIComponent(visitorId())}&s=${OPENED}`)
-    source.addEventListener("hello", (e) => {
-      const { lines: history, people: here, guests: g, online: n, you: tag, admin: mayRemove } = JSON.parse((e as MessageEvent<string>).data) as {
-        lines: ChatLine[]
-        people: ChatHere[]
-        guests: ChatGuest[]
-        online: number
-        you: string | null
-        admin?: boolean
-      }
-      setYou(tag)
-      setAdmin(!!mayRemove)
-      setOnline(n)
-      setLines((held) => merge(held, history))
-      setPeople(here)
-      setGuests(g ?? [])
-    })
-    source.addEventListener("line", (e) => {
-      const line = JSON.parse((e as MessageEvent<string>).data) as ChatLine
-      setLines((held) => merge(held, [line]))
-    })
-    // Someone changed their name or picture.
-    source.addEventListener("who", (e) => {
-      const who = JSON.parse((e as MessageEvent<string>).data) as ChatPerson
-      setLines((held) => held.map((l) => (l.who.id === who.id ? { ...l, who } : l)))
-    })
-    // An admin took a line out.
-    source.addEventListener("gone", (e) => {
-      const { id } = JSON.parse((e as MessageEvent<string>).data) as { id: number }
-      setLines((held) => held.filter((l) => l.id !== id))
-    })
-    source.addEventListener("people", (e) => {
-      const update = JSON.parse((e as MessageEvent<string>).data) as { people: ChatHere[]; guests: ChatGuest[]; online: number }
-      setPeople(update.people)
-      setGuests(update.guests ?? [])
-      setOnline(update.online)
-    })
-    // Lost (a deploy, the network): no number rather than a stale one, until
-    // the stream is back.
-    source.addEventListener("error", () => setOnline(null))
-    return () => source.close()
+    let source: EventSource | null = null
+    let retry: ReturnType<typeof setTimeout> | null = null
+    let failed = 0
+    const connect = () => {
+      source = new EventSource(`/api/chat/stream?v=${encodeURIComponent(visitorId())}&s=${OPENED}`)
+      source.addEventListener("hello", (e) => {
+        const { lines: history, people: here, guests: g, online: n, you: tag, admin: mayRemove } = JSON.parse((e as MessageEvent<string>).data) as {
+          lines: ChatLine[]
+          people: ChatHere[]
+          guests: ChatGuest[]
+          online: number
+          you: string | null
+          admin?: boolean
+        }
+        failed = 0
+        setYou(tag)
+        setAdmin(!!mayRemove)
+        setOnline(n)
+        setLines((held) => merge(held, history))
+        setPeople(here)
+        setGuests(g ?? [])
+      })
+      source.addEventListener("line", (e) => {
+        const line = JSON.parse((e as MessageEvent<string>).data) as ChatLine
+        setLines((held) => merge(held, [line]))
+      })
+      // Someone changed their name or picture.
+      source.addEventListener("who", (e) => {
+        const who = JSON.parse((e as MessageEvent<string>).data) as ChatPerson
+        setLines((held) => held.map((l) => (l.who.id === who.id ? { ...l, who } : l)))
+      })
+      // An admin took a line out.
+      source.addEventListener("gone", (e) => {
+        const { id } = JSON.parse((e as MessageEvent<string>).data) as { id: number }
+        setLines((held) => held.filter((l) => l.id !== id))
+      })
+      source.addEventListener("people", (e) => {
+        const update = JSON.parse((e as MessageEvent<string>).data) as { people: ChatHere[]; guests: ChatGuest[]; online: number }
+        setPeople(update.people)
+        setGuests(update.guests ?? [])
+        setOnline(update.online)
+      })
+      // Lost (a deploy, the network): no number rather than a stale one, until
+      // the stream is back.
+      source.addEventListener("error", () => {
+        setOnline(null)
+        // A dropped stream the browser opens again itself; one answered with an
+        // error page (the tunnel down for a moment) it gives up on for good.
+        if (source?.readyState !== EventSource.CLOSED || retry) return
+        const wait = Math.min(60_000, 4_000 * 2 ** failed++)
+        // Spread out, so everyone cut off at once doesn't return at once.
+        retry = setTimeout(() => {
+          retry = null
+          connect()
+        }, wait * (0.5 + Math.random()))
+      })
+    }
+    connect()
+    return () => {
+      if (retry) clearTimeout(retry)
+      source?.close()
+    }
   }, [accountId])
 
   /** Sends a line; null when it went, else why not. Yours comes back on the
