@@ -30,6 +30,7 @@ import { buildZip, type BundleEntry } from "@/lib/bundle"
 import { isSealedBundle, sealBundle, sealedName } from "@/lib/bundle-cipher"
 import { MAX_BUNDLE_BYTES, type LibraryItem } from "@/lib/library"
 import { formatBytes } from "@/lib/png-sequence"
+import { aspectRatio, type SceneAspect } from "@/lib/aspect"
 import { posterToWebp } from "@/lib/poster"
 import { sceneRefs, type SceneDoc } from "@/lib/scene"
 import { useSession } from "@/lib/auth-client"
@@ -144,6 +145,8 @@ export function ShareScenePanel(props: {
   collect: () => Promise<ScenePublishSource>
   /** The shot as framed, rendered at the cover's size — see captureCover. */
   captureCover: () => Promise<Blob>
+  /** The scene's frame, which its gallery card takes; absent = Fit, whose cover is 16:9. */
+  aspect?: SceneAspect
   unpublished: (visibility: Visibility) => UnpublishedUse[]
   /** A look this scene wears was published from here under `newName`. */
   onLookPublished: (kind: UnpublishedUse["kind"], oldName: string, item: LibraryItem) => void
@@ -170,6 +173,7 @@ function ShareSceneForm({
   onPublished,
   collect,
   captureCover,
+  aspect,
   unpublished,
   onLookPublished,
   onGallery,
@@ -195,6 +199,7 @@ function ShareSceneForm({
   onPublished?: (id: string, meta: PublishedMeta) => void
   collect: () => Promise<ScenePublishSource>
   captureCover: () => Promise<Blob>
+  aspect?: SceneAspect
   /** Looks this scene's readers could not resolve, under the visibility it is
    *  about to be published with. Publishing is blocked while this is non-empty
    *  — see lib/refs.ts for why. */
@@ -278,6 +283,9 @@ function ShareSceneForm({
       .catch(() => {})
       .finally(() => setCapturing(false))
   }
+  // The box stays 16:9, so the form never moves; the cover sits inside it at the
+  // shape its gallery card will have, cropped as the card crops it.
+  const coverShape = aspect ? aspectRatio(aspect) : 16 / 9
   const posterInputRef = useRef<HTMLInputElement>(null)
   const posterDrop = useOneFileDrop(/\.(png|jpe?g|webp)$/i, takePoster, () => setError(t.share.thumbnailNotPicture))
   const [step, setStep] = useState<Step>("idle")
@@ -645,20 +653,29 @@ function ShareSceneForm({
                     posterDrop.over && "border-foreground",
                   )}
                 >
-                  {(posterUrl ?? updatesPoster) ? (
-                    // Any shape is fine: the card crops to fill, so authors aren't
-                    // asked to produce a particular aspect ratio. Falling back to
-                    // the cover the scene already has, so an author correcting a
-                    // published scene sees it rather than an empty frame — and
-                    // keeps it by simply not picking another.
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={posterUrl ?? updatesPoster!} alt="" className="h-full w-full object-cover" />
-                  ) : (
-                    <span className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground">
-                      <ImagePlus className="size-4" />
-                      <span className="text-2xs">{t.share.thumbnailPick}</span>
-                    </span>
-                  )}
+                  <span
+                    style={{ aspectRatio: coverShape }}
+                    className={cn(
+                      "absolute top-1/2 left-1/2 block -translate-1/2 overflow-hidden",
+                      coverShape < 16 / 9 ? "h-full" : "w-full",
+                      aspect && aspect !== "16:9" && "bg-white/5",
+                    )}
+                  >
+                    {(posterUrl ?? updatesPoster) ? (
+                      // Any shape is fine: the card crops to fill, so authors aren't
+                      // asked to produce a particular aspect ratio. Falling back to
+                      // the cover the scene already has, so an author correcting a
+                      // published scene sees it rather than an empty frame — and
+                      // keeps it by simply not picking another.
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={posterUrl ?? updatesPoster!} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground">
+                        <ImagePlus className="size-4" />
+                        <span className="px-1 text-center text-2xs whitespace-normal">{t.share.thumbnailPick}</span>
+                      </span>
+                    )}
+                  </span>
                   {capturing && (
                     <span className="absolute inset-0 flex items-center justify-center bg-black/40 text-white">
                       <Loader2 className="size-4 animate-spin" />

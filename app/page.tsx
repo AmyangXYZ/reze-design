@@ -13408,6 +13408,7 @@ function Lab() {
                 }}
                 collect={collectScenePublish}
                 captureCover={captureCover}
+                aspect={settings.aspect}
                 // Looks worn by this scene that the scene's readers could not resolve:
                 // a draft that only exists on this device, or — for a PUBLIC scene — an
                 // item published privately, which its audience cannot fetch. Takes the
