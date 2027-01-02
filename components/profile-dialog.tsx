@@ -2,11 +2,11 @@
 
 // Your name and picture, from your own page. A new picture is cropped here to
 // the circle it is shown in and sent small; nothing changes until Save. The
-// handle stands under them while it can still be changed, which is once.
+// handle stands under them while its one change is unspent.
 
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { HandleField } from "@/components/editor/account-panel"
+import { handleError } from "@/components/editor/account-panel"
 import { PUBLISH_DIALOG, PUBLISH_INPUT } from "@/components/editor/publish-button"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
@@ -84,6 +84,11 @@ function Form({ handle, displayName, image, onDone }: { handle: string; displayN
   const router = useRouter()
   const { data: session, refetch } = useSession()
   const [name, setName] = useState(displayName ?? "")
+  // Its one change, while that is unspent.
+  const mayMove = !!session?.user.username && !session.user.usernameChangedAt
+  const [link, setLink] = useState(handle)
+  // What a save that failed halfway has already put through.
+  const sent = useRef<{ name: string; picture: Crop | "none" | null }>({ name: displayName ?? "", picture: null })
   const [crop, setCrop] = useState<Crop | null>(null)
   const [removed, setRemoved] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -122,19 +127,35 @@ function Form({ handle, displayName, image, onDone }: { handle: string; displayN
       if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? "offline")
     }
     try {
-      // The name first: it is the one that can be refused.
-      if (cleaned !== (displayName ?? "")) {
+      if (cleaned !== sent.current.name) {
         await send("/api/profile", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ displayName: cleaned }) })
+        sent.current.name = cleaned
       }
-      if (crop) {
+      if (crop && sent.current.picture !== crop) {
         const blob = await cut(crop)
         if (!blob) throw new Error("not-image")
         await send("/api/profile/avatar", { method: "POST", body: blob })
-      } else if (removed && image) await send("/api/profile/avatar", { method: "DELETE" })
+        sent.current.picture = crop
+      } else if (!crop && removed && image && sent.current.picture !== "none") {
+        await send("/api/profile/avatar", { method: "DELETE" })
+        sent.current.picture = "none"
+      }
+      // Last, as it cannot be taken back.
+      let to = handle
+      if (mayMove && link.trim() && link.trim() !== handle) {
+        const r = await fetch("/api/username", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: link }) })
+        const d = (await r.json().catch(() => ({}))) as { username?: string; error?: string }
+        if (!r.ok || !d.username) {
+          setError(r.status >= 500 ? p.errors.offline : handleError(d.error, account))
+          return setSaving(false)
+        }
+        to = d.username
+      }
       // Past the cookie's copy of the session, which the menu and chat read.
       await authClient.getSession({ query: { disableCookieCache: true } })
       await refetch()
-      router.refresh()
+      if (to !== handle) router.replace(`/${to}`)
+      else router.refresh()
       onDone()
     } catch (e) {
       say(e instanceof Error ? e.message : "offline")
@@ -145,130 +166,127 @@ function Form({ handle, displayName, image, onDone }: { handle: string; displayN
   const at = crop && lay(crop)
   const shown = removed ? null : image
   return (
-    <div className="no-scrollbar min-h-0 overflow-y-auto">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          void save()
-        }}
-        className="flex flex-col"
-      >
-        <div className="flex flex-col items-center px-4 pt-4">
-          {crop && at ? (
-            <div
-              className="relative size-32 shrink-0 cursor-grab touch-none overflow-hidden rounded-full active:cursor-grabbing"
-              onPointerDown={(e) => {
-                e.currentTarget.setPointerCapture(e.pointerId)
-                drag.current = { px: e.clientX, py: e.clientY, x: at.x, y: at.y }
-              }}
-              onPointerMove={(e) => {
-                const d = drag.current
-                if (d) setCrop({ ...crop, x: d.x + e.clientX - d.px, y: d.y + e.clientY - d.py })
-              }}
-              onPointerUp={() => (drag.current = null)}
-              onPointerCancel={() => (drag.current = null)}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={crop.url}
-                alt=""
-                draggable={false}
-                className="pointer-events-none absolute top-1/2 left-1/2 max-w-none"
-                style={{ width: at.w, height: at.h, transform: `translate(calc(-50% + ${at.x}px), calc(-50% + ${at.y}px))` }}
-              />
-            </div>
-          ) : (
-            <UserAvatar name={handle} image={shown} solid className="size-32 text-base" />
-          )}
-          {/* One row whichever is on, so nothing under it moves. */}
-          <div className="mt-3 flex h-7 w-full items-center justify-center gap-2">
-            {crop && (
-              <Slider
-                aria-label={p.zoom}
-                min={1}
-                max={MAX_ZOOM}
-                step={0.01}
-                value={[crop.zoom]}
-                onValueChange={([zoom]) => setCrop({ ...crop, zoom })}
-                className="mr-2 w-28"
-              />
-            )}
-            <Button type="button" variant="bare" onClick={() => picker.current?.click()} className="h-7 rounded-chip border border-line-strong px-2.5 text-xs text-foreground hover:bg-white/10">
-              {p.changePicture}
-            </Button>
-            {(crop || shown) && (
-              <Button
-                type="button"
-                variant="bare"
-                onClick={() => {
-                  // A new one is dropped first; then the saved one.
-                  if (!crop) setRemoved(true)
-                  setCrop(null)
-                }}
-                className="h-7 px-2 text-xs text-foreground hover:text-red-400"
-              >
-                {crop ? p.cancelPicture : p.removePicture}
-              </Button>
-            )}
-            <input
-              ref={picker}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
-              hidden
-              onChange={(e) => {
-                pick(e.target.files?.[0])
-                e.target.value = ""
-              }}
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save()
+      }}
+      className="no-scrollbar flex min-h-0 flex-col overflow-y-auto"
+    >
+      <div className="flex flex-col items-center px-4 pt-4">
+        {crop && at ? (
+          <div
+            className="relative size-32 shrink-0 cursor-grab touch-none overflow-hidden rounded-full active:cursor-grabbing"
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId)
+              drag.current = { px: e.clientX, py: e.clientY, x: at.x, y: at.y }
+            }}
+            onPointerMove={(e) => {
+              const d = drag.current
+              if (d) setCrop({ ...crop, x: d.x + e.clientX - d.px, y: d.y + e.clientY - d.py })
+            }}
+            onPointerUp={() => (drag.current = null)}
+            onPointerCancel={() => (drag.current = null)}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={crop.url}
+              alt=""
+              draggable={false}
+              className="pointer-events-none absolute top-1/2 left-1/2 max-w-none"
+              style={{ width: at.w, height: at.h, transform: `translate(calc(-50% + ${at.x}px), calc(-50% + ${at.y}px))` }}
             />
           </div>
+        ) : (
+          <UserAvatar name={handle} image={shown} solid className="size-32 text-base" />
+        )}
+        {/* One row whichever is on, so nothing under it moves. */}
+        <div className="mt-3 flex h-7 w-full items-center justify-center gap-2">
+          {crop && (
+            <Slider
+              aria-label={p.zoom}
+              min={1}
+              max={MAX_ZOOM}
+              step={0.01}
+              value={[crop.zoom]}
+              onValueChange={([zoom]) => setCrop({ ...crop, zoom })}
+              className="mr-2 w-28"
+            />
+          )}
+          <Button type="button" variant="bare" onClick={() => picker.current?.click()} className="h-7 rounded-chip border border-line-strong px-2.5 text-xs text-foreground hover:bg-white/10">
+            {p.changePicture}
+          </Button>
+          {(crop || shown) && (
+            <Button
+              type="button"
+              variant="bare"
+              onClick={() => {
+                // A new one is dropped first; then the saved one.
+                if (!crop) setRemoved(true)
+                setCrop(null)
+              }}
+              className="h-7 px-2 text-xs text-foreground hover:text-red-400"
+            >
+              {crop ? p.cancelPicture : p.removePicture}
+            </Button>
+          )}
+          <input
+            ref={picker}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+            hidden
+            onChange={(e) => {
+              pick(e.target.files?.[0])
+              e.target.value = ""
+            }}
+          />
         </div>
+      </div>
 
+      <div className="px-4 pt-4">
+        <label className="block text-xs font-medium">
+          {p.name}
+          <Input
+            value={name}
+            maxLength={DISPLAY_NAME_MAX * 2}
+            onChange={(e) => {
+              setName(e.target.value)
+              setError(null)
+            }}
+            placeholder={handle}
+            spellCheck={false}
+            className={cn(PUBLISH_INPUT, "mt-1.5 font-normal")}
+          />
+        </label>
+        <p className="mt-1.5 text-2xs text-muted-foreground">{p.nameHint}</p>
+      </div>
+
+      {mayMove && (
         <div className="px-4 pt-4">
           <label className="block text-xs font-medium">
-            {p.name}
+            {p.link}
             <Input
-              value={name}
-              maxLength={DISPLAY_NAME_MAX * 2}
+              value={link}
+              maxLength={24}
               onChange={(e) => {
-                setName(e.target.value)
+                setLink(e.target.value)
                 setError(null)
               }}
-              placeholder={handle}
               spellCheck={false}
+              autoCapitalize="none"
               className={cn(PUBLISH_INPUT, "mt-1.5 font-normal")}
             />
           </label>
-          <p className="mt-1.5 text-2xs text-muted-foreground">{p.nameHint}</p>
+          <p className="mt-1.5 text-2xs text-muted-foreground">{p.linkHint}</p>
         </div>
+      )}
 
-        <div className="flex items-center gap-3 px-4 pt-4 pb-4">
-          <div className="min-w-0 flex-1">{error && <Notice tone="error" className="text-xs">{error}</Notice>}</div>
-          <Button type="submit" variant="bare" disabled={saving} className="h-8 shrink-0 rounded-chip bg-foreground px-4 text-xs font-medium text-background hover:bg-foreground/85">
-            {saving ? account.working : account.handleSave}
-          </Button>
-        </div>
-      </form>
-      <HandleOnce
-        show={!!session?.user.username && !session.user.usernameChangedAt}
-        handle={handle}
-        onSaved={(next) => {
-          onDone()
-          router.replace(`/${next}`)
-        }}
-      />
-    </div>
-  )
-}
-
-/** The @name in your links, while its one change is still unspent. */
-function HandleOnce({ show, handle, onSaved }: { show: boolean; handle: string; onSaved: (handle: string) => void }) {
-  const t = useT()
-  if (!show) return null
-  return (
-    <div className="border-t border-line px-4 py-4">
-      <p className="text-xs font-medium">{t.profile.link}</p>
-      <p className="mt-1 text-2xs text-muted-foreground">{t.profile.linkHint(handle)}</p>
-      <HandleField current={handle} onSaved={onSaved} bare />
-    </div>
+      <div className="flex items-center gap-3 px-4 pt-4 pb-4">
+        <div className="min-w-0 flex-1">{error && <Notice tone="error" className="text-xs">{error}</Notice>}</div>
+        <Button type="submit" variant="bare" disabled={saving} className="h-8 shrink-0 rounded-chip bg-foreground px-4 text-xs font-medium text-background hover:bg-foreground/85">
+          {saving ? account.working : account.handleSave}
+        </Button>
+      </div>
+    </form>
   )
 }

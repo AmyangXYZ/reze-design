@@ -300,7 +300,8 @@ targets (`withSpecialGroups`) follow `isFigureModel`. Don't call the engine's
 # Auth and admin
 
 - **Names:** the handle (`user.username`) is the address and is changed by its
-  owner once; the display name (`user.display_name`, `lib/display-name.ts`) is
+  owner once (it starts as `artist-4821`; a left one stays theirs,
+  `old_handles`); the display name (`user.display_name`, `lib/display-name.ts`) is
   only ever shown, in place of `@handle`. On the client write a maker with
   `authorLabel(handle)` (`lib/community-store.ts`), never `@${handle}`.
   `user.name` is the provider's, often a legal name: never show it. Pictures

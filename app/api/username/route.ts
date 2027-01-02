@@ -7,9 +7,8 @@ import { eq } from "drizzle-orm"
 import { auth } from "@/lib/auth"
 import { hasDatabase, db } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
-import { libraryItems } from "@/lib/db/schema"
 import { refreshEveryItem, refreshMakerPages } from "@/lib/public-pages"
-import { isGeneric, isTaken, normalize, validate } from "@/lib/username"
+import { isGeneric, isTaken, moveHandle, normalize, validate } from "@/lib/username"
 
 export async function POST(request: Request) {
   // No database configured — see lib/db. Nothing to publish to, and nothing to
@@ -27,8 +26,8 @@ export async function POST(request: Request) {
     .where(eq(user.id, session.user.id))
     .limit(1)
   // Only the auto-assigned handle can be replaced. Once chosen it is permanent:
-  // handles appear in URLs (reze.design/<user>/<scene>), so renaming breaks every
-  // link to that user's scenes, and a freed handle lets someone impersonate them.
+  // it is the address people know them by, and a name to go by is theirs to
+  // change freely (/api/profile).
   if (me?.chosenAt) return NextResponse.json({ error: "already-set" }, { status: 409 })
 
   const wanted = normalize(username)
@@ -45,16 +44,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    await db.transaction(async (tx) => {
-      await tx.update(user).set({ username: wanted, usernameChangedAt: new Date() }).where(eq(user.id, session.user.id))
-      // `author` is denormalised so a scene snapshot needs no join — which means a
-      // rename has to be carried into it, or everything already published keeps
-      // showing the old name. Same transaction: the two must not disagree.
-      await tx
-        .update(libraryItems)
-        .set({ author: wanted })
-        .where(eq(libraryItems.ownerId, session.user.id))
-    })
+    await moveHandle(session.user.id, me?.handle ?? null, wanted)
   } catch {
     return NextResponse.json({ error: "taken" }, { status: 409 })
   }

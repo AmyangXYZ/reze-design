@@ -319,3 +319,17 @@ export const chatLines = pgTable("chat_lines", {
   image: text("image"),
   text: text("text").notNull(),
 })
+
+/**
+ * Handles people have left (lib/username.ts). Each stays theirs, so nobody can
+ * take it and pass for them. `forward`: its page leads to their new one, only
+ * where they had published under it: older accounts' first handle came from
+ * their email, and forwarding one nobody had seen would tie it to the new name.
+ */
+export const oldHandles = pgTable("old_handles", {
+  handle: text("handle").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  forward: boolean("forward").notNull().default(false),
+})

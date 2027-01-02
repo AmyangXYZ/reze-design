@@ -182,7 +182,7 @@ const en = {
     cancelPicture: "Cancel",
     zoom: "Zoom",
     link: "Link name",
-    linkHint: (handle: string) => `reze.design/${handle}. You can change it once; old scene links keep working.`,
+    linkHint: "The name in your links. You can change it once.",
     errors: {
       "too-long": "20 characters at most.",
       "no-letter": "Use at least one letter or number.",
@@ -1644,7 +1644,7 @@ const zh: Dictionary = {
     cancelPicture: "取消",
     zoom: "缩放",
     link: "链接名",
-    linkHint: (handle: string) => `reze.design/${handle}，只能修改一次，旧的场景链接仍然有效。`,
+    linkHint: "显示在你的链接里，只能修改一次。",
     errors: {
       "too-long": "最多 20 个字。",
       "no-letter": "至少要有一个文字或数字。",

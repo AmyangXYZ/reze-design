@@ -1,11 +1,11 @@
 import { cache } from "react"
 import type { Metadata } from "next"
-import { notFound, permanentRedirect } from "next/navigation"
+import { notFound, permanentRedirect, redirect } from "next/navigation"
 import { and, desc, eq, isNull } from "drizzle-orm"
 import { db, hasDatabase, schema } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
 import type { EffectPayload, GradePayload, GraphPayload } from "@/lib/library"
-import { validate } from "@/lib/username"
+import { forwardOf, validate } from "@/lib/username"
 import { Profile } from "./profile"
 
 // A maker's page at reze.design/<handle>: what they have published, for anyone
@@ -129,6 +129,11 @@ export default async function ProfilePage({ params }: { params: Promise<{ user: 
   const handle = raw.toLowerCase()
   if (raw !== handle) permanentRedirect(`/${handle}`)
   const profile = await load(handle)
-  if (!profile) notFound()
+  if (!profile) {
+    // A handle its owner has left (not "permanent": they may be given it back).
+    const to = hasDatabase && validate(handle) === null ? await forwardOf(handle) : null
+    if (to && to !== handle) redirect(`/${to}`)
+    notFound()
+  }
   return <Profile {...profile} />
 }

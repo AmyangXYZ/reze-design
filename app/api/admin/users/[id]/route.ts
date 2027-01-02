@@ -6,10 +6,9 @@ import { eq } from "drizzle-orm"
 import { requireAdmin } from "@/lib/admin"
 import { hasDatabase, db } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
-import { libraryItems } from "@/lib/db/schema"
 import { handleOf, refreshEveryItem, refreshMakerPages } from "@/lib/public-pages"
 import { dropAvatar } from "@/lib/profile-write"
-import { isTaken, normalize, validate } from "@/lib/username"
+import { isTaken, moveHandle, normalize, validate } from "@/lib/username"
 
 export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
   // No database configured — see lib/db. Nothing to publish to, and nothing to
@@ -61,10 +60,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     if (await isTaken(wanted, id)) return NextResponse.json({ error: "taken" }, { status: 409 })
     const before = await handleOf(id)
     try {
-      await db.transaction(async (tx) => {
-        await tx.update(user).set({ username: wanted, usernameChangedAt: new Date() }).where(eq(user.id, id))
-        await tx.update(libraryItems).set({ author: wanted }).where(eq(libraryItems.ownerId, id))
-      })
+      await moveHandle(id, before, wanted)
     } catch {
       return NextResponse.json({ error: "taken" }, { status: 409 })
     }

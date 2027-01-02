@@ -382,7 +382,7 @@ export function Byline() {
   const t = useT()
   const { data: session } = useSession()
   const [open, setOpen] = useState(false)
-  if (session) return <span className="normal-case">{session.user.displayName || `@${session.user.username ?? session.user.name}`}</span>
+  if (session) return <span>{session.user.displayName || `@${session.user.username ?? session.user.name}`}</span>
   return (
     <>
       <Button
@@ -458,16 +458,25 @@ export function HandleDialog() {
   )
 }
 
+/** What to say when /api/username refuses. */
+export function handleError(error: string | undefined, a: ReturnType<typeof useT>["account"]): string {
+  if (error === "taken") return a.handleTaken
+  if (error === "reserved") return a.handleReserved
+  if (error === "already-set") return a.handleFixed
+  if (error === "generic") return a.handleGeneric
+  return a.handleInvalid
+}
+
 /** Claiming the handle. Shown only until it's claimed — after that it's fixed, and
  *  a menu is the wrong place to keep saying so. */
-export function HandleField({ current, onSaved, bare = false }: { current: string; onSaved?: (handle: string) => void; /** Under its own heading already: no rule above it. */ bare?: boolean }) {
+function HandleField({ current }: { current: string }) {
   const t = useT()
   const { refetch } = useSession()
   const [value, setValue] = useState(current)
   const [state, setState] = useState<"idle" | "saving" | "saved" | string>("idle")
-  // A suggested handle drawn from the person's own name is a real answer, so
-  // confirming it unchanged is allowed. The generic artist-N is not: the server
-  // refuses it (isGeneric), since the claim is spent once and for good.
+  // An older account's first handle may be a real name, so confirming it
+  // unchanged is allowed. The generic artist-N is not: the server refuses it
+  // (isGeneric), since the claim is spent once and for good.
   const valid = !!value.trim()
 
   const save = async () => {
@@ -486,28 +495,16 @@ export function HandleField({ current, onSaved, bare = false }: { current: strin
       await authClient.getSession({ query: { disableCookieCache: true } })
       await refetch()
       setTimeout(() => setState("idle"), 1500)
-      const { username } = (await res.json().catch(() => ({}))) as { username?: string }
-      if (username) onSaved?.(username)
       return
     }
     const { error } = (await res.json().catch(() => ({}))) as { error?: string }
-    setState(
-      error === "taken"
-        ? t.account.handleTaken
-        : error === "reserved"
-          ? t.account.handleReserved
-          : error === "already-set"
-            ? t.account.handleFixed
-            : error === "generic"
-              ? t.account.handleGeneric
-              : t.account.handleInvalid,
-    )
+    setState(handleError(error, t.account))
   }
 
   const message = state === "saved" ? t.account.handleSaved : state !== "idle" && state !== "saving" ? state : null
 
   return (
-    <div className={cn("text-left", bare ? "mt-2" : "mt-3 border-t border-line pt-3")}>
+    <div className="mt-3 border-t border-line pt-3 text-left">
       <form
         className="flex items-center gap-1.5"
         onSubmit={(e) => {

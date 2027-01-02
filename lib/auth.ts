@@ -14,7 +14,7 @@ import { and, count, eq, gt, lt } from "drizzle-orm"
 import { APIError, createAuthMiddleware, getIp } from "better-auth/api"
 import { db } from "@/lib/db"
 import { user, verification } from "@/lib/db/auth-schema"
-import { suggest } from "@/lib/username"
+import { placeholderHandle } from "@/lib/username"
 import { sendSignInCode } from "@/lib/mail"
 
 /** Only register a provider whose credentials actually exist, so a clone without
@@ -148,15 +148,11 @@ export const auth = betterAuth({
       create: {
         // Everyone gets a handle immediately, so nothing published is ever
         // authored by an email address or an empty string.
-        // Derived from the EMAIL LOCAL PART, never the provider's display name:
-        // Google hands us people's real names, and an artist publishing under
-        // their legal name because of a default is a bad thing to do to them.
-        // The local part is usually already a handle, and it is never shown.
-        // An all-digit one is a QQ number or a phone number — an identifier,
-        // never a handle — so it gets a generic name to replace.
+        // A placeholder, with nothing of theirs in it: Google hands us people's
+        // real names, and an email's first part is half of their address. They
+        // pick their own once (/api/username), at the latest when they publish.
         before: async (u) => {
-          const local = u.email.split("@")[0]
-          return { data: { ...u, username: await suggest(/^\d+$/.test(local) ? "artist" : local) } }
+          return { data: { ...u, username: await placeholderHandle() } }
         },
       },
     },

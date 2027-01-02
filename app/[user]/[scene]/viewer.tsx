@@ -241,7 +241,7 @@ export function SceneViewer(props: ViewerProps) {
             <div data-ink-zone className="pointer-events-auto mt-14">
               <h1 className="font-display text-display italic select-text">{props.title}</h1>
               <p className="mt-2 flex min-w-0 items-center gap-2 font-mono text-2xs tracking-wide text-muted-foreground uppercase">
-                <Link href={`/${props.author}`} className="truncate text-foreground normal-case hover:underline">
+                <Link href={`/${props.author}`} className="truncate text-foreground hover:underline">
                   {props.authorName ?? `@${props.author}`}
                 </Link>
                 {props.verified && <VerifiedBadge />}
