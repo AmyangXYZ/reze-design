@@ -33,6 +33,8 @@ export async function presetRows(where: ReturnType<typeof and>, page?: { limit: 
       authorImage: user.image,
       // Beside it, the check for a maker we vouch for — for the same reason.
       authorVerified: user.verified,
+      // And the name they go by, where they have given one.
+      authorName: user.displayName,
     })
     .from(schema.libraryItems)
     .leftJoin(user, eq(schema.libraryItems.ownerId, user.id))

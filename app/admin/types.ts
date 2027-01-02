@@ -24,6 +24,7 @@ export type UserRow = {
   email: string
   name: string
   username: string | null
+  displayName: string | null
   image: string | null
   banned: boolean
   bannedAt: string | null

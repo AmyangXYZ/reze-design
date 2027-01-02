@@ -26,7 +26,7 @@ import { db, hasDatabase, schema } from "@/lib/db"
 
 /** `id` is a tag made from the account's id (tagOf), never the id itself:
  *  everyone listening sees it. */
-export type ChatPerson = { id: string; name: string; image: string | null }
+export type ChatPerson = { id: string; name: string; /** The name they go by, where they have given one. */ label?: string | null; image: string | null }
 export type ChatLine = { id: number; at: number; who: ChatPerson; text: string }
 /** Someone in the room, and since when (ms). */
 export type ChatHere = ChatPerson & { since: number }
@@ -103,7 +103,7 @@ const table = schema.chatLines
 const rowToLine = (r: typeof table.$inferSelect): ChatLine => ({
   id: r.id,
   at: r.at.getTime(),
-  who: { id: r.tag, name: r.name, image: r.image },
+  who: { id: r.tag, name: r.name, label: r.label, image: r.image },
   text: r.text,
 })
 
@@ -289,7 +289,7 @@ export async function say(who: ChatPerson, raw: string): Promise<SayResult> {
   }
   await ready()
   // Written first: the table gives the line its id, the same in every process.
-  const [row] = await db.insert(table).values({ tag: who.id, name: who.name, image: who.image, text }).returning()
+  const [row] = await db.insert(table).values({ tag: who.id, name: who.name, label: who.label ?? null, image: who.image, text }).returning()
   const line = rowToLine(row)
   take(line)
   // The other process, during a deploy (a NOTIFY payload holds 8000 bytes; a

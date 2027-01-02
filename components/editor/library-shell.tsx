@@ -21,7 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { ChevronDown, ChevronUp, Globe, Heart, Lock, PenLine, Plus, Search, X } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import type { LibraryFacet, LibraryKind, LibraryOwner } from "@/lib/library"
-import { authorImage, authorVerified } from "@/lib/community-store"
+import { authorImage, authorLabel, authorVerified } from "@/lib/community-store"
 import { UserAvatar } from "@/components/user-avatar"
 import { VerifiedBadge } from "@/components/verified-badge"
 import Link from "next/link"
@@ -66,6 +66,7 @@ function matchesQuery(i: BrowseItem, query: string, displayName?: string, extra?
     // The stored name too: a built-in shown in Chinese still answers to English.
     i.name.toLowerCase().includes(q) ||
     i.author.toLowerCase().includes(q) ||
+    authorLabel(i.author).toLowerCase().includes(q) ||
     i.tags.some((x) => x.toLowerCase().includes(q)) ||
     (extra?.toLowerCase().includes(q) ?? false)
   )
@@ -350,7 +351,7 @@ export function AuthorLink({
 }: {
   name: string
   draft?: boolean
-  /** Written as a handle, @name — the gallery's way, as its tags are #tag. */
+  /** As they go by: their display name, else @handle. */
   at?: boolean
   className?: string
 }) {
@@ -362,6 +363,7 @@ export function AuthorLink({
     <>
       <Link
         href={`/${name}`}
+        title={at ? `@${name}` : undefined}
         target="_blank"
         rel="noopener"
         prefetch={false}
@@ -370,7 +372,7 @@ export function AuthorLink({
         onKeyDown={keep}
         className={cn("underline-offset-2 transition-colors hover:text-foreground hover:underline", className)}
       >
-        {at ? `@${name}` : name}
+        {at ? authorLabel(name) : name}
       </Link>
       {authorVerified(name) && <VerifiedBadge />}
     </>

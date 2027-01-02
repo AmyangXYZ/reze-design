@@ -176,8 +176,9 @@ const galleryTags = unstable_cache(
 const galleryMakers = unstable_cache(
   async () => {
     const rows = await db
-      .select({ author: schema.libraryItems.author, n: sql<number>`count(*)::int` })
+      .select({ author: schema.libraryItems.author, authorName: sql<string | null>`max(${user.displayName})`, n: sql<number>`count(*)::int` })
       .from(schema.libraryItems)
+      .leftJoin(user, eq(schema.libraryItems.ownerId, user.id))
       .where(PUBLISHED_SCENE)
       .groupBy(schema.libraryItems.author)
     return rows.sort((a, b) => b.n - a.n || a.author.localeCompare(b.author))
@@ -244,6 +245,7 @@ async function galleryPage(
       // The author's avatar and check, as the presets carry them.
       authorImage: user.image,
       authorVerified: user.verified,
+      authorName: user.displayName,
       // The scene's own frame (absent = Fit), so its cover is laid out in it.
       aspect: sql<string | null>`${schema.libraryItems.payload}->'doc'->'settings'->>'aspect'`,
       // Selected so the cursor can be stated in the same terms the rows were

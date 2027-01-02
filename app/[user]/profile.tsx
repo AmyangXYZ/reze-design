@@ -26,6 +26,8 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Cover } from "@/components/ui/cover"
 import { AccountButton } from "@/components/editor/account-panel"
+import { ProfileDialog } from "@/components/profile-dialog"
+import { Button } from "@/components/ui/button"
 import { UserAvatar } from "@/components/user-avatar"
 import { WORDMARK } from "@/components/wordmark"
 import { VerifiedPill } from "@/components/verified-badge"
@@ -62,6 +64,7 @@ type Manage = { pin: (scene: ProfileScene, on: boolean) => void; remove: (scene:
 
 export function Profile({
   handle,
+  displayName,
   image,
   verified,
   joined,
@@ -71,6 +74,8 @@ export function Profile({
   grades,
 }: {
   handle: string
+  /** The name they go by; null, their handle. */
+  displayName: string | null
   image: string | null
   /** A maker we vouch for: a check beside their handle. */
   verified: boolean
@@ -85,6 +90,7 @@ export function Profile({
   const { data: session } = useSession()
   // Held here so a pin or a delete shows at once, before the cached page refreshes.
   const [scenes, setScenes] = useState(initialScenes)
+  const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState<ProfileScene | null>(null)
 
   const likes = [...scenes, ...effects, ...graphs, ...grades].reduce((n, item) => n + item.likeCount, 0)
@@ -201,10 +207,20 @@ export function Profile({
           <UserAvatar name={handle} image={image} solid className="size-24 text-base ring-4 ring-black compact:size-16" />
           <div className="flex min-w-0 flex-col gap-1.5 pb-2 compact:pb-0">
             <div className="flex min-w-0 items-center gap-2">
-              <h1 className="truncate text-base font-semibold text-foreground">@{handle}</h1>
+              <h1 className="truncate text-base font-semibold text-foreground">{displayName ?? `@${handle}`}</h1>
               {verified && <VerifiedPill />}
+              {session?.user.username === handle && (
+                <Button
+                  variant="bare"
+                  onClick={() => setEditing(true)}
+                  className="pointer-events-auto ml-2 h-6 shrink-0 rounded-chip border border-line-strong px-2.5 text-2xs text-foreground hover:bg-white/10"
+                >
+                  {t.profile.edit}
+                </Button>
+              )}
             </div>
             <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
+              {displayName && <span>@{handle}</span>}
               <span>{t.profile.scenes(scenes.length)}</span>
               <span>{t.profile.likes(likes)}</span>
               <span>{t.profile.joined(joined.slice(0, 7))}</span>
@@ -281,6 +297,7 @@ export function Profile({
         )}
       </div>
 
+      <ProfileDialog open={editing} onOpenChange={setEditing} handle={handle} displayName={displayName} image={image} />
       <ConfirmDialog
         open={confirming !== null}
         onOpenChange={(open) => !open && setConfirming(null)}

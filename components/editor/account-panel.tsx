@@ -320,6 +320,7 @@ function EditorRows({ live, projects }: { live?: LiveDoor; projects?: ProjectsDo
 function MenuHead({
   handle,
   name,
+  label,
   image,
   verified,
   newTab,
@@ -328,6 +329,8 @@ function MenuHead({
 }: {
   handle: string | null
   name: string
+  /** The name they go by, where they have given one. */
+  label?: string | null
   image?: string | null
   verified: boolean
   /** The editor keeps its scene open behind your page. */
@@ -342,7 +345,7 @@ function MenuHead({
       <UserAvatar name={name} image={image} solid className="size-6" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-1.5 text-xs leading-5 font-medium">
-          <span className="truncate">@{name}</span>
+          <span className="truncate">{label || `@${name}`}</span>
           {/* The same check the holder's published work carries. */}
           {verified && <VerifiedBadge />}
         </span>
@@ -379,7 +382,7 @@ export function Byline() {
   const t = useT()
   const { data: session } = useSession()
   const [open, setOpen] = useState(false)
-  if (session) return <span>@{session.user.username ?? session.user.name}</span>
+  if (session) return <span className="normal-case">{session.user.displayName || `@${session.user.username ?? session.user.name}`}</span>
   return (
     <>
       <Button
@@ -457,7 +460,7 @@ export function HandleDialog() {
 
 /** Claiming the handle. Shown only until it's claimed — after that it's fixed, and
  *  a menu is the wrong place to keep saying so. */
-function HandleField({ current }: { current: string }) {
+export function HandleField({ current, onSaved, bare = false }: { current: string; onSaved?: (handle: string) => void; /** Under its own heading already: no rule above it. */ bare?: boolean }) {
   const t = useT()
   const { refetch } = useSession()
   const [value, setValue] = useState(current)
@@ -483,6 +486,8 @@ function HandleField({ current }: { current: string }) {
       await authClient.getSession({ query: { disableCookieCache: true } })
       await refetch()
       setTimeout(() => setState("idle"), 1500)
+      const { username } = (await res.json().catch(() => ({}))) as { username?: string }
+      if (username) onSaved?.(username)
       return
     }
     const { error } = (await res.json().catch(() => ({}))) as { error?: string }
@@ -502,7 +507,7 @@ function HandleField({ current }: { current: string }) {
   const message = state === "saved" ? t.account.handleSaved : state !== "idle" && state !== "saving" ? state : null
 
   return (
-    <div className="mt-3 border-t border-line pt-3 text-left">
+    <div className={cn("text-left", bare ? "mt-2" : "mt-3 border-t border-line pt-3")}>
       <form
         className="flex items-center gap-1.5"
         onSubmit={(e) => {
@@ -679,6 +684,7 @@ export function AccountButton({
             <MenuHead
               handle={session.user.username ?? null}
               name={handle}
+              label={session.user.displayName}
               image={session.user.image}
               verified={verified}
               newTab={newTab}
@@ -687,11 +693,6 @@ export function AccountButton({
             />
             <EditorRows live={live} projects={projects} />
             <FeedbackRow onOpen={() => setPane("feedback")} />
-            {session.user.username && !session.user.usernameChangedAt && (
-              <div className="px-2 py-2">
-                <HandleField current={session.user.username} />
-              </div>
-            )}
             {/* Leaving is red at rest, as a menu's Delete row is. */}
             <Button variant="bare" onClick={() => void signOut()} className={cn(MENU_ROW, "text-red-400 hover:bg-red-400/10")}>
               <span className={MENU_MARK}>

@@ -299,6 +299,12 @@ targets (`withSpecialGroups`) follow `isFigureModel`. Don't call the engine's
 
 # Auth and admin
 
+- **Names:** the handle (`user.username`) is the address and is changed by its
+  owner once; the display name (`user.display_name`, `lib/display-name.ts`) is
+  only ever shown, in place of `@handle`. On the client write a maker with
+  `authorLabel(handle)` (`lib/community-store.ts`), never `@${handle}`.
+  `user.name` is the provider's, often a legal name: never show it. Pictures
+  are `avatars/` in R2 (`lib/profile-write.ts`).
 - Sessions last 30 days and ride a five-minute signed cookie cache
   (`lib/auth.ts`). Account fields read from the session, including `verified`
   and `banned`, can be up to five minutes stale for that user. An admin change

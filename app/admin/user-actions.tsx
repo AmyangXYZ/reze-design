@@ -8,7 +8,7 @@
 // it, and icon buttons in a table row, where the tooltip says it. Both go
 // through the same endpoints as before (api/admin/users, api/library).
 
-import { Ban, BadgeCheck, PenLine, RotateCcw, Trash2, UserX } from "lucide-react"
+import { Ban, ImageOff, BadgeCheck, PenLine, RotateCcw, Trash2, UserX } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { authClient } from "@/lib/auth-client"
 import { cn } from "@/lib/utils"
@@ -27,6 +27,7 @@ export const ACTIONS = {
   suspend: { label: "Suspend account", tip: "They can't sign in and their maker page goes offline. What they published stays up. Reversible." },
   restore: { label: "Lift suspension", tip: "Let them sign in again and bring their maker page back." },
   rename: { label: "Change handle", tip: "Change their @handle. Their published items move to the new one; old links keep working." },
+  reset_profile: { label: "Reset name & picture", tip: "Take away their display name and picture: they show as their handle and initials. They can set new ones." },
   remove_account: {
     label: "Delete account",
     tip: "Delete the account for good: sign-in and sessions. What they published stays, with no owner. Not reversible.",
@@ -152,6 +153,22 @@ export function RenameAction({ id, username, isSelf, variant }: { id: string; us
           if (ok && isSelf) window.location.reload()
         })
       }}
+    />
+  )
+}
+
+export function ResetProfileAction({ id, variant }: { id: string; variant: Variant }) {
+  const { run, disabled } = useAction()
+  const a = ACTIONS.reset_profile
+  return (
+    <ActionButton
+      variant={variant}
+      icon={ImageOff}
+      label={a.label}
+      tip={a.tip}
+      tone="warning"
+      disabled={disabled}
+      onClick={() => confirm(`${a.label}?\n\n${a.tip}`) && void run(`/api/admin/users/${id}`, PATCH({ resetProfile: true }))}
     />
   )
 }

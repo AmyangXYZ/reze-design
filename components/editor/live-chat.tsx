@@ -82,9 +82,9 @@ const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-dig
 
 /** A speaker's face, to their page: a new tab, as their name in the list of
  *  who is here, so the editor keeps its scene. */
-function Face({ who, className }: { who: { name: string; image: string | null }; className: string }) {
+function Face({ who, className }: { who: { name: string; label?: string | null; image: string | null }; className: string }) {
   return (
-    <Link href={`/${who.name}`} target="_blank" aria-label={who.name} title={who.name} className="block shrink-0 rounded-full">
+    <Link href={`/${who.name}`} target="_blank" aria-label={who.label ?? who.name} title={`@${who.name}`} className="block shrink-0 rounded-full">
       <UserAvatar name={who.name} image={who.image} solid className={className} />
     </Link>
   )
@@ -332,7 +332,7 @@ export function LiveChat({
             <div key={p.id} className="flex h-9 items-center gap-2.5">
               <Face who={p} className="size-6" />
               <Link href={`/${p.name}`} target="_blank" className="min-w-0 truncate hover:underline">
-                {p.name}
+                {p.label ?? p.name}
               </Link>
               {me?.id === p.id && <span className="shrink-0 text-2xs text-muted-foreground">{c.you}</span>}
               <span className="ml-auto shrink-0 text-2xs text-muted-foreground tabular-nums">{c.here(Math.floor((now - p.since) / 60_000))}</span>
@@ -399,7 +399,7 @@ export function LiveChat({
                       stop the same distance from either edge. */}
                   <span className="w-5 shrink-0">{head && !mine && <Face who={l.who} className="size-5" />}</span>
                   <div className={cn("flex min-w-0 flex-1 flex-col", mine ? "items-end" : "items-start")}>
-                    {head && !mine && <span className="truncate text-2xs leading-4 text-muted-foreground">{l.who.name}</span>}
+                    {head && !mine && <span className="truncate text-2xs leading-4 text-muted-foreground">{l.who.label ?? l.who.name}</span>}
                     <ContextMenu>
                       <ContextMenuTrigger asChild disabled={!onDelete}>
                         <p

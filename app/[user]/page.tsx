@@ -30,7 +30,7 @@ const load = cache(async (handle: string) => {
   // is answered without asking the database.
   if (!hasDatabase || validate(handle) !== null) return null
   const [owner] = await db
-    .select({ id: user.id, handle: user.username, image: user.image, verified: user.verified, createdAt: user.createdAt, banned: user.banned })
+    .select({ id: user.id, handle: user.username, displayName: user.displayName, image: user.image, verified: user.verified, createdAt: user.createdAt, banned: user.banned })
     .from(user)
     .where(eq(user.username, handle))
     .limit(1)
@@ -82,6 +82,7 @@ const load = cache(async (handle: string) => {
   })
   return {
     handle: owner.handle,
+    displayName: owner.displayName,
     image: owner.image,
     verified: owner.verified,
     joined: owner.createdAt.toISOString(),
@@ -110,7 +111,7 @@ export async function generateMetadata({ params }: { params: Promise<{ user: str
   const { user: raw } = await params
   const profile = await load(raw.toLowerCase())
   if (!profile) return { title: "Not found · Reze Design" }
-  const title = `@${profile.handle} · Reze Design`
+  const title = `${profile.displayName ? `${profile.displayName} (@${profile.handle})` : `@${profile.handle}`} · Reze Design`
   const description = `${profile.scenes.length} scenes on Reze Design.`
   const poster = profile.scenes.find((s) => s.poster)?.poster
   const images = poster ? [poster] : undefined

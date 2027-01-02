@@ -314,6 +314,8 @@ export const chatLines = pgTable("chat_lines", {
   /** The speaker's tag (tagOf), name and picture as they were. */
   tag: text("tag").notNull(),
   name: text("name").notNull(),
+  /** Their display name; null, the handle (`name`) is shown. */
+  label: text("label"),
   image: text("image"),
   text: text("text").notNull(),
 })

@@ -10,6 +10,8 @@ export const authClient = createAuthClient({
     inferAdditionalFields({
       user: {
         username: { type: "string", required: false },
+        // The name they go by; null, the handle is shown.
+        displayName: { type: "string", required: false },
         // Null until the user picks their own handle; set once, then permanent.
         usernameChangedAt: { type: "date", required: false },
         // A maker we vouch for, granted from /admin.

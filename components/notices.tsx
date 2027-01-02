@@ -199,7 +199,7 @@ export function PeopleList({ list, at, newTab, onPick }: { list: Notice[] | null
       <RowBody
         mark={<UserAvatar name={x.people[0].name} image={x.people[0].image} solid className="size-7" />}
         title={n.types[x.type]}
-        line={`${n.who(x.people[0].name, x.people.length - 1)} · ${x.item}`}
+        line={`${n.who(x.people[0].label ?? x.people[0].name, x.people.length - 1)} · ${x.item}`}
         ago={n.ago(minutes(at, x.at))}
       />
     </Link>

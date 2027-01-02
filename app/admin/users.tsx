@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import { KINDS } from "./kinds"
 import type { ItemRow, UserRow } from "./types"
-import { DeleteAccountAction, DeleteItemAction, RenameAction, SuspendAction, VerifyAction } from "./user-actions"
+import { DeleteAccountAction, DeleteItemAction, RenameAction, ResetProfileAction, SuspendAction, VerifyAction } from "./user-actions"
 
 type Filter = "all" | "verified" | "suspended"
 
@@ -61,7 +61,7 @@ export function UsersView({ users, selfId }: { users: UserRow[]; selfId: string 
     const list = users.filter(
       (u) =>
         (filter === "all" || (filter === "verified" ? u.verified : u.banned)) &&
-        (!q || [u.username, u.name, u.email, u.id, ...u.providers].some((f) => f?.toLowerCase().includes(q))),
+        (!q || [u.username, u.displayName, u.name, u.email, u.id, ...u.providers].some((f) => f?.toLowerCase().includes(q))),
     )
     const key = (u: UserRow) => (sort === "published" ? published(u).count : Date.parse(u.createdAt))
     return [...list].sort((a, b) => key(b) - key(a))
@@ -227,6 +227,7 @@ function AccountPanel({ user: u, isSelf, onClose }: { user: UserRow; isSelf: boo
           <Fact label="Verified" value={u.verified ? "Yes" : "No"} />
           <Fact label="Status" value={u.banned ? <>Suspended <Stamp iso={u.bannedAt} />{u.banReason ? ` — ${u.banReason}` : ""}</> : "Active"} />
           <Fact label="Signs in with" value={u.providers.join(", ") || "—"} />
+          <Fact label="Display name" value={u.displayName ?? "—"} />
           <Fact label="Joined" value={<Stamp iso={u.createdAt} />} />
           <Fact label="Account id" value={u.id} mono />
         </section>
@@ -236,6 +237,7 @@ function AccountPanel({ user: u, isSelf, onClose }: { user: UserRow; isSelf: boo
           <div className="flex flex-wrap gap-2">
             <VerifyAction id={u.id} verified={u.verified} isSelf={isSelf} variant="labelled" />
             <RenameAction id={u.id} username={u.username} isSelf={isSelf} variant="labelled" />
+            {(u.displayName || u.image) && <ResetProfileAction id={u.id} variant="labelled" />}
             <SuspendAction id={u.id} banned={u.banned} isSelf={isSelf} variant="labelled" />
             <DeleteAccountAction id={u.id} isSelf={isSelf} variant="labelled" onDone={onClose} />
           </div>

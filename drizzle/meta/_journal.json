@@ -225,6 +225,13 @@
       "when": 1798856536328,
       "tag": "0031_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798866196326,
+      "tag": "0032_display_name",
+      "breakpoints": true
     }
   ]
 }

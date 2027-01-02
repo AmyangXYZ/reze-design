@@ -60,6 +60,8 @@ type ViewerProps = {
   sceneId: string
   title: string
   author: string
+  /** The name they go by; null, their handle. */
+  authorName: string | null
   /** A maker we vouch for: a check beside their name. */
   verified: boolean
   description: string
@@ -240,7 +242,7 @@ export function SceneViewer(props: ViewerProps) {
               <h1 className="font-display text-display italic select-text">{props.title}</h1>
               <p className="mt-2 flex min-w-0 items-center gap-2 font-mono text-2xs tracking-wide text-muted-foreground uppercase">
                 <Link href={`/${props.author}`} className="truncate text-foreground normal-case hover:underline">
-                  @{props.author}
+                  {props.authorName ?? `@${props.author}`}
                 </Link>
                 {props.verified && <VerifiedBadge />}
                 <span>·</span>
@@ -331,7 +333,7 @@ export function SceneViewer(props: ViewerProps) {
         <div className="no-scrollbar pointer-events-auto flex max-h-[45dvh] flex-col overflow-y-auto">
           <p className="flex min-w-0 items-center gap-1.5">
             <Link href={`/${props.author}`} className="truncate text-sm font-semibold text-foreground">
-              @{props.author}
+              {props.authorName ?? `@${props.author}`}
             </Link>
             {props.verified && <VerifiedBadge />}
             <span className="shrink-0 font-mono text-2xs text-foreground">

@@ -5,10 +5,14 @@ export const user = pgTable("user", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
-  /** Public handle: unique, lowercase, and the ONLY name shown to other people —
-   *  `name` comes from the provider and is not unique, and email must never be
-   *  published. Assigned automatically at sign-up, changeable afterwards. */
+  /** Public handle: unique, lowercase, and the address of their page. `name`
+   *  comes from the provider (often a legal name) and is never shown, and email
+   *  must never be published. Assigned at sign-up, changed by them once. */
   username: text("username").unique(),
+  /** The name they go by, in any language and as often as they like
+   *  (lib/display-name.ts). Shown in place of the handle; changes no address.
+   *  Null: the handle is shown. */
+  displayName: text("display_name"),
   emailVerified: boolean("email_verified").default(false).notNull(),
   /** Banned users keep their row (so their published items stay attributable)
    *  but cannot sign in or publish. */

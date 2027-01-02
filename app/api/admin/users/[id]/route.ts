@@ -8,6 +8,7 @@ import { hasDatabase, db } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
 import { libraryItems } from "@/lib/db/schema"
 import { handleOf, refreshEveryItem, refreshMakerPages } from "@/lib/public-pages"
+import { dropAvatar } from "@/lib/profile-write"
 import { isTaken, normalize, validate } from "@/lib/username"
 
 export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -18,11 +19,23 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   if (!admin) return NextResponse.json({ error: "not found" }, { status: 404 })
   const { id } = await ctx.params
 
-  const { banned, reason, username, verified } = ((await request.json().catch(() => ({}))) ?? {}) as {
+  const { banned, reason, username, verified, resetProfile } = ((await request.json().catch(() => ({}))) ?? {}) as {
     banned?: unknown
     reason?: unknown
     username?: unknown
     verified?: unknown
+    resetProfile?: unknown
+  }
+
+  // ── Name and picture ───────────────────────────────────────────────────────
+  // Back to the handle and initials, for one that should not be up.
+  if (resetProfile === true) {
+    const [was] = await db.select({ image: user.image }).from(user).where(eq(user.id, id)).limit(1)
+    await db.update(user).set({ displayName: null, image: null }).where(eq(user.id, id))
+    refreshEveryItem()
+    refreshMakerPages(await handleOf(id))
+    await dropAvatar(was?.image ?? null)
+    return NextResponse.json({ id })
   }
 
   // ── Verified ───────────────────────────────────────────────────────────────

@@ -14,7 +14,7 @@ export type Notice = {
   id: string
   type: "like" | "fork"
   /** Newest first. Likes of one item are one notice. */
-  people: { name: string; image: string | null }[]
+  people: { name: string; label: string | null; image: string | null }[]
   /** The name of the work of yours it is about. */
   item: string
   href: string
@@ -33,7 +33,7 @@ export async function noticesOf(userId: string): Promise<Notice[]> {
   const [[me], likes, forks] = await Promise.all([
     db.select({ seen: user.noticesSeenAt }).from(user).where(eq(user.id, userId)).limit(1),
     db
-      .select({ at: schema.likes.createdAt, id: items.id, kind: items.kind, item: items.name, author: items.author, name: user.username, image: user.image })
+      .select({ at: schema.likes.createdAt, id: items.id, kind: items.kind, item: items.name, author: items.author, name: user.username, label: user.displayName, image: user.image })
       .from(schema.likes)
       .innerJoin(items, eq(items.id, schema.likes.itemId))
       .innerJoin(user, eq(user.id, schema.likes.userId))
@@ -41,7 +41,7 @@ export async function noticesOf(userId: string): Promise<Notice[]> {
       .orderBy(desc(schema.likes.createdAt))
       .limit(LIMIT),
     db
-      .select({ at: fork.createdAt, id: fork.id, kind: fork.kind, item: items.name, author: fork.author, name: user.username, image: user.image })
+      .select({ at: fork.createdAt, id: fork.id, kind: fork.kind, item: items.name, author: fork.author, name: user.username, label: user.displayName, image: user.image })
       .from(fork)
       .innerJoin(items, eq(items.id, fork.forkedFromId))
       .innerJoin(user, eq(user.id, fork.ownerId))
@@ -66,7 +66,7 @@ export async function noticesOf(userId: string): Promise<Notice[]> {
     const fresh = l.at > me.seen
     // New likes stand apart from the ones already read.
     const id = `like:${l.id}:${fresh ? "new" : "old"}`
-    const person = { name: l.name, image: l.image }
+    const person = { name: l.name, label: l.label, image: l.image }
     const held = out.get(id)
     if (held) held.people.push(person)
     else out.set(id, { id, type: "like", people: [person], item: l.item, href: hrefOf(l.kind, l.author, l.id), at: l.at.toISOString(), fresh })
@@ -76,7 +76,7 @@ export async function noticesOf(userId: string): Promise<Notice[]> {
     out.set(`fork:${f.id}`, {
       id: `fork:${f.id}`,
       type: "fork",
-      people: [{ name: f.name, image: f.image }],
+      people: [{ name: f.name, label: f.label, image: f.image }],
       item: f.item,
       href: hrefOf(f.kind, f.author, f.id),
       at: f.at.toISOString(),

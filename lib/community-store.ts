@@ -23,7 +23,7 @@ import { editMine, mineRows, mineStockIds, subscribeMine } from "@/lib/mine-stor
 
 /** `authorImage` is the account's avatar and `authorVerified` its check;
  *  `createdAt` and `visibility` ride on the envelope itself. */
-export type CommunityItem = LibraryItem & { mine: boolean; authorImage?: string | null; authorVerified?: boolean }
+export type CommunityItem = LibraryItem & { mine: boolean; authorImage?: string | null; authorVerified?: boolean; /** The name they go by; null, their handle. */ authorName?: string | null }
 
 /** @internal — the hooks read this through a live binding. */
 export let cache: CommunityItem[] | null = null
@@ -50,10 +50,16 @@ const authorImages = new Map<string, string>()
 // it. A row without the field (a copy saved before it existed) says nothing.
 const verifiedAuthors = new Map<string, boolean>()
 
-/** Learn who is verified from rows fresh off the server — the libraries' here,
- *  the gallery's from its pages. */
-export function noteVerified(rows: Iterable<{ author: string; authorVerified?: boolean }>) {
-  for (const r of rows) if (typeof r.authorVerified === "boolean") verifiedAuthors.set(r.author, r.authorVerified)
+// The names makers go by, by handle and the same way: a maker's, not a row's.
+const authorNames = new Map<string, string | null>()
+
+/** Learn who makers are from rows fresh off the server: the libraries' here, the
+ *  gallery's from its pages and its counts. */
+export function noteMakers(rows: Iterable<{ author: string; authorVerified?: boolean; authorName?: string | null }>) {
+  for (const r of rows) {
+    if (typeof r.authorVerified === "boolean") verifiedAuthors.set(r.author, r.authorVerified)
+    if (r.authorName !== undefined) authorNames.set(r.author, r.authorName)
+  }
 }
 // Items the signed-in user owns. For the built-in account that includes the
 // built-ins, which belong under "Yours" like anything else it published.
@@ -80,7 +86,7 @@ function rebuild() {
   for (const r of own) byId.set(r.id, r)
   const stock = [...stockGraphs(), ...stockEffects(), ...stockGrades()] as PublicRow[]
   for (const i of [...stock, ...byId.values()]) if (i.authorImage) authorImages.set(i.author, i.authorImage)
-  noteVerified([...stock, ...byId.values()])
+  noteMakers([...stock, ...byId.values()])
   cache =
     publicRows === null && own.length === 0
       ? null
@@ -168,6 +174,11 @@ export function authorImage(name: string): string | null {
 /** Whether an author is a maker we vouch for, once the library has been fetched. */
 export function authorVerified(name: string): boolean {
   return verifiedAuthors.get(name) === true
+}
+
+/** A maker as they are written anywhere: the name they go by, else @handle. */
+export function authorLabel(handle: string): string {
+  return authorNames.get(handle) ?? `@${handle}`
 }
 
 /** Refresh the rows when they are older than a minute; otherwise answer with

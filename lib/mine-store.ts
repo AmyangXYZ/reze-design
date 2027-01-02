@@ -13,7 +13,7 @@ import type { LikeFolder } from "@/lib/like-folders"
 import { fetchJson, retryLater, retrySettled } from "@/lib/net"
 import { clearSaved, readSaved, writeSaved } from "@/lib/saved"
 
-export type MineRow = LibraryItem & { mine: true; authorImage?: string | null; authorVerified?: boolean }
+export type MineRow = LibraryItem & { mine: true; authorImage?: string | null; authorVerified?: boolean; authorName?: string | null }
 type Mine = { items: MineRow[]; stockIds: string[]; liked: string[]; folders?: LikeFolder[]; admin?: boolean }
 type SavedMine = Mine & { userId: string }
 

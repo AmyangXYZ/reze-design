@@ -51,7 +51,7 @@ export async function GET(request: Request) {
   const session = hasDatabase ? await auth.api.getSession({ headers: request.headers }) : null
   const person: ChatPerson | null =
     session && !session.user.banned
-      ? { id: tagOf(session.user.id), name: session.user.username ?? session.user.name, image: session.user.image ?? null }
+      ? { id: tagOf(session.user.id), name: session.user.username ?? session.user.name, label: session.user.displayName ?? null, image: session.user.image ?? null }
       : null
   // An admin is told so, to be offered a line's removal; the removal itself
   // checks again (app/api/chat/route.ts).

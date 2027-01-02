@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   const session = await auth.api.getSession({ headers: request.headers })
   if (!session) return NextResponse.json({ ok: false, error: "signin" }, { status: 401, headers: NO_STORE })
   const [row] = await db
-    .select({ banned: user.banned, username: user.username, name: user.name, image: user.image })
+    .select({ banned: user.banned, username: user.username, name: user.name, label: user.displayName, image: user.image })
     .from(user)
     .where(eq(user.id, session.user.id))
     .limit(1)
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   // Rate limits key on the tag, which is one per account.
   let result: SayResult
   try {
-    result = await say({ id: tagOf(session.user.id), name: row.username ?? row.name, image: row.image ?? null }, text)
+    result = await say({ id: tagOf(session.user.id), name: row.username ?? row.name, label: row.label, image: row.image ?? null }, text)
   } catch (err) {
     // The line couldn't be stored: not said, so the sender can try again.
     console.error("[chat] say", err)

@@ -127,6 +127,8 @@ export const auth = betterAuth({
       // Assigned by the hook below, never accepted from the client — claiming a
       // handle goes through /api/username so it can be validated and checked.
       username: { type: "string", required: false, input: false },
+      // Through /api/profile, which cleans and checks it.
+      displayName: { type: "string", required: false, input: false },
     },
   },
   hooks: { before: limitCodeSends },

@@ -42,6 +42,7 @@ const sceneRow = (id: string) =>
           kind: schema.libraryItems.kind,
           handle: user.username,
           verified: user.verified,
+          displayName: user.displayName,
         })
         .from(schema.libraryItems)
         .leftJoin(user, eq(schema.libraryItems.ownerId, user.id))
@@ -84,7 +85,7 @@ export async function generateMetadata({ params }: { params: Promise<{ user: str
   const row = await load(scene)
   if (!row) return { title: "Scene not found · Reze Design" }
   const title = `${row.name} · Reze Design`
-  const description = row.description || `A 3D scene by ${row.handle ?? row.author}.`
+  const description = row.description || `A 3D scene by ${row.displayName ?? row.handle ?? row.author}.`
   // The link preview is the cover the author chose at publish.
   const images = row.posterKey ? [`${process.env.R2_PUBLIC_BASE_URL}/${row.posterKey}`] : undefined
   return {
@@ -119,6 +120,7 @@ export default async function ScenePage({ params }: { params: Promise<{ user: st
       sceneId={row.id}
       title={row.name}
       author={row.handle ?? row.author}
+      authorName={row.displayName}
       verified={row.verified ?? false}
       description={row.description}
       credits={row.credits}

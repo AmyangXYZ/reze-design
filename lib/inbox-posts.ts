@@ -14,6 +14,21 @@ export type InboxPost = {
 /** Newest first. */
 export const INBOX_POSTS: InboxPost[] = [
   {
+    id: "1.14.0",
+    at: "2027-01-02T05:27:00Z",
+    title: { en: "What’s new in 1.14.0", zh: "1.14.0 更新" },
+    body: {
+      en: [
+        { head: "Name", text: "Go by any name you like, in any language. It shows on your work, in the chat and in the inbox, and your links stay the same." },
+        { head: "Picture", text: "Upload your own profile picture. Both are under Edit profile on your page." },
+      ],
+      zh: [
+        { head: "昵称", text: "可以设置任何语言的昵称，会显示在你的作品、聊天室和消息里，链接不变。" },
+        { head: "头像", text: "可以上传自己的头像。两项都在个人主页的“编辑资料”里。" },
+      ],
+    },
+  },
+  {
     id: "1.13.0",
     at: "2027-01-01T16:00:00Z",
     title: { en: "What’s new in 1.13.0", zh: "1.13.0 更新" },

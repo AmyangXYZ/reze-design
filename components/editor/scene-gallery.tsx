@@ -23,7 +23,7 @@ import { LibraryLike } from "@/components/editor/library-rail"
 import { fetchJson, retryLater, retrySettled } from "@/lib/net"
 import { usePollWhileOpen } from "@/hooks/use-poll-while-open"
 import { readSaved, writeSaved } from "@/lib/saved"
-import { authorVerified, noteVerified } from "@/lib/community-store"
+import { authorLabel, authorVerified, noteMakers } from "@/lib/community-store"
 import { drawSpotlight, SPOTLIGHT_FRESH_POOL, SPOTLIGHT_POOL, SPOTLIGHT_VERIFIED, spotlightDay } from "@/lib/spotlight"
 import {
   useLibraryBrowse,
@@ -69,6 +69,8 @@ export type GalleryScene = {
   authorImage?: string | null
   /** A maker we vouch for: a check beside their name. */
   authorVerified?: boolean
+  /** The name they go by; null, their handle. */
+  authorName?: string | null
   /** The scene's frame (lib/aspect.ts); absent = Fit, whose cover is 16:9. */
   aspect?: string
 }
@@ -251,7 +253,7 @@ function loadPage(v: Key): Promise<Page> {
   if (held) return held
   const req = firstPage(v)
     .then((fresh) => {
-      noteVerified(fresh.scenes)
+      noteMakers(fresh.scenes)
       if (v === "all") writeSaved(SAVED_PAGE, fresh)
       answered.add(v)
       const merged = merge(pages.get(v), fresh)
@@ -269,11 +271,12 @@ function loadPage(v: Key): Promise<Page> {
 }
 
 function loadTags(): Promise<[string, number][]> {
-  tagsInflight ??= fetchJson<{ tags: { tag: string; n: number }[]; makers?: { author: string; n: number }[] }>(
+  tagsInflight ??= fetchJson<{ tags: { tag: string; n: number }[]; makers?: { author: string; authorName?: string | null; n: number }[] }>(
     "/api/library?kind=scene&counts=tags",
   )
     .then((d) => {
       tagCounts = d.tags.map((x) => [x.tag, x.n] as [string, number])
+      noteMakers(d.makers ?? [])
       makerCounts = (d.makers ?? []).map((x) => [x.author, x.n] as [string, number])
       writeSaved(SAVED_TAGS, { tags: tagCounts, makers: makerCounts })
       countsFresh = true
@@ -630,7 +633,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
       const params = new URLSearchParams({ kind: "scene", sort: "new", before: String(newestCursor) })
       fetchJson<Page>(`/api/library?${params}`)
         .then((page) => {
-          noteVerified(page.scenes)
+          noteMakers(page.scenes)
           const held = pages.get("newest")
           const next = { scenes: append(held?.scenes ?? [], page.scenes), nextCursor: page.nextCursor }
           pages.set("newest", next)
@@ -650,7 +653,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
     if (isFacet(view)) params.set("facet", view)
     fetchJson<Page>(`/api/library?${params}`)
       .then((page) => {
-        noteVerified(page.scenes)
+        noteMakers(page.scenes)
         // Into the cache as well as the view: pages read once shouldn't be re-read
         // the next time the gallery opens.
         const held = pages.get(view)
@@ -790,7 +793,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
       const fresh = (ranked ? from.filter((r) => !used.has(r.id)) : from).slice(0, CAP)
       if (fresh.length < 3) return
       if (ranked) for (const r of fresh) used.add(r.id)
-      // A maker's shelf is titled with their handle, and leads to their page.
+      // A maker's shelf is titled with their name, and leads to their page.
       out.push({ key, title, href: key.startsWith("maker:") ? `/${key.slice(6)}` : undefined, ids: fresh.map((r) => r.id) })
     }
     // Trending carries on after the spotlight's five, in rank order. Latest is
@@ -800,7 +803,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
     const list = (k: Key) => unique((k === "newest" ? newest : (lists[k] ?? [])).flatMap((s) => byId.get(s.id) ?? []))
     shelf("hot", t.rail.sortHot, rows, true)
     shelf("new", t.rail.sortNew, list("newest"), false)
-    for (const k of homeLists) shelf(k, k.startsWith("tag:") ? `#${k.slice(4)}` : `@${k.slice(6)}`, list(k), false)
+    for (const k of homeLists) shelf(k, k.startsWith("tag:") ? `#${k.slice(4)}` : authorLabel(k.slice(6)), list(k), false)
     return out
   }
   // The lists the page draws from beyond the ranked window: a shelf for each of
@@ -879,7 +882,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
     : browse.tag
       ? `#${browse.tag}`
       : browse.maker
-        ? `@${browse.maker}`
+        ? authorLabel(browse.maker)
         : browse.facet === "yours"
           ? t.rail.yours
           : browse.facet === "liked"
@@ -1134,7 +1137,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
           <div className="absolute inset-x-0 bottom-0 flex items-end gap-3 px-3 pb-2.5">
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="truncate text-sm font-medium compact:text-xs">{s.name}</span>
-              <span className="truncate font-mono text-2xs">@{s.author}</span>
+              <span className="truncate font-mono text-2xs">{authorLabel(s.author)}</span>
             </span>
             {/* A fact about the scene, in the cover's white whether or not
                 you are signed in to press it. No box of its own here: it

@@ -37,6 +37,7 @@ export default async function AdminPage() {
         email: user.email,
         name: user.name,
         username: user.username,
+        displayName: user.displayName,
         image: user.image,
         banned: user.banned,
         bannedAt: user.bannedAt,
