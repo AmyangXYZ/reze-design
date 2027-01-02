@@ -13,10 +13,10 @@
 // bar should say which one you are looking at.
 
 import { Stamp } from "@/components/stamp"
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ChevronLeft, ChevronRight, Loader2, Pencil, Search, Trash2 } from "lucide-react"
+import { Loader2, Pencil, Search, Trash2 } from "lucide-react"
 import { Tip } from "@/components/ui/tooltip"
 import { Button } from "@/components/ui/button"
 import { LibraryLike } from "@/components/editor/library-rail"
@@ -755,8 +755,8 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   const viewKey = `${browse.facet}|${browse.tag ?? ""}|${browse.maker ?? ""}|${browse.query.trim()}|${rank ?? ""}`
   useEffect(() => {
     // The one page keeps its place: only the wall under the words changes.
-    if (!tv) scrollRef.current?.scrollTo({ top: 0 })
-  }, [viewKey, tv])
+    void viewKey
+  }, [viewKey])
   // The two rankings of the whole catalogue (Latest, Trending) never repeat a
   // scene: a small catalogue ranked twice is two copies of the same row. A tag's or a maker's shelf is its own list, whole, as a
   // streaming service repeats a title under each of its categories. Each takes
@@ -857,7 +857,6 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
     const laidIds = new Set(shelf.rows.map((r) => r.id))
     return [...shelf.rows, ...rows.filter((r) => !laidIds.has(r.id))]
   }, [shelves, rows])
-  const hidePreviewRef = useRef(() => {})
   const [spotAt, setSpotAt] = useState(0)
   const [spotHeld, setSpotHeld] = useState(false)
   const onStage = (staged && byId.get(staged)) || feat[Math.min(spotAt, feat.length - 1)]
@@ -894,6 +893,8 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
               : t.rail.sortHot
   // It is laid on whichever list is on the page: the home's wall, or a
   // section's, a tag's, a maker's or a search's whole list.
+  /** The tile a finger picked: a phone has no hover to show its buttons. */
+  const [tapped, setTapped] = useState<string | null>(null)
   const [wallEl, setWallEl] = useState<HTMLDivElement | null>(null)
   const [wallW, setWallW] = useState(0)
   useEffect(() => {
@@ -902,7 +903,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
     ro.observe(wallEl)
     return () => ro.disconnect()
   }, [wallEl])
-  const wallRows = !tv ? undefined : home ? hotRows : gridRows
+  const wallRows = home ? hotRows : gridRows
   // The words above the wall: the two rankings, your two shelves, then the
   // tags and makers the home laid out; a tag, maker or search from elsewhere
   // (a chip on the stage, the bar's field) stands after them while it is on.
@@ -925,7 +926,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   ]
   if (!wallTabs.some((x) => x.key === wallAt)) wallTabs.push({ key: wallAt, title: gridTitle })
   const pickWall = (key: string) => {
-    hidePreviewRef.current()
+    setTapped(null)
     browse.setQuery("")
     browse.clear()
     setRank(key === "new" ? "new" : null)
@@ -941,7 +942,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   // not kept). Your own two lists wait for the session they need.
   const wallRestored = useRef(false)
   useEffect(() => {
-    if (!tv || wallRestored.current) return
+    if (wallRestored.current) return
     let saved: string | null = null
     try {
       saved = localStorage.getItem(SAVED_WALL)
@@ -951,13 +952,13 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
     wallRestored.current = true
     if (saved && saved !== "hot" && !initialFacet && wallAt === "hot") pickWall(saved)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the session it may need is in
-  }, [tv, session])
+  }, [session])
   useEffect(() => {
-    if (!tv || !wallRestored.current || wallAt === "search") return
+    if (!wallRestored.current || wallAt === "search") return
     try {
       localStorage.setItem(SAVED_WALL, wallAt)
     } catch {}
-  }, [tv, wallAt])
+  }, [wallAt])
   const { cols: wallCols, lead: wallLead } = useMemo(() => {
     if (!wallRows || wallW <= 0) return { cols: [] as GalleryRow[][], lead: 0 }
     const GAP = 12
@@ -981,17 +982,11 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   const moreFrom: "view" | "newest" | null =
     // The wall pages as the grid does: Trending, Latest and your shelves go on
     // down their lists as it scrolls; a tag's or a maker's is what was fetched.
-    (tv ? home || isFacet(view) : !home && (isFacet(view) || (!narrowed && rank === "hot"))) && cursor
+    (home || isFacet(view)) && cursor
       ? "view"
-      : (tv || !home) && !narrowed && rank === "new" && newestCursor
+      : !narrowed && rank === "new" && newestCursor
         ? "newest"
         : null
-  // The grid's count is the whole list's: what is loaded once nothing is left to
-  // page in, the server's count for an un-narrowed section, and nothing while a
-  // narrowed list is still paging (its total is not known).
-  const facetOnly = browse.tag === null && browse.maker === null && browse.query.trim() === ""
-  const gridTotal = !moreFrom ? gridRows.length : facetOnly ? (counts?.[browse.facet] ?? null) : null
-
   /** Where to go: a section of the bar, a row seen whole, a tag, a maker. */
   const go = (to: "home" | "hot" | "new" | "yours" | "liked" | `tag:${string}` | `maker:${string}`) => {
     browse.setQuery("")
@@ -1004,40 +999,6 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
     else scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" })
   }
   const section = narrowed ? (isFacet(view) && !browse.tag && !browse.maker && !browse.query.trim() ? view : null) : (rank ?? "home")
-
-  // ── The preview: a card grows into it, in place (PreviewLayer) ─────────────
-  // Held in its own component: opening one re-renders the preview, never the
-  // page's hundred covers.
-  const previewApi = useRef<PreviewApi | null>(null)
-  const showPreview = (s: GalleryRow, card: HTMLElement) => {
-    if (!phone) previewApi.current?.show(s, card)
-  }
-  // Moving by the arrows, the pointer is not the one choosing: each move
-  // scrolls covers under a pointer resting on the page, and their hover took
-  // the preview away from the card the keys had reached. Hover counts again
-  // once the mouse itself moves.
-  const keyNav = useRef(false)
-  /** The preview for the card the arrows reached, asked for again once the
-   *  scroll that brought it on screen is over: that scroll cancels the ask
-   *  its focus made, as any scroll does. */
-  const reshow = useRef<(card: HTMLElement) => void>(() => {})
-  useEffect(() => {
-    reshow.current = (card) => {
-      const s = byId.get(card.dataset.card ?? "")
-      if (s && document.activeElement === card) showPreview(s, card)
-    }
-  })
-  useEffect(() => {
-    const moved = (e: MouseEvent) => {
-      if (e.movementX !== 0 || e.movementY !== 0) keyNav.current = false
-    }
-    window.addEventListener("mousemove", moved)
-    return () => window.removeEventListener("mousemove", moved)
-  }, [])
-  const hidePreview = useCallback((now = false) => previewApi.current?.hide(now), [])
-  useEffect(() => {
-    hidePreviewRef.current = () => hidePreview(true)
-  }, [hidePreview])
 
   const onPageScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget
@@ -1057,7 +1018,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
       const typing = (e.target as HTMLElement | null)?.closest?.("input, textarea, [role=listbox], [role=menu]")
       if (e.key === "Escape") {
-        hidePreview(true)
+        setTapped(null)
         if (typing) (e.target as HTMLElement).blur()
         return
       }
@@ -1069,7 +1030,6 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
       }
       if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return
       e.preventDefault()
-      keyNav.current = true
       const cards = [...(contentRef.current?.querySelectorAll<HTMLElement>("[data-card]") ?? [])]
       const cur = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-card]")
       if (!cur) return cards[0]?.focus()
@@ -1089,136 +1049,108 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
       if (!pick) return
       pick.c.focus({ preventScroll: true })
       pick.c.scrollIntoView({ block: "nearest", inline: "nearest" })
-      clearTimeout(settle)
-      settle = window.setTimeout(() => reshow.current(pick.c), SETTLE_MS + 50)
     }
-    let settle = 0
     window.addEventListener("keydown", onKey)
-    return () => {
-      clearTimeout(settle)
-      window.removeEventListener("keydown", onKey)
-    }
-  }, [hidePreview])
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
 
-  /** One cover: the picture, its name and maker under it. A pause over it, a
-   *  click, or arriving on it from the keyboard grows the preview, whose Open
-   *  opens the scene; Enter opens it from the keyboard. The cover is neither
-   *  dragged nor right-clicked: the preview holds everything it offers. */
-  const card = (s: GalleryRow, wide?: boolean, shaped?: boolean) => (
-      <div
-        key={s.id}
-        className={cn("flex shrink-0 flex-col gap-2", shaped ? "group/tile relative w-full" : wide ? "w-full" : "w-[calc((100vw-10.75rem)/6.3)] compact:w-[44vw]")}>
+
+  /** One cover, the whole tile in its scene's shape: its name and maker on its
+   *  foot at the left and its likes at the right, over a shade, always. Under
+   *  the pointer or the keys (a tap, where there is neither) the cover dims
+   *  and its ways in stand in its middle, the maker's video at a top corner,
+   *  edit and delete on your own at the other: nothing on the tile moves. The
+   *  cover is a picture, not a door: a click opens nothing, its Open does.
+   *  Enter still opens, and a modified click still opens a new tab. */
+  const card = (s: GalleryRow) => {
+    const on = tapped === s.id
+    return (
+      <div key={s.id} data-on={on || undefined} className="group/tile relative flex w-full shrink-0 flex-col">
         <Link
           href={sceneHref(s)}
           data-card={s.id}
           draggable={false}
           onContextMenu={(e) => e.preventDefault()}
-          // A rest on it grows the preview; on the wall the cover is big
-          // enough already, and its own foot shows what the preview would.
-          onMouseEnter={(e) => {
-            if (keyNav.current || shaped) return
-            showPreview(s, e.currentTarget)
-          }}
-          onMouseLeave={() => {
-            if (!keyNav.current && !shaped) hidePreview()
-          }}
-          onFocus={(e) => {
-            if (!shaped && e.currentTarget.matches(":focus-visible")) showPreview(s, e.currentTarget)
-          }}
           onPointerDown={() => router.prefetch(sceneHref(s))}
-          // The cover is a picture, not a door: a click grows the preview at
-          // once, before its pause is up, and its Open opens. Enter still
-          // opens, and a modified click still opens a new tab. On the wall
-          // there is no preview and a click does nothing: its Open opens.
           onClick={(e) => {
             if (e.detail === 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
             e.preventDefault()
-            if (!shaped) previewApi.current?.show(s, e.currentTarget, true)
+            if (phone) setTapped(on ? null : s.id)
           }}
-          style={shaped ? { aspectRatio: shapeOf(s) } : undefined}
-          className={cn(
-            "block w-full overflow-hidden rounded-interior bg-white/5 outline-none focus-visible:ring-2 focus-visible:ring-foreground",
-            !shaped && "aspect-video",
-          )}
+          style={{ aspectRatio: shapeOf(s) }}
+          className="block w-full overflow-hidden rounded-interior bg-white/5 outline-none focus-visible:ring-2 focus-visible:ring-foreground"
         >
           {s.poster && <CardCover src={s.poster} root={scrollRef} />}
         </Link>
-        {shaped ? (
-          // On the wall the cover is the whole tile. Its name and maker are set
-          // on its foot at the left and its likes at the right, over a shade,
-          // always. Under the pointer (or the keys) the cover dims and its
-          // two ways in stand in its middle, the maker's video at its top
-          // corner: nothing on the tile moves.
-          <div className="pointer-events-none absolute inset-0 rounded-interior text-white">
-            <span aria-hidden className="absolute inset-0 rounded-interior bg-linear-to-t from-black/75 via-transparent via-45% to-transparent" />
-            <span aria-hidden className="absolute inset-0 rounded-interior bg-black/45 opacity-0 transition-opacity group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 touch:opacity-100" />
-            <div className="absolute inset-0 flex flex-wrap content-center items-center justify-center gap-2 opacity-0 transition-opacity [text-shadow:none] *:pointer-events-auto group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 touch:opacity-100">
-              <Button asChild size="sm" className="h-8 rounded-interior bg-foreground px-4 text-xs font-medium text-background hover:bg-foreground/85">
-                <Link href={sceneHref(s)}>{t.gallery.open}</Link>
-              </Button>
-              {!s.displayOnly && (
-                <Button
-                  variant="bare"
-                  onClick={() => requestFork(s)}
-                  className="h-8 rounded-interior border border-foreground/50 bg-black/40 px-4 text-xs font-medium text-foreground hover:bg-black/60"
-                >
-                  {t.share.fork}
+        <div className="pointer-events-none absolute inset-0 rounded-interior text-white">
+          <span aria-hidden className="absolute inset-0 rounded-interior bg-linear-to-t from-black/75 via-transparent via-45% to-transparent" />
+          <span aria-hidden className="absolute inset-0 rounded-interior bg-black/45 opacity-0 transition-opacity group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 group-data-on/tile:opacity-100" />
+          {/* Never under a finger before it is seen: a phone mounts these
+              with the tap that asks for them, so that tap cannot land on
+              one. */}
+          {(!phone || on) && (
+            <>
+              <div className="absolute inset-0 flex flex-wrap content-center items-center justify-center gap-2 opacity-0 transition-opacity [text-shadow:none] *:pointer-events-auto group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 group-data-on/tile:opacity-100">
+                <Button asChild size="sm" className="h-8 rounded-interior bg-foreground px-4 text-xs font-medium text-background hover:bg-foreground/85">
+                  <Link href={sceneHref(s)}>{t.gallery.open}</Link>
                 </Button>
-              )}
-            </div>
-            <div className="absolute top-2 right-2 flex max-w-[calc(100%-1rem)] opacity-0 transition-opacity [text-shadow:none] *:pointer-events-auto group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 touch:opacity-100">
-              <VideoLink url={s.video} className="h-6 min-w-0 px-2 text-2xs [&_svg]:size-3.5" />
-            </div>
-            {/* Yours: edit and delete, at the other top corner. */}
-            {s.mine && (
-              <div className="absolute top-2 left-2 flex items-center gap-1 opacity-0 transition-opacity [text-shadow:none] *:pointer-events-auto group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 touch:opacity-100">
-                <Tip label={t.gallery.editPublished}>
+                {!s.displayOnly && !phone && (
                   <Button
                     variant="bare"
-                    aria-label={t.gallery.editPublished}
-                    onClick={() => editScene(s)}
-                    className="flex size-7 items-center justify-center rounded-chip border border-white/60 bg-black/60 text-white hover:bg-black/80"
+                    onClick={() => requestFork(s)}
+                    className="h-8 rounded-interior border border-foreground/50 bg-black/40 px-4 text-xs font-medium text-foreground hover:bg-black/60"
                   >
-                    <Pencil className="size-3.5" strokeWidth={2} />
+                    {t.share.fork}
                   </Button>
-                </Tip>
-                <Tip label={t.library.deletePublished}>
-                  <Button
-                    variant="bare"
-                    aria-label={t.library.deletePublished}
-                    onClick={() => remove(s)}
-                    className="flex size-7 items-center justify-center rounded-chip border border-white/60 bg-black/60 text-red-400 hover:bg-black/80"
-                  >
-                    <Trash2 className="size-3.5" strokeWidth={2} />
-                  </Button>
-                </Tip>
+                )}
               </div>
-            )}
-            <div className="absolute inset-x-0 bottom-0 flex items-end gap-3 px-3 pb-2.5">
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate text-sm font-medium">{s.name}</span>
-                <span className="truncate font-mono text-2xs">@{s.author}</span>
-              </span>
-              {/* A fact about the scene, in the cover's white whether or not
-                  you are signed in to press it. No box of its own here: it
-                  ends where the name begins at the other side, on the
-                  maker's line. */}
-              <span className="pointer-events-auto shrink-0 [text-shadow:none] [&_button]:h-4! [&_button]:px-0! [&_button]:text-white! [&_button]:hover:bg-transparent!">
-                <LibraryLike likeCount={likesOf(s)} liked={statFor(s.id).liked} canLike={signedIn} onToggle={() => void toggleLike(s.id)} />
-              </span>
-            </div>
-          </div>
-        ) : (
-          // Its name, and who made it under that.
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate text-xs text-foreground">{s.name}</span>
-            <span className="flex min-w-0 items-center gap-1 font-mono text-2xs text-muted-foreground">
-              <AuthorLink name={s.author} at className="truncate" />
+              <div className="absolute top-2 right-2 flex max-w-[calc(100%-1rem)] opacity-0 transition-opacity [text-shadow:none] *:pointer-events-auto group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 group-data-on/tile:opacity-100">
+                <VideoLink url={s.video} className="h-6 min-w-0 px-2 text-2xs [&_svg]:size-3.5" />
+              </div>
+              {/* Yours: edit and delete, at the other top corner. */}
+              {s.mine && (
+                <div className="absolute top-2 left-2 flex items-center gap-1 opacity-0 transition-opacity [text-shadow:none] *:pointer-events-auto group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 group-data-on/tile:opacity-100">
+                  <Tip label={t.gallery.editPublished}>
+                    <Button
+                      variant="bare"
+                      aria-label={t.gallery.editPublished}
+                      onClick={() => editScene(s)}
+                      className="flex size-7 items-center justify-center rounded-chip border border-white/60 bg-black/60 text-white hover:bg-black/80"
+                    >
+                      <Pencil className="size-3.5" strokeWidth={2} />
+                    </Button>
+                  </Tip>
+                  <Tip label={t.library.deletePublished}>
+                    <Button
+                      variant="bare"
+                      aria-label={t.library.deletePublished}
+                      onClick={() => remove(s)}
+                      className="flex size-7 items-center justify-center rounded-chip border border-white/60 bg-black/60 text-red-400 hover:bg-black/80"
+                    >
+                      <Trash2 className="size-3.5" strokeWidth={2} />
+                    </Button>
+                  </Tip>
+                </div>
+              )}
+            </>
+          )}
+          <div className="absolute inset-x-0 bottom-0 flex items-end gap-3 px-3 pb-2.5">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="truncate text-sm font-medium compact:text-xs">{s.name}</span>
+              <span className="truncate font-mono text-2xs">@{s.author}</span>
+            </span>
+            {/* A fact about the scene, in the cover's white whether or not
+                you are signed in to press it. No box of its own here: it
+                ends where the name begins at the other side, on the
+                maker's line. */}
+            <span className="pointer-events-auto shrink-0 [text-shadow:none] [&_button]:h-4! [&_button]:px-0! [&_button]:text-white! [&_button]:hover:bg-transparent!">
+              <LibraryLike likeCount={likesOf(s)} liked={statFor(s.id).liked} canLike={signedIn} onToggle={() => void toggleLike(s.id)} />
             </span>
           </div>
-        )}
+        </div>
       </div>
-  )
+    )
+  }
 
   const sectionWord = (key: NonNullable<typeof section>, label: string) => (
     <Button
@@ -1246,7 +1178,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
             // either side, a 32px line, so the wordmark stands where it stands
             // in the editor.
             "absolute inset-x-0 top-0 z-30 flex h-[4.25rem] items-start gap-7 pt-5 pr-7 pl-7 text-xs transition-[background-color] compact:h-auto compact:flex-wrap compact:gap-x-4 compact:gap-y-0 compact:pb-2",
-            solid || (!tv && !home) ? "bg-black/80 backdrop-blur-md" : "bg-linear-to-b from-black/60 to-transparent",
+            solid ? "bg-black/80 backdrop-blur-md" : "bg-linear-to-b from-black/60 to-transparent",
           )}
         >
           <Link href="/" className={cn("flex h-8 shrink-0 items-center", WORDMARK)}>
@@ -1263,10 +1195,6 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
             )}
           >
             {sectionWord("home", t.gallery.title)}
-            {/* A computer's lists are the words above its wall. */}
-            {phone && sectionWord("new", t.rail.sortNew)}
-            {phone && session && sectionWord("yours", t.rail.yours)}
-            {phone && session && sectionWord("liked", t.rail.liked)}
           </nav>
           {/* On a phone too, at the end of the sections' line; an open search
               takes that line, as it takes the sections. */}
@@ -1306,7 +1234,28 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
 
         <div ref={scrollRef} onScroll={onPageScroll} className="no-scrollbar h-full overflow-x-hidden overflow-y-auto">
           <div ref={contentRef} style={{ "--wall-peek": `${wallPeek}px` } as React.CSSProperties} className="relative pb-20">
-            {tv ? (
+            {phone ? (
+              // A phone's top is the spotlight, a banner rather than a stage.
+              feat.length > 0 ? (
+                <Spotlight
+                  feat={feat}
+                  phone={phone}
+                  likesOf={likesOf}
+                  liked={(id) => statFor(id).liked}
+                  canLike={signedIn}
+                  onLike={(id) => void toggleLike(id)}
+                  onFork={requestFork}
+                  onEdit={editScene}
+                  onRemove={remove}
+                  onTag={(tag) => go(`tag:${tag}`)}
+                  href={sceneHref}
+                />
+              ) : (
+                <div className="flex h-[60vh] items-center justify-center text-xs text-muted-foreground">
+                  {failed ? t.gallery.failed : loading ? t.gallery.loading : t.gallery.empty}
+                </div>
+              )
+            ) : (
               <>
                 {/* The stage: the whole first screen, behind the bar; the wall
                     starts over its foot and the page scrolls on down it. */}
@@ -1334,8 +1283,10 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
                     </div>
                   )}
                 </div>
-                {(
-                  <section className="relative z-10 -mt-(--wall-peek) min-h-dvh px-12">
+              </>
+            )}
+            {(
+                  <section className={cn("relative z-10 min-h-dvh", phone ? "mt-4 px-4" : "-mt-(--wall-peek) px-12")}>
                     {/* The lists, as words: the one shown underlined. */}
                     <nav className="no-scrollbar flex h-8 items-center gap-5 overflow-x-auto">
                       {wallTabs.map((tab) => (
@@ -1355,7 +1306,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
                     <div ref={setWallEl} className="mt-4 flex items-start gap-3">
                       {wallCols.map((col, i) => (
                         <div key={i} className="flex min-w-0 flex-1 flex-col gap-3">
-                          {col.map((s) => card(s, true, true))}
+                          {col.map((s) => card(s))}
                         </div>
                       ))}
                     </div>
@@ -1366,80 +1317,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
                       </div>
                     )}
                   </section>
-                )}
-              </>
-            ) : home ? (
-              <>
-                {feat.length > 0 ? (
-                  <Spotlight
-                    feat={feat}
-                    phone={phone}
-                    likesOf={likesOf}
-                    liked={(id) => statFor(id).liked}
-                    canLike={signedIn}
-                    onLike={(id) => void toggleLike(id)}
-                    onFork={requestFork}
-                    onEdit={editScene}
-                    onRemove={remove}
-                    onTag={(tag) => go(`tag:${tag}`)}
-                    href={sceneHref}
-                  />
-                ) : (
-                  <div className="flex h-[60vh] items-center justify-center text-xs text-muted-foreground">
-                    {failed ? t.gallery.failed : loading ? t.gallery.loading : t.gallery.empty}
-                  </div>
-                )}
-                <div className="relative z-10 -mt-10">
-                  {shelves.map((shelf) => (
-                    <Row
-                      key={shelf.key}
-                      title={shelf.title}
-                      onMore={() =>
-                        go(shelf.key === "hot" ? "hot" : shelf.key === "new" ? "new" : (shelf.key as `tag:${string}` | `maker:${string}`))
-                      }
-                      onScroll={() => hidePreview(true)}
-                    >
-                      {shelf.rows.map((s) => card(s))}
-                    </Row>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <section className="px-12 pt-28 compact:px-4 compact:pt-32">
-                <header className="flex items-baseline gap-4">
-                  <h1 className="font-display text-billboard text-foreground italic">{gridTitle}</h1>
-                  {!loading && gridTotal !== null && <span className="font-mono text-xs text-muted-foreground">{t.gallery.count(gridTotal)}</span>}
-                </header>
-                {gridRows.length === 0 ? (
-                  <p className="mt-8 text-xs text-muted-foreground">{loading ? t.gallery.loading : t.rail.noMatches}</p>
-                ) : (
-                  <div className="mt-7 grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-3.5 gap-y-6 compact:grid-cols-2 compact:gap-x-2.5 compact:gap-y-4">
-                    {gridRows.map((s) => card(s, true))}
-                  </div>
-                )}
-                {loading && gridRows.length > 0 && (
-                  <div className="mt-8 flex justify-center text-muted-foreground">
-                    <Loader2 className="size-4 animate-spin" />
-                  </div>
-                )}
-              </section>
             )}
-
-            <PreviewLayer
-              ref={previewApi}
-              touch={phone}
-              contentRef={contentRef}
-              scrollRef={scrollRef}
-              href={sceneHref}
-              likesOf={likesOf}
-              liked={(id) => statFor(id).liked}
-              canLike={signedIn}
-              onLike={(id) => void toggleLike(id)}
-              onFork={requestFork}
-              onEdit={editScene}
-              onRemove={remove}
-              onTag={(tag) => go(`tag:${tag}`)}
-            />
           </div>
         </div>
       </Cover>
@@ -1476,306 +1354,6 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   )
 }
 
-/** How long the preview takes to shrink back onto its card: the one motion
- *  duration (globals.css, "The gallery"). */
-const CLOSE_MS = 233
-/** A pause on a cover before it grows; longer while another is closing. */
-const DWELL_MS = 200
-/** How long after the last scroll a pause starts counting again: a cover
- *  sliding under a still pointer is not one being looked at. */
-const SETTLE_MS = 200
-
-type PreviewApi = { show: (s: GalleryRow, card: HTMLElement, now?: boolean) => void; hide: (now?: boolean) => void }
-
-/**
- * The preview a cover grows into. It starts ON the card (same place, size and
- * picture, so the hand-off is invisible), then opens to its size; it shrinks
- * back onto its card before it goes, and before another one opens. The
- * pointer leaving it, a click elsewhere, Esc, any scroll or a resize lets it
- * go. Its state is its own, so none of this re-renders the page.
- */
-function PreviewLayer({
-  ref,
-  touch,
-  contentRef,
-  scrollRef,
-  href,
-  likesOf,
-  liked,
-  canLike,
-  onLike,
-  onFork,
-  onEdit,
-  onRemove,
-  onTag,
-}: {
-  ref: React.Ref<PreviewApi>
-  /** A phone or tablet: it opens to a little past its card. */
-  touch: boolean
-  contentRef: React.RefObject<HTMLDivElement | null>
-  scrollRef: React.RefObject<HTMLDivElement | null>
-  href: (s: GalleryScene) => string
-  likesOf: (s: GalleryScene) => number
-  liked: (id: string) => boolean
-  canLike: boolean
-  onLike: (id: string) => void
-  onFork: (s: GalleryScene) => void
-  onEdit: (s: GalleryScene) => void
-  onRemove: (s: GalleryScene) => void
-  onTag: (tag: string) => void
-}) {
-  const t = useT()
-  const [cur, setCur] = useState<{ s: GalleryRow; card: HTMLElement } | null>(null)
-  const popRef = useRef<HTMLDivElement>(null)
-  const dwell = useRef(0)
-  const leaving = useRef(0)
-  /** Takes away the one that has shrunk back onto its card. Its own timer:
-   *  sharing \`leaving\`, a pointer passing over the closing preview cancelled
-   *  it, and the preview stayed on its card for good, closed, with no buttons,
-   *  over the card it hid. */
-  const gone = useRef(0)
-  /** The transform that lays the preview on its card. */
-  const onCard = useRef("")
-  /** When the one shrinking back onto its card is gone. */
-  const closedAt = useRef(0)
-  const open = useRef<HTMLElement | null>(null)
-  /** When the page last scrolled, and until when its scrolling is the
-   *  preview's own (bringing its foot on screen). */
-  const scrolledAt = useRef(0)
-  const ownScroll = useRef(0)
-
-  useEffect(
-    () => () => {
-      clearTimeout(dwell.current)
-      clearTimeout(leaving.current)
-      clearTimeout(gone.current)
-    },
-    [],
-  )
-  /** Back down onto its card, then gone. */
-  const shut = useCallback(() => {
-    const pop = popRef.current
-    open.current = null
-    if (!pop || !onCard.current) return setCur(null)
-    pop.setAttribute("data-closing", "")
-    pop.removeAttribute("data-open")
-    pop.style.transform = onCard.current
-    clearTimeout(gone.current)
-    closedAt.current = performance.now() + CLOSE_MS
-    gone.current = window.setTimeout(() => setCur(null), CLOSE_MS)
-  }, [])
-  useImperativeHandle(ref, () => {
-    return {
-      show: (s: GalleryRow, card: HTMLElement, now = false) => {
-        clearTimeout(dwell.current)
-        if (open.current === card) return clearTimeout(leaving.current)
-        // Arrived on it mid-scroll: it opens once the page settles, since the
-        // pointer resting there sends no second enter. Leaving it, or another
-        // scroll, cancels the wait.
-        const settling = now ? 0 : Math.max(0, scrolledAt.current + SETTLE_MS - performance.now())
-        // Another is open or still closing: it finishes closing, then this
-        // one grows.
-        if (open.current !== null) {
-          clearTimeout(leaving.current)
-          shut()
-        }
-        const closing = Math.max(0, closedAt.current - performance.now())
-        dwell.current = window.setTimeout(() => {
-          clearTimeout(gone.current)
-          open.current = card
-          setCur({ s, card })
-        }, Math.max(closing > 0 ? closing + 1 : now ? 0 : DWELL_MS, settling))
-      },
-      hide: (now = false) => {
-        clearTimeout(dwell.current)
-        clearTimeout(leaving.current)
-        if (!open.current) return
-        if (now) shut()
-        else leaving.current = window.setTimeout(shut, 120)
-      },
-    }
-  }, [shut])
-
-  useLayoutEffect(() => {
-    const pop = popRef.current
-    const content = contentRef.current
-    if (!cur || !pop || !content) return
-    const r = cur.card.getBoundingClientRect()
-    const box = content.getBoundingClientRect()
-    // A phone's covers are already large: there it opens to a little past its
-    // card; a computer's opens big, the cover worth looking at.
-    // A tall scene's is as wide as its cover is at most of the window's height.
-    const shape = shapeOf(cur.s)
-    const wide = touch ? r.width * 1.4 : Math.max(400, Math.min(560, r.width * 1.5))
-    const w = Math.min(window.innerWidth - 32, shape < 1 ? Math.max(300, Math.min(wide, window.innerHeight * 0.5 * shape)) : wide)
-    const imgH = w / shape
-    pop.style.width = `${w}px`
-    // Its cover centred on the card's, kept whole inside the window: the page
-    // never moves to make room for it.
-    const left = Math.max(16, Math.min(window.innerWidth - w - 16, r.left + r.width / 2 - w / 2))
-    const top = Math.max(72, Math.min(window.innerHeight - pop.offsetHeight - 16, r.top + r.height / 2 - imgH / 2))
-    onCard.current = `translate(${r.left - left}px, ${r.top - top}px) scale(${r.width / w})`
-    pop.style.left = `${left - box.left}px`
-    pop.style.top = `${top - box.top}px`
-    // Laid on the card first, with no motion, then let go to its own size.
-    pop.removeAttribute("data-closing")
-    pop.removeAttribute("data-open")
-    pop.style.transition = "none"
-    pop.style.transform = onCard.current
-    void pop.offsetWidth
-    pop.style.transition = ""
-    pop.style.transform = "none"
-    pop.setAttribute("data-open", "")
-    // Whole on screen: if its foot falls below the window, the page comes up.
-    const below = top + pop.offsetHeight + 16 - window.innerHeight
-    if (below > 0) {
-      ownScroll.current = performance.now() + 800
-      scrollRef.current?.scrollBy({ top: below, behavior: "smooth" })
-    }
-  }, [cur, contentRef, scrollRef, touch])
-
-  // Any scroll, the page's or a row's, lets it go and holds new ones back until
-  // it settles: a wheel moves covers under a pointer that never left, and no
-  // leave fires for that. The preview's own scroll into view is not one.
-  useEffect(() => {
-    const scrolled = (e: Event) => {
-      const at = e.target as Node | null
-      if (popRef.current?.contains(at)) return
-      if (at === scrollRef.current && performance.now() < ownScroll.current) return
-      scrolledAt.current = performance.now()
-      clearTimeout(dwell.current)
-      if (open.current) shut()
-    }
-    document.addEventListener("scroll", scrolled, true)
-    return () => document.removeEventListener("scroll", scrolled, true)
-  }, [shut, scrollRef])
-
-  // A press anywhere else lets it go; a press on a cover is that cover's own
-  // click. A resize leaves it off its card.
-  useEffect(() => {
-    if (!cur) return
-    const away = (e: PointerEvent) => {
-      const at = e.target as Element | null
-      if (popRef.current?.contains(at) || at?.closest?.("[data-card]")) return
-      clearTimeout(dwell.current)
-      shut()
-    }
-    const resized = () => {
-      if (open.current) shut()
-    }
-    document.addEventListener("pointerdown", away)
-    window.addEventListener("resize", resized)
-    return () => {
-      document.removeEventListener("pointerdown", away)
-      window.removeEventListener("resize", resized)
-    }
-  }, [cur, shut])
-
-  if (!cur) return null
-  const s = cur.s
-  const keep = () => clearTimeout(leaving.current)
-  const leave = () => {
-    clearTimeout(dwell.current)
-    leaving.current = window.setTimeout(shut, 120)
-  }
-  return (
-    <div
-      key={s.id}
-      ref={popRef}
-      onMouseEnter={keep}
-      onMouseLeave={leave}
-      onContextMenu={(e) => e.preventDefault()}
-      className="gallery-pop absolute z-20 overflow-hidden rounded-interior"
-    >
-      {/* A picture, not a door: Open is the one way into the scene. */}
-      <div style={{ aspectRatio: shapeOf(s) }} className="overflow-hidden">
-        {s.poster && (
-          // Decoded before its first frame: the card has it loaded, and a
-          // preview that grew with an empty picture flashed.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={s.poster} alt="" draggable={false} decoding="sync" className="size-full object-cover object-[50%_20%]" />
-        )}
-      </div>
-      {/* Two sides, so a wide card has no empty half: what the scene is at
-          the left, what to do with it at the right. A narrow card (a tall
-          scene's) stacks them. */}
-      <div data-pop-body className="flex flex-wrap items-start gap-x-6 gap-y-3 px-4 pt-3.5 pb-4">
-        <div className="min-w-44 flex-1">
-          <h3 className="line-clamp-2 text-sm font-medium text-foreground">{s.name}</h3>
-          <div className="mt-1 flex min-w-0 items-center font-mono text-2xs text-muted-foreground">
-            <AuthorLink name={s.author} at className="truncate text-foreground" />
-          </div>
-          {s.description && <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{s.description}</p>}
-          {(s.tags.length > 0 || s.displayOnly) && (
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {s.displayOnly && <DisplayOnlyTag />}
-              {[...new Set(s.tags)].map((tag) => (
-                <Button
-                  key={tag}
-                  variant="bare"
-                  onClick={() => {
-                    open.current = null
-                    setCur(null)
-                    onTag(tag)
-                  }}
-                  className="rounded-full border border-line-strong px-2 py-0.5 text-2xs text-foreground hover:bg-white/10"
-                >
-                  {tag}
-                </Button>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="flex flex-col items-end gap-2.5">
-          <div className="flex items-center gap-2 *:shrink-0">
-            <Button asChild size="sm" className="h-8 rounded-interior bg-foreground px-4 text-xs font-medium text-background hover:bg-foreground/85">
-              <Link href={href(s)}>{t.gallery.open}</Link>
-            </Button>
-            {/* A phone watches; nothing on it edits, so it has no Fork. */}
-            {!s.displayOnly && !touch && (
-              <Button
-                variant="bare"
-                onClick={() => onFork(s)}
-                className="h-8 rounded-interior border border-foreground/50 px-4 text-xs font-medium text-foreground hover:bg-white/10"
-              >
-                {t.share.fork}
-              </Button>
-            )}
-            <LibraryLike likeCount={likesOf(s)} liked={liked(s.id)} canLike={canLike} onToggle={() => onLike(s.id)} />
-            {/* Yours: icons, so the row keeps one line and the link its end. */}
-            {s.mine && (
-              <span className="-ml-1 flex items-center">
-                <Tip label={t.gallery.editPublished}>
-                  <Button
-                    variant="bare"
-                    aria-label={t.gallery.editPublished}
-                    onClick={() => onEdit(s)}
-                    className="flex size-7 items-center justify-center rounded-chip text-muted-foreground hover:bg-white/10 hover:text-foreground"
-                  >
-                    <Pencil className="size-3.5" strokeWidth={1.5} />
-                  </Button>
-                </Tip>
-                <Tip label={t.library.deletePublished}>
-                  <Button
-                    variant="bare"
-                    aria-label={t.library.deletePublished}
-                    onClick={() => onRemove(s)}
-                    className="flex size-7 items-center justify-center rounded-chip text-muted-foreground hover:bg-white/10 hover:text-red-400"
-                  >
-                    <Trash2 className="size-3.5" strokeWidth={1.5} />
-                  </Button>
-                </Tip>
-              </span>
-            )}
-          </div>
-          <VideoLink url={s.video} className="h-7 max-w-56 px-2 text-2xs [&_svg]:size-3.5" />
-          {/* When it was published, under what can be done with it. */}
-          <Stamp iso={s.createdAt} show="words" className="font-mono text-2xs whitespace-nowrap text-muted-foreground" />
-        </div>
-      </div>
-    </div>
-  )
-}
 /**
  * A card's cover, fetched once it nears the screen and faded up once it has
  * arrived. Its own observer rather than the browser's lazy loading: Safari's
@@ -2106,76 +1684,3 @@ function Stage({
   )
 }
 
-/** A row of covers that scrolls sideways under its title. The title opens the
- *  row whole; two small chevrons at the end of its line page it, shown only
- *  when it runs past the screen. */
-function Row({
-  title,
-  onMore,
-  onScroll,
-  className,
-  children,
-}: {
-  title: string
-  onMore: () => void
-  onScroll: () => void
-  className?: string
-  children: React.ReactNode
-}) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [more, setMore] = useState({ back: false, on: false })
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const read = () => {
-      const next = { back: el.scrollLeft > 1, on: el.scrollLeft < el.scrollWidth - el.clientWidth - 1 }
-      setMore((cur) => (cur.back === next.back && cur.on === next.on ? cur : next))
-    }
-    read()
-    el.addEventListener("scroll", read, { passive: true })
-    const ro = new ResizeObserver(read)
-    ro.observe(el)
-    return () => {
-      el.removeEventListener("scroll", read)
-      ro.disconnect()
-    }
-  }, [])
-  const page = (dir: 1 | -1) => {
-    const el = ref.current
-    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.9, behavior: "smooth" })
-  }
-  return (
-    <section className={cn("mt-8", className)}>
-      {/* The arrows end where the bar's search does, 24px in. */}
-      <div className="flex items-center justify-between pr-6 pl-12 compact:px-4">
-        <h2>
-          <Button variant="bare" onClick={onMore} className="text-base font-semibold text-foreground underline-offset-4 hover:underline">
-            {title}
-          </Button>
-        </h2>
-        {(more.back || more.on) && (
-          // Pulled out by the button's and the glyph's own margin, so the arrow
-          // ends where the title's padding begins at the other side.
-          <span className="-mr-1.5 flex items-center gap-2 compact:hidden">
-            {([-1, 1] as const).map((dir) => (
-              <Button
-                key={dir}
-                variant="bare"
-                aria-hidden
-                tabIndex={-1}
-                disabled={dir < 0 ? !more.back : !more.on}
-                onClick={() => page(dir)}
-                className="flex size-6 items-center justify-center text-muted-foreground hover:text-foreground"
-              >
-                {dir < 0 ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />}
-              </Button>
-            ))}
-          </span>
-        )}
-      </div>
-      <div ref={ref} onScroll={onScroll} className="no-scrollbar flex gap-3 overflow-x-auto scroll-px-12 px-12 pt-3.5 pb-5 compact:gap-2.5 compact:px-4">
-        {children}
-      </div>
-    </section>
-  )
-}
