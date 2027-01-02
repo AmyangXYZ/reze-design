@@ -36,7 +36,8 @@ import { Cover } from "@/components/ui/cover"
 import { Input } from "@/components/ui/input"
 import { useLibraryStats } from "@/hooks/use-library-stats"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { AccountButton, SignInDialog } from "@/components/editor/account-panel"
+import { SignInDialog } from "@/components/editor/account-panel"
+import { SiteAccount } from "@/components/site-account"
 import { useReport } from "@/hooks/use-report"
 import { setForkTarget } from "@/lib/fork"
 import { useSession } from "@/lib/auth-client"
@@ -1231,7 +1232,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
             <kbd className="flex h-4 min-w-4 items-center justify-center rounded-chip border border-line px-1 font-mono text-2xs compact:hidden">F</kbd>
           </label>
           <div className="-ml-3 flex h-8 shrink-0 items-center compact:-ml-2">
-            <AccountButton />
+            <SiteAccount />
           </div>
         </div>
 

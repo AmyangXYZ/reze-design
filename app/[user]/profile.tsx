@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/context-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Cover } from "@/components/ui/cover"
-import { AccountButton } from "@/components/editor/account-panel"
+import { SiteAccount } from "@/components/site-account"
 import { ProfileDialog } from "@/components/profile-dialog"
 import { Button } from "@/components/ui/button"
 import { UserAvatar } from "@/components/user-avatar"
@@ -166,7 +166,7 @@ export function Profile({
             {t.gallery.title}
           </Link>
           <div className="ml-auto flex h-8 shrink-0 items-center">
-            <AccountButton />
+            <SiteAccount />
           </div>
         </div>
       </Cover>

@@ -107,6 +107,7 @@ function Fold({ open, onToggle, className, children }: { open: boolean; onToggle
 }
 
 export function LiveChat({
+  paper = "auto",
   open,
   lines,
   people,
@@ -118,6 +119,8 @@ export function LiveChat({
   me,
   onClose,
 }: {
+  /** Its side: the cover's as the scene turns it, or a page's own. */
+  paper?: "auto" | "dark"
   open: boolean
   /** The room's lines and who is here (useChatRoom). */
   lines: Line[]
@@ -246,7 +249,7 @@ export function LiveChat({
   return (
     <div
       ref={root}
-      data-paper="auto"
+      data-paper={paper}
       data-paper-at="chat"
       role="dialog"
       aria-label={c.title}

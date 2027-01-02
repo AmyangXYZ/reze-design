@@ -93,6 +93,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { countProjects, projectsAsked } from "@/lib/projects"
 import { AccountButton, Byline, HandleDialog } from "@/components/editor/account-panel"
 import { prefetchGallery } from "@/components/editor/scene-gallery"
 import { useRouter } from "next/navigation"
@@ -2490,13 +2491,6 @@ function arrowOverlay(
 
 /** The editor waits for the built-ins: auto-style, the look packs and the scene
  *  it opens on all name them (lib/stock). */
-/** How many scenes this browser keeps, the open one among them. */
-const countProjects = async () => {
-  const recs = await listDraftRecords()
-  const open = readOpenScene()
-  return recs.length + (open && recs.some((r) => r.id === open.id) ? 0 : 1)
-}
-
 export default function Page() {
   // Asked for at HTML parse rather than after the scripts, and the shelf's
   // fetch (lib/stock) then takes the preloaded response. Only the stamp: the
@@ -8593,6 +8587,15 @@ function Lab() {
       setManagerOpen(true)
     })
   }
+  // Asked for from another page's menu (lib/projects.ts): once the scene stands,
+  // as the list shows its cover.
+  const showProjects = useRef(openManager)
+  useEffect(() => {
+    showProjects.current = openManager
+  })
+  useEffect(() => {
+    if (ready && projectsAsked()) showProjects.current()
+  }, [ready])
   /** The open scene, written out as a draft: true once it is safe to replace. */
   const leaveScene = async (): Promise<boolean> => {
     await sceneWhole()

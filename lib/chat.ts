@@ -6,13 +6,13 @@ import { Client } from "pg"
 import { db, hasDatabase, schema } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
 
-// The live room: one conversation for everyone with the editor open. Its last
+// The live room: one conversation for everyone on the site. Its last
 // HISTORY lines, none older than LIFE, live in this process's memory and in
 // the chat_lines table, which a server starting reads back, so a deploy doesn't
 // empty the room; older lines are gone. Anyone reads; only an account that isn't banned writes, at a
 // human pace.
 //
-// Each open editor holds one event stream (app/api/chat/stream): a "hello"
+// Each open page holds one event stream (app/api/chat/stream): a "hello"
 // with the history, who is here and how many, then every new line, and who is
 // here and how many again whenever that changes. The streams ARE the online
 // count ("N online"): an account once however many tabs it has open, a

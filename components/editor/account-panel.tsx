@@ -255,7 +255,7 @@ function FeedbackPane({ onBack }: { onBack: () => void }) {
   )
 }
 
-/** The scenes kept in this browser, which only the editor holds. */
+/** The scenes kept in this browser. */
 export type ProjectsDoor = { count: () => Promise<number>; onOpen: () => void }
 // The last count, shown at once while it is read again.
 let projectCount: number | null = null
@@ -289,8 +289,8 @@ function ProjectsRow({ projects }: { projects: ProjectsDoor }) {
   )
 }
 
-/** What only the editor has: the live room and the scenes kept in this browser. */
-function EditorRows({ live, projects }: { live?: LiveDoor; projects?: ProjectsDoor }) {
+/** The live room, and the scenes kept in this browser. */
+function PlaceRows({ live, projects }: { live?: LiveDoor; projects?: ProjectsDoor }) {
   const t = useT()
   return (
     <>
@@ -599,7 +599,7 @@ export function AccountButton({
     </Button>
   )
 
-  // Signed out in the editor: the room is open to read and the scenes are here
+  // Signed out: the room is open to read and the scenes are here
   // all the same, so it is a menu with the way in at its head.
   if (!session && live) {
     return (
@@ -623,7 +623,7 @@ export function AccountButton({
                     {t.account.signIn}
                   </Button>
                 </PopoverClose>
-                <EditorRows live={live} projects={projects} />
+                <PlaceRows live={live} projects={projects} />
                 <FeedbackRow onOpen={() => setPane("feedback")} />
               </div>
             )}
@@ -686,7 +686,7 @@ export function AccountButton({
               fresh={notices.fresh}
               onNotices={() => setPane(notices.people && !notices.news ? "people" : "news")}
             />
-            <EditorRows live={live} projects={projects} />
+            <PlaceRows live={live} projects={projects} />
             <FeedbackRow onOpen={() => setPane("feedback")} />
             {/* Leaving is red at rest, as a menu's Delete row is. */}
             <Button variant="bare" onClick={() => void signOut()} className={cn(MENU_ROW, "text-red-400 hover:bg-red-400/10")}>

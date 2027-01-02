@@ -207,7 +207,8 @@ the next step. Output sizes come from `frameDims`, never a table of their own.
   minute. Neither is shown (they are our stats until they have piled up), and
   trending reads neither.
 - **The live room** (`lib/chat.ts`, `/api/chat`, `/api/chat/stream`,
-  `hooks/use-chat-room.ts`, `components/editor/live-chat.tsx`): one
+  `hooks/use-chat-room.ts`, `components/editor/live-chat.tsx`; off the account
+  menu, which is the same on every page, `components/site-account.tsx`): one
   conversation, the last 200 lines for whoever arrives and none older than a
   day, in memory and in `chat_lines` (trimmed to both, read back when a server
   starts, so a deploy keeps them). Each line is also announced on Postgres (`NOTIFY chat`), so the
