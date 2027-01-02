@@ -1085,7 +1085,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
         </Link>
         <div className="pointer-events-none absolute inset-0 rounded-interior text-white">
           <span aria-hidden className="absolute inset-0 rounded-interior bg-linear-to-t from-black/75 via-transparent via-45% to-transparent" />
-          <span aria-hidden className="absolute inset-0 rounded-interior bg-black/45 opacity-0 transition-opacity group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 group-data-on/tile:opacity-100" />
+          <span aria-hidden className="absolute inset-0 rounded-interior bg-black/65 opacity-0 transition-opacity group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 group-data-on/tile:opacity-100" />
           {/* Never under a finger before it is seen: a phone mounts these
               with the tap that asks for them, so that tap cannot land on
               one. */}
