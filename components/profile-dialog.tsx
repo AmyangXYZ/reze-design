@@ -2,7 +2,7 @@
 
 // Your name and picture, from your own page. A new picture is cropped here to
 // the circle it is shown in and sent small; nothing changes until Save. The
-// handle stands under them while its one change is unspent.
+// handle stands under them, open while its one change is unspent.
 
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -84,8 +84,8 @@ function Form({ handle, displayName, image, onDone }: { handle: string; displayN
   const router = useRouter()
   const { data: session, refetch } = useSession()
   const [name, setName] = useState(displayName ?? "")
-  // Its one change, while that is unspent.
-  const mayMove = !!session?.user.username && !session.user.usernameChangedAt
+  // Its one change, the pick made while signing in aside.
+  const mayMove = !!session?.user.username && !session.user.renamedAt
   const [link, setLink] = useState(handle)
   // What a save that failed halfway has already put through.
   const sent = useRef<{ name: string; picture: Crop | "none" | null }>({ name: displayName ?? "", picture: null })
@@ -261,25 +261,24 @@ function Form({ handle, displayName, image, onDone }: { handle: string; displayN
         <p className="mt-1.5 text-2xs text-muted-foreground">{p.nameHint}</p>
       </div>
 
-      {mayMove && (
-        <div className="px-4 pt-4">
-          <label className="block text-xs font-medium">
-            {p.link}
-            <Input
-              value={link}
-              maxLength={24}
-              onChange={(e) => {
-                setLink(e.target.value)
-                setError(null)
-              }}
-              spellCheck={false}
-              autoCapitalize="none"
-              className={cn(PUBLISH_INPUT, "mt-1.5 font-normal")}
-            />
-          </label>
-          <p className="mt-1.5 text-2xs text-muted-foreground">{p.linkHint}</p>
-        </div>
-      )}
+      <div className="px-4 pt-4">
+        <label className="block text-xs font-medium">
+          {p.link}
+          <Input
+            value={link}
+            disabled={!mayMove}
+            maxLength={24}
+            onChange={(e) => {
+              setLink(e.target.value)
+              setError(null)
+            }}
+            spellCheck={false}
+            autoCapitalize="none"
+            className={cn(PUBLISH_INPUT, "mt-1.5 font-normal")}
+          />
+        </label>
+        <p className="mt-1.5 text-2xs text-muted-foreground">{mayMove ? p.linkHint : p.linkSet}</p>
+      </div>
 
       <div className="flex items-center gap-3 px-4 pt-4 pb-4">
         <div className="min-w-0 flex-1">{error && <Notice tone="error" className="text-xs">{error}</Notice>}</div>

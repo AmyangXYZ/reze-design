@@ -4,6 +4,7 @@
 import { NextResponse } from "next/server"
 import { eq } from "drizzle-orm"
 import { requireAdmin } from "@/lib/admin"
+import { refreshPerson } from "@/lib/chat"
 import { hasDatabase, db } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
 import { handleOf, refreshEveryItem, refreshMakerPages } from "@/lib/public-pages"
@@ -33,6 +34,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     await db.update(user).set({ displayName: null, image: null }).where(eq(user.id, id))
     refreshEveryItem()
     refreshMakerPages(await handleOf(id))
+    await refreshPerson(id)
     await dropAvatar(was?.image ?? null)
     return NextResponse.json({ id })
   }
@@ -66,6 +68,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     }
     refreshEveryItem()
     refreshMakerPages(before, wanted)
+    await refreshPerson(id)
     return NextResponse.json({ id, username: wanted })
   }
 

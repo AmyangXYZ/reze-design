@@ -33,6 +33,8 @@ export function UserAvatar({
         ref={(el) => {
           if (el?.complete && el.naturalWidth === 0) setBroken(image)
         }}
+        // Google refuses its pictures to some pages that say where they are.
+        referrerPolicy="no-referrer"
         src={image}
         alt=""
         onError={() => setBroken(image)}

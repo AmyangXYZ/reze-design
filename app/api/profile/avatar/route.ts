@@ -5,6 +5,7 @@
 
 import { NextResponse } from "next/server"
 import { eq } from "drizzle-orm"
+import { refreshPerson } from "@/lib/chat"
 import { db } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
 import { dropAvatar, editor, mayEdit, refuse, storeAvatar } from "@/lib/profile-write"
@@ -25,6 +26,8 @@ async function put(me: { id: string; handle: string | null; image: string | null
   await db.update(user).set({ image }).where(eq(user.id, me.id))
   refreshEveryItem()
   refreshMakerPages(me.handle)
+  // Before the old picture goes: what they have said still wears it.
+  await refreshPerson(me.id)
   await dropAvatar(me.image)
   return NextResponse.json({ image })
 }

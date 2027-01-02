@@ -54,10 +54,11 @@ export async function isTaken(name: string, exceptUserId?: string): Promise<bool
 
 /** Moves a person to a new handle, already checked, with everything that
  *  carries it: the author on all they published, and the old one kept theirs.
- *  Throws when the handle was taken in the meantime. */
-export async function moveHandle(userId: string, before: string | null, wanted: string): Promise<void> {
+ *  `spend`: it is their one change, not the first pick or an admin's. Throws
+ *  when the handle was taken in the meantime. */
+export async function moveHandle(userId: string, before: string | null, wanted: string, spend = false): Promise<void> {
   await db.transaction(async (tx) => {
-    await tx.update(user).set({ username: wanted, usernameChangedAt: new Date() }).where(eq(user.id, userId))
+    await tx.update(user).set({ username: wanted, usernameChangedAt: new Date(), ...(spend ? { renamedAt: new Date() } : {}) }).where(eq(user.id, userId))
     // `author` is denormalised so a scene snapshot needs no join, so a rename
     // has to be carried into it, in the same transaction.
     await tx.update(libraryItems).set({ author: wanted }).where(eq(libraryItems.ownerId, userId))

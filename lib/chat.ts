@@ -4,6 +4,7 @@ import { createHmac } from "node:crypto"
 import { desc, gt, lt, or, sql, eq } from "drizzle-orm"
 import { Client } from "pg"
 import { db, hasDatabase, schema } from "@/lib/db"
+import { user } from "@/lib/db/auth-schema"
 
 // The live room: one conversation for everyone with the editor open. Its last
 // HISTORY lines, none older than LIFE, live in this process's memory and in
@@ -135,6 +136,41 @@ export async function remove(id: number): Promise<void> {
   await db.execute(sql`select pg_notify('chat', ${JSON.stringify({ gone: id })})`)
 }
 
+/** Puts a person's name and picture as they are now on what they have said and
+ *  on the list of who is here. */
+function reface(who: ChatPerson): void {
+  const same = (p: ChatPerson) => p.name === who.name && (p.label ?? null) === (who.label ?? null) && p.image === who.image
+  const h = room.here.get(who.id)
+  if (h && !same(h.person)) {
+    h.person = who
+    announcePeople()
+  }
+  if (!room.lines.some((l) => l.who.id === who.id && !same(l.who))) return
+  room.lines = room.lines.map((l) => (l.who.id === who.id ? { ...l, who } : l))
+  for (const s of room.streams) s.send("who", who)
+}
+
+/** After an account's name, handle or picture changed: the room follows, here,
+ *  in the stored lines and in the other process of a deploy. Never throws: the
+ *  change itself is already made. */
+export async function refreshPerson(accountId: string): Promise<void> {
+  if (!hasDatabase) return
+  try {
+    const [row] = await db
+      .select({ username: user.username, name: user.name, label: user.displayName, image: user.image })
+      .from(user)
+      .where(eq(user.id, accountId))
+      .limit(1)
+    if (!row) return
+    const who: ChatPerson = { id: tagOf(accountId), name: row.username ?? row.name, label: row.label, image: row.image }
+    await db.update(table).set({ name: who.name, label: who.label, image: who.image }).where(eq(table.tag, who.id))
+    reface(who)
+    await db.execute(sql`select pg_notify('chat', ${JSON.stringify({ who })})`)
+  } catch (err) {
+    console.error("[chat] person", err)
+  }
+}
+
 /** Reads the history back and starts listening, once per process. A failure
  *  leaves the room as it is (memory only) rather than closed. */
 export function ready(): Promise<void> {
@@ -172,8 +208,9 @@ function listen(): void {
   client.on("end", again)
   client.on("notification", (m) => {
     try {
-      const heard = JSON.parse(m.payload ?? "") as ChatLine | { gone: number }
+      const heard = JSON.parse(m.payload ?? "") as ChatLine | { gone: number } | { who: ChatPerson }
       if ("gone" in heard) drop(heard.gone)
+      else if (!("text" in heard)) reface(heard.who)
       else take(heard)
     } catch {}
   })

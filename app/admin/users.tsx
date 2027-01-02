@@ -20,7 +20,7 @@ export function Avatar({ user, size = 7 }: { user: Pick<UserRow, "image" | "name
   const box = size === 10 ? "size-10" : "size-7"
   return user.image ? (
     // eslint-disable-next-line @next/next/no-img-element -- a provider's avatar URL
-    <img src={user.image} alt="" className={cn(box, "shrink-0 rounded-full")} />
+    <img referrerPolicy="no-referrer" src={user.image} alt="" className={cn(box, "shrink-0 rounded-full")} />
   ) : (
     <span className={cn(box, "flex shrink-0 items-center justify-center rounded-full bg-accent text-[13px] text-muted-foreground")}>
       {user.name.slice(0, 1).toUpperCase()}

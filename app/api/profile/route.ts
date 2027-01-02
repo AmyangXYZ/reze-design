@@ -4,6 +4,7 @@
 
 import { NextResponse } from "next/server"
 import { and, eq, ne, or, sql } from "drizzle-orm"
+import { refreshPerson } from "@/lib/chat"
 import { db } from "@/lib/db"
 import { user } from "@/lib/db/auth-schema"
 import { cleanDisplayName, displayNameError } from "@/lib/display-name"
@@ -40,5 +41,6 @@ export async function PATCH(request: Request) {
   await db.update(user).set({ displayName: next }).where(eq(user.id, me.id))
   refreshEveryItem()
   refreshMakerPages(me.handle)
+  await refreshPerson(me.id)
   return NextResponse.json({ displayName: next })
 }

@@ -12,7 +12,7 @@ import { useCallback, useEffect, useState } from "react"
 /** When this page opened, for "here 12 min": the same across reconnects and
  *  deploys while the tab stays open. */
 const OPENED = typeof window === "undefined" ? 0 : Date.now()
-import type { ChatGuest, ChatHere, ChatLine } from "@/lib/chat"
+import type { ChatGuest, ChatHere, ChatLine, ChatPerson } from "@/lib/chat"
 import { visitorId } from "@/lib/visitor"
 
 const KEEP = 1000
@@ -21,8 +21,9 @@ const KEEP = 1000
 const keyOf = (l: ChatLine) => `${l.at}:${l.id}`
 
 function merge(held: ChatLine[], heard: ChatLine[]): ChatLine[] {
-  const seen = new Set(held.map(keyOf))
-  const out = [...held, ...heard.filter((l) => !seen.has(keyOf(l)))].sort((a, b) => a.at - b.at)
+  // The server's copy wins: who said it may have a new name or picture.
+  const seen = new Set(heard.map(keyOf))
+  const out = [...held.filter((l) => !seen.has(keyOf(l))), ...heard].sort((a, b) => a.at - b.at)
   return out.length > KEEP ? out.slice(out.length - KEEP) : out
 }
 
@@ -60,6 +61,11 @@ export function useChatRoom(accountId: string | null) {
     source.addEventListener("line", (e) => {
       const line = JSON.parse((e as MessageEvent<string>).data) as ChatLine
       setLines((held) => merge(held, [line]))
+    })
+    // Someone changed their name or picture.
+    source.addEventListener("who", (e) => {
+      const who = JSON.parse((e as MessageEvent<string>).data) as ChatPerson
+      setLines((held) => held.map((l) => (l.who.id === who.id ? { ...l, who } : l)))
     })
     // An admin took a line out.
     source.addEventListener("gone", (e) => {

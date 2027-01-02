@@ -449,9 +449,7 @@ export function HandleDialog() {
         <DialogDescription className="mt-1 text-xs leading-snug text-muted-foreground">
           {t.account.handleHint}
         </DialogDescription>
-        <Notice tone="warning" className="mt-1.5 text-xs leading-snug">
-          {t.account.handleOnce}
-        </Notice>
+        <p className="mt-1.5 text-xs leading-snug text-muted-foreground">{t.account.handleOnce}</p>
         {session?.user.username && <HandleField current={session.user.username} />}
       </DialogContent>
     </Dialog>

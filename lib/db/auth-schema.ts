@@ -19,6 +19,8 @@ export const user = pgTable("user", {
   /** Null while the handle is still the one we assigned — the first change is
    *  free, since nobody should be stuck with a generated name. */
   usernameChangedAt: timestamp("username_changed_at"),
+  // Their one change after that pick, made from their own page; null, unspent.
+  renamedAt: timestamp("renamed_at"),
   banned: boolean("banned").default(false).notNull(),
   bannedAt: timestamp("banned_at"),
   banReason: text("ban_reason"),

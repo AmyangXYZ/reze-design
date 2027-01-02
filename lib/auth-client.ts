@@ -12,8 +12,10 @@ export const authClient = createAuthClient({
         username: { type: "string", required: false },
         // The name they go by; null, the handle is shown.
         displayName: { type: "string", required: false },
-        // Null until the user picks their own handle; set once, then permanent.
+        // Null until the user picks their own handle.
         usernameChangedAt: { type: "date", required: false },
+        // Null until they spend their one change after that.
+        renamedAt: { type: "date", required: false },
         // A maker we vouch for, granted from /admin.
         verified: { type: "boolean", required: false },
       },
