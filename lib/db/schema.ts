@@ -212,6 +212,8 @@ export const likes = pgTable(
     primaryKey({ columns: [t.userId, t.itemId] }),
     // "What has this person liked" — their own list, newest first.
     index("likes_user_idx").on(t.userId, t.createdAt),
+    // "Who liked this", newest first: Notifications (lib/notices.ts).
+    index("likes_item_idx").on(t.itemId, t.createdAt),
   ],
 )
 

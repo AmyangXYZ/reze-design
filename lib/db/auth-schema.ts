@@ -22,6 +22,9 @@ export const user = pgTable("user", {
    *  from and build on. Granted by hand from /admin, and shown as a check beside
    *  their name wherever their work is. */
   verified: boolean("verified").default(false).notNull(),
+  /** The newest notice they have read (lib/notices.ts): anything later is new.
+   *  Starts at now, so the past is listed but never new. */
+  noticesSeenAt: timestamp("notices_seen_at", { withTimezone: true }).defaultNow().notNull(),
   image: text("image"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at")

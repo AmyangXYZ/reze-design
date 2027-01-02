@@ -24,7 +24,10 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Cover } from "@/components/ui/cover"
+import { AccountButton } from "@/components/editor/account-panel"
 import { UserAvatar } from "@/components/user-avatar"
+import { WORDMARK } from "@/components/wordmark"
 import { VerifiedPill } from "@/components/verified-badge"
 import { EffectPreview } from "@/components/editor/effect-preview"
 import { GradePreview } from "@/components/editor/grade-preview"
@@ -97,8 +100,9 @@ export function Profile({
       ),
     [scenes],
   )
-  // The wall repeats nothing the banner already shows — unless the banner is all there is.
-  const wall = hero && scenes.length > 1 ? scenes.filter((s) => s.id !== hero.id) : scenes
+  // The wall is every scene: the banner is a backdrop, and on a phone it has no
+  // way in of its own. The pinned one leads.
+  const wall = hero?.pinned ? [hero, ...scenes.filter((s) => s.id !== hero.id)] : scenes
 
   const manage: Manage =
     session?.user.username === handle
@@ -145,47 +149,68 @@ export function Profile({
   }
 
   return (
-    <main className="min-h-dvh bg-background">
-      {/* The editor's brand pill at the editor's own origin, top-3/left-3, so the
-          mark sits on the same pixels on every page it appears on. */}
-      <div className="px-3 pt-3">
-        <Link href="/" className="group flex h-10 w-fit items-center gap-1.5 rounded-surface border border-transparent pr-1.5 pl-2">
-          <span className="flex size-7 items-center justify-center text-pink-400" aria-hidden>
-            <WandSparkles className="size-4.5" />
-          </span>
-          <span className="whitespace-nowrap pb-0.5 text-sm font-semibold tracking-tight text-foreground transition-colors group-hover:text-white">
+    <main data-paper="dark" className="min-h-dvh bg-black text-foreground">
+      <Cover>
+        {/* The gallery's top row, to the pixel. */}
+        <div className="absolute inset-x-0 top-0 z-20 flex items-start gap-7 px-7 pt-5 text-xs compact:gap-4 compact:px-4">
+          <Link href="/" className={cn("flex h-8 shrink-0 items-center", WORDMARK)}>
             Reze Design
-          </span>
-        </Link>
-      </div>
+          </Link>
+          <Link href="/gallery" className="flex h-8 items-center text-foreground compact:hidden">
+            {t.gallery.title}
+          </Link>
+          <div className="ml-auto flex h-8 shrink-0 items-center">
+            <AccountButton />
+          </div>
+        </div>
+      </Cover>
 
-      <div className="px-5 pb-32 sm:px-10 sm:pb-40 lg:px-20 xl:px-28 2xl:px-40">
-        <header className="flex items-center gap-4 pt-6 pb-8 sm:pt-10 sm:pb-10">
-          <UserAvatar
-            name={handle}
-            image={image}
-            className="size-14 text-sm sm:size-16"
-          />
-          <div className="min-w-0">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <h1 className="truncate text-lg font-semibold tracking-tight text-foreground">@{handle}</h1>
-              {verified && <VerifiedPill className="h-5 gap-1 pr-2 pl-1.5 text-xs [&>svg]:size-3" />}
+      {/* The banner: the pinned scene (or the one liked most) across the top,
+          its maker standing on its foot and the way into it at the right. */}
+      {hero ? (
+        <Managed scene={hero} manage={manage}>
+          <div className="relative h-[26rem] overflow-hidden compact:h-80">
+            {hero.poster && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={hero.poster} alt="" className="absolute inset-0 size-full object-cover object-[50%_8%]" />
+            )}
+            <div aria-hidden className="absolute inset-0 bg-linear-to-t from-black via-black/35 via-45% to-black/45" />
+            <Link
+              href={`/${handle}/${hero.id}`}
+              prefetch={false}
+              className="absolute right-12 bottom-8 flex max-w-80 flex-col items-end gap-0.5 text-right text-white compact:hidden"
+            >
+              <span className="flex items-center gap-1.5 text-2xs">
+                {hero.pinned && <Pin className="size-3" />}
+                {hero.pinned ? t.profile.pinned : t.profile.mostLiked}
+              </span>
+              <span className="max-w-full truncate font-display text-display italic">{hero.name}</span>
+              <span className="mt-2 flex h-8 items-center gap-2 rounded-interior bg-foreground px-4 text-xs font-medium text-background hover:bg-foreground/85">
+                <Play className="size-3.5" />
+                {t.profile.watch}
+              </span>
+            </Link>
+          </div>
+        </Managed>
+      ) : (
+        <div className="h-52" />
+      )}
+
+      <div className="px-12 pb-32 compact:px-4">
+        <header className="pointer-events-none relative z-10 -mt-28 flex items-end gap-5 compact:-mt-16 compact:gap-3.5">
+          <UserAvatar name={handle} image={image} solid className="size-24 text-base ring-4 ring-black compact:size-16" />
+          <div className="flex min-w-0 flex-col gap-1.5 pb-2 compact:pb-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <h1 className="truncate text-base font-semibold text-foreground">@{handle}</h1>
+              {verified && <VerifiedPill />}
             </div>
-            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground tabular-nums">
+            <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
               <span>{t.profile.scenes(scenes.length)}</span>
-              <span aria-hidden>·</span>
               <span>{t.profile.likes(likes)}</span>
-              <span aria-hidden>·</span>
               <span>{t.profile.joined(joined.slice(0, 7))}</span>
             </p>
           </div>
         </header>
-
-        {hero && (
-          <Managed scene={hero} manage={manage}>
-            <Hero handle={handle} scene={hero} />
-          </Managed>
-        )}
 
         {tabs.length === 0 ? (
           <p className="border-t border-line py-10 text-sm text-muted-foreground">{t.profile.empty}</p>
@@ -193,20 +218,20 @@ export function Profile({
           <Tabs ref={tabsRef} value={tab} onValueChange={switchTab} className="mt-10">
             {/* Sticky, so the other shelves stay in reach down a long wall. Only
                 the open tab is mounted, so effects run only while they are shown. */}
-            <div className="sticky top-0 z-10 border-b border-line bg-background">
+            <div className="sticky top-0 z-10 border-b border-line bg-black">
               <TabsList className="h-auto gap-6 rounded-none bg-transparent p-0">
                 {tabs.map((x) => (
                   <TabsTrigger
                     key={x.key}
                     value={x.key}
                     className={cn(
-                      "relative h-11 rounded-none bg-transparent px-0 text-sm hover:text-foreground",
-                      "data-[state=active]:bg-transparent data-[state=active]:text-foreground",
-                      "after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-transparent data-[state=active]:after:bg-foreground",
+                      "relative h-10 rounded-none bg-transparent px-0 text-xs hover:text-foreground",
+                      "data-[state=active]:bg-transparent! data-[state=active]:text-foreground",
+                      "after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-transparent data-[state=active]:after:bg-blue-400",
                     )}
                   >
                     {x.title}
-                    <span className="ml-1.5 text-sm text-muted-foreground tabular-nums">{x.count}</span>
+                    <span className="ml-1.5 font-mono text-2xs text-muted-foreground tabular-nums">{x.count}</span>
                   </TabsTrigger>
                 ))}
               </TabsList>
@@ -215,7 +240,7 @@ export function Profile({
             {/* At least a screen tall whichever shelf is open, so a short one never
                 pulls the page up under the pointer. */}
             <div className="min-h-dvh">
-              <TabsContent value="scenes" className="pt-8">
+              <TabsContent value="scenes" className="pt-5">
                 <div className={SCENE_GRID}>
                   {wall.map((scene) => (
                     <Managed key={scene.id} scene={scene} manage={manage}>
@@ -224,7 +249,7 @@ export function Profile({
                   ))}
                 </div>
               </TabsContent>
-              <TabsContent value="effects" className="pt-8">
+              <TabsContent value="effects" className="pt-5">
                 <div className={PRESET_GRID}>
                   {effects.map((effect) => (
                     <PresetCard key={effect.id} kind="effect" item={effect}>
@@ -233,7 +258,7 @@ export function Profile({
                   ))}
                 </div>
               </TabsContent>
-              <TabsContent value="graphs" className="pt-8">
+              <TabsContent value="graphs" className="pt-5">
                 <div className={PRESET_GRID}>
                   {graphs.map((graph) => (
                     <PresetCard key={graph.id} kind="graph" item={graph}>
@@ -242,7 +267,7 @@ export function Profile({
                   ))}
                 </div>
               </TabsContent>
-              <TabsContent value="grades" className="pt-8">
+              <TabsContent value="grades" className="pt-5">
                 <div className={PRESET_GRID}>
                   {grades.map((grade) => (
                     <PresetCard key={grade.id} kind="grade" item={grade}>
@@ -327,49 +352,6 @@ function When({ iso, className }: { iso: string; className?: string }) {
     >
       {inBrowser ? relative(iso, locale) : iso.slice(0, 10)}
     </time>
-  )
-}
-
-/** The pinned or most-watched scene, wide, with its title on the picture and a way in. */
-function Hero({ handle, scene, ...rest }: { handle: string; scene: ProfileScene } & React.HTMLAttributes<HTMLAnchorElement>) {
-  const t = useT()
-  return (
-    <Link
-      {...rest}
-      href={`/${handle}/${scene.id}`}
-      prefetch={false}
-      className="group relative block aspect-video overflow-hidden rounded-surface bg-white/5 outline-none focus-visible:ring-2 focus-visible:ring-foreground sm:aspect-[21/9]"
-    >
-      {scene.poster ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={scene.poster} alt="" className="absolute inset-0 h-full w-full object-cover" />
-      ) : (
-        <span className="absolute inset-0 flex items-center justify-center text-muted-foreground" aria-hidden>
-          <WandSparkles className="size-6" />
-        </span>
-      )}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
-      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-4 p-5 sm:flex-row sm:items-end sm:justify-between sm:p-8">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-sm text-white/70">
-            {scene.pinned && <Pin className="size-3.5" />}
-            {scene.pinned ? t.profile.pinned : t.profile.mostLiked}
-          </div>
-          <h2 className="mt-1 truncate text-lg font-semibold tracking-tight text-white">{scene.name}</h2>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-white/75 tabular-nums">
-            <span className="flex items-center gap-1.5 leading-none">
-              <Heart className="size-4 shrink-0" />
-              <span className="leading-none">{scene.likeCount}</span>
-            </span>
-            <When iso={scene.createdAt} />
-          </div>
-        </div>
-        <span className="flex h-9 w-fit shrink-0 items-center gap-2 rounded-interior bg-white px-4 text-sm font-semibold text-zinc-950 transition-colors group-hover:bg-white/90">
-          <Play className="size-4" />
-          {t.profile.watch}
-        </span>
-      </div>
-    </Link>
   )
 }
 

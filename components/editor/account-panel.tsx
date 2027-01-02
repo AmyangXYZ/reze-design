@@ -7,9 +7,11 @@
 // store no password hashes at all.
 
 import { useEffect, useState, type ReactNode } from "react"
-import { ArrowUpRight, CircleUserRound, GalleryThumbnails, Heart, House, LogOut, Palette, Sparkles, WandSparkles, Workflow } from "lucide-react"
+import { ArrowLeft, CircleUserRound, FolderOpen, Inbox, LogIn, LogOut, MessageCircle, MessageSquareWarning, WandSparkles } from "lucide-react"
+import { markRead, NewsList, PeopleList, PostView, useNotices } from "@/components/notices"
+import { FeedbackLinks } from "@/components/feedback-links"
 import { UserAvatar } from "@/components/user-avatar"
-import { VerifiedPill } from "@/components/verified-badge"
+import { VerifiedBadge } from "@/components/verified-badge"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -20,6 +22,7 @@ import { Cover } from "@/components/ui/cover"
 import { GithubMark, GoogleMark } from "@/components/icons"
 import { authClient, signIn, signOut, useSession } from "@/lib/auth-client"
 import { useI18n, useT } from "@/lib/i18n"
+import type { InboxPost } from "@/lib/inbox-posts"
 import { cn } from "@/lib/utils"
 
 const PROVIDERS = [
@@ -193,102 +196,201 @@ function EmailCodeForm() {
   )
 }
 
-type MeStats = { scene: number; effect: number; grade: number; graph: number; likes: number }
+const MENU_ROW =
+  "flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-chip px-2 text-left text-xs text-foreground transition-colors hover:bg-foreground/[0.07]"
+const MENU_PAPER = "w-auto overflow-hidden rounded-surface border-line-strong bg-surface-raised p-0 shadow-float"
+/** Over the avatar's foot and a little past its edge: a menu hangs from the
+ *  avatar rather than floating under it. */
+const HANG = { side: "bottom", align: "end", sideOffset: -10, alignOffset: -10 } as const
+/** One column for every mark, its own width, so each word sits close to its
+ *  icon; the marks start as far from the menu's left as the counts end from
+ *  its right. */
+const MENU_MARK = "flex w-4 shrink-0"
 
-// Cached across opens, and warmed as soon as there's a session — the query runs in
-// Singapore, so a fetch started when the popover opens has already lost. Stale
-// numbers show instantly and are replaced when the fresh ones land.
-let cached: MeStats | null = null
-
-function fetchMe(): Promise<MeStats | null> {
-  return fetch("/api/me")
-    .then((r) => r.json())
-    .then((d: { stats?: MeStats }) => {
-      cached = d.stats ?? null
-      return cached
-    })
-    .catch(() => null)
+/** What is unread behind a row: how many, in a red chip. */
+function Unread({ n }: { n: number }) {
+  const t = useT()
+  if (n <= 0) return null
+  return (
+    <span
+      role="status"
+      aria-label={t.lab.chat.unread(n)}
+      className="flex h-3.5 min-w-3.5 shrink-0 items-center justify-center rounded-full bg-red-400 px-1 text-figure leading-none font-medium text-on-accent tabular-nums"
+    >
+      {n > 99 ? "99+" : n}
+    </span>
+  )
 }
 
-/** What you've published and how it landed — the reason to have an account. */
-function Portfolio({
-  handle,
-  onOpenLibrary,
-}: {
-  handle: string | null
-  onOpenLibrary?: (kind: LibraryDoor, facet: "yours" | "liked") => void
-}) {
+/** The live room, as the menu's door to it: how many are here, and whether
+ *  they have said something since you last looked. */
+export type LiveDoor = { online: number | null; unread: number; onOpen: () => void }
+
+/** Feedback, for anyone, on every page: its door in the menu, and where it
+ *  leads, in the same column. */
+function FeedbackRow({ onOpen }: { onOpen: () => void }) {
   const t = useT()
-  const [stats, setStats] = useState<MeStats | null>(cached)
+  return (
+    <Button variant="bare" type="button" onClick={onOpen} className={MENU_ROW}>
+      <span className={MENU_MARK}>
+        <MessageSquareWarning className="size-4" strokeWidth={1.5} />
+      </span>
+      {t.feedback.title}
+    </Button>
+  )
+}
+function FeedbackPane({ onBack }: { onBack: () => void }) {
+  const t = useT()
+  return (
+    <div className="flex w-52 flex-col p-2">
+      <Button variant="bare" aria-label={t.notices.back} onClick={onBack} className={cn(MENU_ROW, "font-medium")}>
+        <span className={MENU_MARK}>
+          <ArrowLeft className="size-3.5" strokeWidth={1.5} />
+        </span>
+        {t.feedback.title}
+      </Button>
+      <div className="mx-2 my-1 border-b border-line" />
+      <FeedbackLinks row={MENU_ROW} />
+    </div>
+  )
+}
+
+/** The scenes kept in this browser, which only the editor holds. */
+export type ProjectsDoor = { count: () => Promise<number>; onOpen: () => void }
+// The last count, shown at once while it is read again.
+let projectCount: number | null = null
+
+function ProjectsRow({ projects }: { projects: ProjectsDoor }) {
+  const t = useT()
+  const { count, onOpen } = projects
+  const [n, setN] = useState(projectCount)
   useEffect(() => {
     let stale = false
-    void fetchMe().then((s) => {
-      if (!stale && s) setStats(s)
-    })
+    void count()
+      .then((v) => {
+        projectCount = v
+        if (!stale) setN(v)
+      })
+      .catch(() => {})
     return () => {
       stale = true
     }
-  }, [])
-
-  // An em dash while unknown, never 0 — showing "0 scenes" to someone with six is
-  // worse than showing nothing.
-  const n = (v: number | undefined) => (stats ? v : "—")
-  // Every count is a way in: a number you can't act on is trivia.
-  const cells = [
-    { key: "scene" as const, icon: GalleryThumbnails, label: t.account.scenesPublished, onClick: () => onOpenLibrary?.("scene", "yours") },
-    { key: "effect" as const, icon: Sparkles, label: t.account.effects, onClick: () => onOpenLibrary?.("effect", "yours") },
-    { key: "grade" as const, icon: Palette, label: t.account.grades, onClick: () => onOpenLibrary?.("grade", "yours") },
-    { key: "graph" as const, icon: Workflow, label: t.account.graphs, onClick: () => onOpenLibrary?.("graph", "yours") },
-  ]
-
+  }, [count])
   return (
-    // Rows, not a grid of numbers. A 4-up grid of counts is a dashboard widget;
-    // an account menu is a list of places you can go, and each row is one — label
-    // left, count right, the whole row a target. Likes sit with them because it is
-    // the same kind of fact, not a footnote in a different size.
-    <div className="border-t border-line py-1">
-      {/* Each row is a door out of this menu, so each row closes it. Left open,
-          the panel stayed floating over the library it had just summoned —
-          pointing at the thing you asked for while covering it. */}
-      {/* Your page — what you hand people. A new tab, so the scene being worked
-          on stays open behind it. */}
-      {handle && (
+    <PopoverClose asChild>
+      <Button variant="bare" type="button" onClick={onOpen} className={MENU_ROW}>
+        <span className={MENU_MARK}>
+          <FolderOpen className="size-4" strokeWidth={1.5} />
+        </span>
+        <span className="min-w-0 flex-1 truncate">{t.scenes.title}</span>
+        {n !== null && <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">{n}</span>}
+      </Button>
+    </PopoverClose>
+  )
+}
+
+/** What only the editor has: the live room and the scenes kept in this browser. */
+function EditorRows({ live, projects }: { live?: LiveDoor; projects?: ProjectsDoor }) {
+  const t = useT()
+  return (
+    <>
+      {live && (
         <PopoverClose asChild>
-          <Link
-            href={`/${handle}`}
-            target="_blank"
-            rel="noopener"
-            className="mx-1 flex h-7 w-[calc(100%-0.5rem)] cursor-pointer items-center gap-2.5 rounded-interior px-2.5 text-left transition-colors hover:bg-foreground/[0.07]"
-          >
-            <House className="size-3.5 shrink-0" />
-            <span className="min-w-0 flex-1 truncate text-xs">{t.account.profile}</span>
-            <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" />
-          </Link>
-        </PopoverClose>
-      )}
-      {cells.map((c) => (
-        <PopoverClose key={c.key} asChild>
-          <Button variant="bare"
-            type="button"
-            onClick={c.onClick}
-            className="mx-1 flex h-7 w-[calc(100%-0.5rem)] cursor-pointer items-center gap-2.5 rounded-interior px-2.5 text-left transition-colors hover:bg-foreground/[0.07]"
-          >
-            <c.icon className="size-3.5 shrink-0" />
-            <span className="min-w-0 flex-1 truncate text-xs">{c.label}</span>
-            <span className="shrink-0 font-mono text-2xs tabular-nums">{n(stats?.[c.key])}</span>
+          <Button variant="bare" type="button" onClick={live.onOpen} className={MENU_ROW}>
+            <span className={MENU_MARK}>
+              <MessageCircle className="size-4" strokeWidth={1.5} />
+            </span>
+            <span className="flex min-w-0 flex-1 items-center gap-1.5">
+              <span className="truncate">{t.account.liveChat}</span>
+              {/* A dot and no number: a room always has more to say, and a
+                  count of it nags. */}
+              {live.unread > 0 && <span role="status" aria-label={t.lab.chat.unread(live.unread)} className="size-1.5 shrink-0 rounded-full bg-red-400" />}
+            </span>
+            {live.online !== null && <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">{t.lab.online(live.online)}</span>}
           </Button>
         </PopoverClose>
-      ))}
-      {/* LIKES EARNED IS A FACT, NOT A DOOR. It totals across all four kinds, so
-          there is no one shelf it could open — and a row that looks like the
-          four above it but does nothing is worse than a row that plainly reads
-          as a number. Its own block, under a rule, is what says so. */}
-      <div className="mt-1 flex h-8 items-center gap-2.5 border-t border-line px-3.5 pt-1">
-        <Heart className="size-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate text-xs">{t.account.likesEarned}</span>
-        <span className="shrink-0 font-mono text-2xs tabular-nums">{n(stats?.likes)}</span>
-      </div>
-    </div>
+      )}
+      {projects && <ProjectsRow projects={projects} />}
+    </>
+  )
+}
+
+/** You, and what other people did with your work. What you have made is on your
+ *  page, and in the gallery's and the libraries' own lists. */
+function MenuHead({
+  handle,
+  name,
+  image,
+  verified,
+  newTab,
+  fresh,
+  onNotices,
+}: {
+  handle: string | null
+  name: string
+  image?: string | null
+  verified: boolean
+  /** The editor keeps its scene open behind your page. */
+  newTab: boolean
+  /** How many lines of the inbox are new, and the way to them. */
+  fresh: number
+  onNotices: () => void
+}) {
+  const t = useT()
+  const you = (
+    <>
+      <UserAvatar name={name} image={image} solid className="size-6" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 items-center gap-1.5 text-xs leading-5 font-medium">
+          <span className="truncate">@{name}</span>
+          {/* The same check the holder's published work carries. */}
+          {verified && <VerifiedBadge />}
+        </span>
+        {handle && <span className="truncate text-2xs leading-4 text-muted-foreground">{t.account.profile}</span>}
+      </span>
+    </>
+  )
+  return (
+    <>
+      {handle ? (
+        <PopoverClose asChild>
+          <Link href={`/${handle}`} target={newTab ? "_blank" : undefined} className={cn(MENU_ROW, "h-12")}>
+            {you}
+          </Link>
+        </PopoverClose>
+      ) : (
+        <div className={cn(MENU_ROW, "h-12 cursor-default hover:bg-transparent")}>{you}</div>
+      )}
+      <span aria-hidden className="mx-2 my-1.5 h-px shrink-0 bg-line" />
+      <Button variant="bare" type="button" onClick={onNotices} className={MENU_ROW}>
+        <span className={MENU_MARK}>
+          <Inbox className="size-4" strokeWidth={1.5} />
+        </span>
+        <span className="min-w-0 flex-1 truncate">{t.notices.title}</span>
+        <Unread n={fresh} />
+      </Button>
+    </>
+  )
+}
+
+/** The cover's credit: who you are, set as type beside the day. Signed out, the
+ *  word that signs you in. */
+export function Byline() {
+  const t = useT()
+  const { data: session } = useSession()
+  const [open, setOpen] = useState(false)
+  if (session) return <span>@{session.user.username ?? session.user.name}</span>
+  return (
+    <>
+      <Button
+        variant="bare"
+        onClick={() => setOpen(true)}
+        className="font-mono text-2xs tracking-wide text-muted-foreground uppercase underline decoration-current/40 underline-offset-4 transition-colors hover:text-foreground hover:decoration-current"
+      >
+        {t.account.signIn}
+      </Button>
+      <SignInDialog open={open} onOpenChange={setOpen} title={t.account.signInTitle} blurb={t.account.signInBlurb} />
+    </>
   )
 }
 
@@ -439,20 +541,19 @@ function HandleField({ current }: { current: string }) {
   )
 }
 
-/** The four shelves the account can send you to. */
-export type LibraryDoor = "grade" | "effect" | "graph" | "scene"
+const INBOX_TABS = ["news", "people"] as const
+type InboxTab = (typeof INBOX_TABS)[number]
 
 export function AccountButton({
-  asHeader = false,
-  byline = false,
-  onOpenLibrary,
+  newTab = false,
+  live,
+  projects,
   children,
 }: {
-  asHeader?: boolean
-  /** As the cover's byline: the handle as a word under the scene's name,
-   *  "Sign in" while signed out, with the menu opening from it. */
-  byline?: boolean
-  onOpenLibrary?: (kind: LibraryDoor, facet: "yours" | "liked") => void
+  /** Your page opens beside this one: the editor keeps its scene. */
+  newTab?: boolean
+  live?: LiveDoor
+  projects?: ProjectsDoor
   /**
    * The row the button sits in, built around the trigger it is handed. Given,
    * the menu hangs from that whole row with right edges aligned — the way the
@@ -463,37 +564,75 @@ export function AccountButton({
 }) {
   const t = useT()
   const { data: session } = useSession()
-  useEffect(() => {
-    if (session && !cached) void fetchMe()
-  }, [session])
-
   const handle = session?.user.username ?? session?.user.name ?? ""
   const verified = session?.user.verified === true
-  const trigger = byline ? (
-    <Button
-      variant="bare"
-      aria-label={t.account.label}
-      // Underlined, as the empty file slot is: a word that is also a door.
-      className="font-mono text-2xs tracking-wide text-muted-foreground uppercase underline decoration-current/40 underline-offset-4 transition-colors hover:text-foreground hover:decoration-current"
-    >
-      {session ? `@${handle}` : t.account.signIn}
-    </Button>
-  ) : (
+  const notices = useNotices(session?.user.id)
+  const [open, setOpen] = useState(false)
+  const [signingIn, setSigningIn] = useState(false)
+  const [pane, setPane] = useState<"menu" | "feedback" | InboxTab | InboxPost>("menu")
+  // A list is read the moment it is on screen, and again when something new
+  // comes into it while it is.
+  const reading = !open || pane === "menu" || pane === "feedback" ? null : pane === "people" ? "people" : "news"
+  const unreadHere = reading !== null && notices[reading] > 0
+  useEffect(() => {
+    if (reading && unreadHere) markRead(reading)
+  }, [reading, unreadHere])
+  const onOpenChange = (o: boolean) => {
+    setOpen(o)
+    if (o) setPane("menu")
+  }
+  const marked = notices.fresh > 0 || (live?.unread ?? 0) > 0
+  const trigger = (
     <Button
       variant="ghost"
       size="icon"
-      className={cn("rounded-chip hover:bg-white/10 hover:text-foreground", asHeader ? "size-8" : "size-7")}
-      aria-label={t.account.label}
+      className="relative size-8 rounded-full hover:bg-white/10 hover:text-foreground"
+      aria-label={marked ? t.account.labelNew : t.account.label}
     >
-      {/* A shade larger than the outline icon — a photo needs more area than a
-          line drawing to read at this size, without filling the whole button. */}
+      {/* The size it heads its menu at. */}
       {session ? (
-        <UserAvatar name={handle} image={session.user.image} className={cn("text-2xs", asHeader ? "size-6.5" : "size-5.5")} />
+        <UserAvatar name={handle} image={session.user.image} solid className="size-6" />
       ) : (
-        <CircleUserRound className={asHeader ? "size-5" : "size-4"} />
+        <CircleUserRound className="size-5" strokeWidth={1.5} />
       )}
+      {marked && <span aria-hidden className="absolute top-0 right-0 size-2 rounded-full bg-red-400" />}
     </Button>
   )
+
+  // Signed out in the editor: the room is open to read and the scenes are here
+  // all the same, so it is a menu with the way in at its head.
+  if (!session && live) {
+    return (
+      <Cover>
+        <Popover open={open} onOpenChange={onOpenChange}>
+          {children ? (
+            <PopoverAnchor asChild>{children(<PopoverTrigger asChild>{trigger}</PopoverTrigger>)}</PopoverAnchor>
+          ) : (
+            <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+          )}
+          <PopoverContent {...HANG} onOpenAutoFocus={(e) => e.preventDefault()} className={MENU_PAPER}>
+            {pane === "feedback" ? (
+              <FeedbackPane onBack={() => setPane("menu")} />
+            ) : (
+              <div className="flex w-52 flex-col p-2">
+                <PopoverClose asChild>
+                  <Button variant="bare" type="button" onClick={() => setSigningIn(true)} className={MENU_ROW}>
+                    <span className={MENU_MARK}>
+                      <LogIn className="size-4" strokeWidth={1.5} />
+                    </span>
+                    {t.account.signIn}
+                  </Button>
+                </PopoverClose>
+                <EditorRows live={live} projects={projects} />
+                <FeedbackRow onOpen={() => setPane("feedback")} />
+              </div>
+            )}
+          </PopoverContent>
+        </Popover>
+        <SignInDialog open={signingIn} onOpenChange={setSigningIn} title={t.account.signInTitle} blurb={t.account.signInBlurb} />
+      </Cover>
+    )
+  }
 
   if (!session) {
     return (
@@ -521,52 +660,86 @@ export function AccountButton({
     // Opened from the cover, so it is laid as paper in its opener's ink, as
     // every menu there is.
     <Cover>
-    <Popover>
+    <Popover open={open} onOpenChange={onOpenChange}>
       {children ? (
         <PopoverAnchor asChild>{children(<PopoverTrigger asChild>{trigger}</PopoverTrigger>)}</PopoverAnchor>
       ) : (
         <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       )}
       <PopoverContent
-        side="bottom"
-        align={byline ? "start" : children ? "end" : "center"}
-        sideOffset={8}
+        {...HANG}
         // Opening the menu is not a request to rename yourself.
         onOpenAutoFocus={(e) => e.preventDefault()}
-        // No backdrop-blur: bg-surface-raised is near-opaque, so a blur behind
-        // it would cost frames over the animating canvas and show nothing.
-        // 16rem: the width of the whole top-right cluster it hangs from, so its
-        // left edge meets the palette pill's.
-        className="w-[16rem] rounded-surface border-line-strong bg-surface-raised p-0 shadow-float"
+        className={MENU_PAPER}
       >
-        <div className="flex items-center gap-2.5 px-3 py-3">
-          <UserAvatar name={handle} image={session.user.image} className="size-9 text-xs" />
-          <div className="min-w-0 flex-1 text-left">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate font-mono text-xs font-medium">@{handle}</span>
-              {/* The same check the holder's published work carries. */}
-              {verified && <VerifiedPill />}
+        {/* A short column of words, or the list, which needs the room: both hang
+            from the same corner. */}
+        <div>
+          <div className={cn("flex w-52 flex-col p-2", pane !== "menu" && "hidden")}>
+            <MenuHead
+              handle={session.user.username ?? null}
+              name={handle}
+              image={session.user.image}
+              verified={verified}
+              newTab={newTab}
+              fresh={notices.fresh}
+              onNotices={() => setPane(notices.people && !notices.news ? "people" : "news")}
+            />
+            <EditorRows live={live} projects={projects} />
+            <FeedbackRow onOpen={() => setPane("feedback")} />
+            {session.user.username && !session.user.usernameChangedAt && (
+              <div className="px-2 py-2">
+                <HandleField current={session.user.username} />
+              </div>
+            )}
+            {/* Leaving is red at rest, as a menu's Delete row is. */}
+            <Button variant="bare" onClick={() => void signOut()} className={cn(MENU_ROW, "text-red-400 hover:bg-red-400/10")}>
+              <span className={MENU_MARK}>
+                <LogOut className="size-4" strokeWidth={1.5} />
+              </span>
+              {t.account.signOut}
+            </Button>
+          </div>
+          {pane === "feedback" && <FeedbackPane onBack={() => setPane("menu")} />}
+          {pane !== "menu" && pane !== "feedback" && (
+            <div className="flex h-[22rem] w-68 max-h-[calc(100dvh-5rem)] flex-col">
+              <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-4">
+                <Button
+                  variant="bare"
+                  aria-label={t.notices.back}
+                  onClick={() => {
+                    // A letter goes back to its list, a list to the menu.
+                    if (typeof pane === "object") return setPane("news")
+                    setPane("menu")
+                  }}
+                  className="flex h-6 w-5 items-center text-foreground"
+                >
+                  <ArrowLeft className="size-3.5" strokeWidth={1.5} />
+                </Button>
+                {INBOX_TABS.map((k) => (
+                  <Button
+                    key={k}
+                    variant="bare"
+                    aria-pressed={pane === k || (k === "news" && typeof pane === "object")}
+                    onClick={() => setPane(k)}
+                    className="relative mr-3 flex h-10 items-center text-xs text-foreground after:absolute after:inset-x-0 after:-bottom-px after:h-px aria-pressed:font-medium aria-pressed:after:bg-blue-400"
+                  >
+                    {t.notices[k]}
+                    {notices[k] > 0 && <span aria-hidden className="absolute top-2.5 -right-2 size-1.5 rounded-full bg-red-400" />}
+                  </Button>
+                ))}
+              </div>
+              <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
+                {pane === "news" ? (
+                  <NewsList at={notices.at} onPost={setPane} />
+                ) : pane === "people" ? (
+                  <PeopleList list={notices.list} at={notices.at} newTab={newTab} onPick={() => onOpenChange(false)} />
+                ) : (
+                  <PostView post={pane} />
+                )}
+              </div>
             </div>
-            <div className="truncate text-2xs text-muted-foreground">{session.user.email}</div>
-          </div>
-        </div>
-        {session.user.username && !session.user.usernameChangedAt && (
-          <div className="px-3 pb-3">
-            <HandleField current={session.user.username} />
-          </div>
-        )}
-        <Portfolio handle={session.user.username ?? null} onOpenLibrary={onOpenLibrary} />
-        {/* Leaving is a word on a line of its own, in the ink, turning the
-            destructive red as the pointer reaches it. */}
-        <div className="border-t border-line py-1">
-          <Button
-            variant="bare"
-            onClick={() => void signOut()}
-            className="mx-1 flex h-7 w-[calc(100%-0.5rem)] items-center gap-2.5 rounded-interior px-2.5 text-left text-xs text-foreground hover:bg-foreground/[0.07] hover:text-red-400"
-          >
-            <LogOut className="size-3.5" />
-            {t.account.signOut}
-          </Button>
+          )}
         </div>
       </PopoverContent>
     </Popover>

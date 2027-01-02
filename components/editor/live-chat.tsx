@@ -1,7 +1,7 @@
 "use client"
 
-// The live room off "N online": a small window pinned to the bottom
-// right, over the count that opens it, as a site's help chat or a mail's
+// The live room, off the account menu: a small window pinned to the bottom
+// right, as a site's help chat or a mail's
 // compose window are. Paper on the side opposite the cover's ink, as the open
 // timeline is, so it turns with the scene; its height dragged at its top edge
 // and remembered. No scrim: you keep working. The room itself is
@@ -62,7 +62,7 @@ const HEIGHT = 440
 const MIN_HEIGHT = 240
 /** Room kept above the window: the top row's. */
 const TOP_ROOM = 80
-/** The window's foot off the screen's: over the online count, which it covers
+/** The window's foot off the screen's: over the frame rate, which it covers
  *  while open. */
 const FOOT = 12
 
@@ -167,7 +167,17 @@ export function LiveChat({
   // open, kept in this browser across reloads and tabs.
   const newest = lines.at(-1)?.at ?? 0
   const [readTo, setReadTo] = useState(readStored)
-  if (open && newest > readTo) setReadTo(newest)
+  // A browser that has never read the room starts from now: a day of other
+  // people's talk is not unread to someone who just arrived.
+  if (newest > readTo && (open || readTo === 0)) setReadTo(newest)
+  // Read in another tab is read here.
+  useEffect(() => {
+    const other = (e: StorageEvent) => {
+      if (e.key === READ_KEY) setReadTo((at) => Math.max(at, readStored()))
+    }
+    window.addEventListener("storage", other)
+    return () => window.removeEventListener("storage", other)
+  }, [])
   useEffect(() => {
     try {
       if (readTo > readStored()) window.localStorage.setItem(READ_KEY, String(readTo))
@@ -206,22 +216,6 @@ export function LiveChat({
       clearTimeout(first)
     }
   }, [showPeople])
-
-  // It folds into the right end of the count's words and grows out of it:
-  // the scale's origin is that point, measured each time (where it falls
-  // follows the number and the language). From the window's unscaled place,
-  // not its box, which the scale has moved.
-  useLayoutEffect(() => {
-    const el = root.current
-    const words = document.querySelector<HTMLElement>("[data-online-count]")
-    const main = el?.offsetParent as HTMLElement | null
-    if (!el || !words || !main) return
-    const at = words.getBoundingClientRect()
-    const box = main.getBoundingClientRect()
-    const left = box.right - 12 - el.offsetWidth
-    const top = box.bottom - FOOT - el.offsetHeight
-    el.style.transformOrigin = `${at.right - left}px ${at.top + at.height / 2 - top}px`
-  }, [open, height])
 
   const marks = useMemo(() => timeMarks(lines), [lines])
 
@@ -262,11 +256,10 @@ export function LiveChat({
       style={{ zIndex: ABOVE_STACK, height: height ?? HEIGHT, bottom: FOOT }}
       className={cn(
         "absolute right-3 flex w-[20rem] flex-col overflow-hidden rounded-surface border border-line-strong bg-surface text-xs text-foreground shadow-float",
-        // It folds into the online count that opens it and grows back out,
-        // as a window minimises to its icon: scaled from the count's spot,
-        // whole, with no fade, so the blur behind it never snaps.
-        "transition-[scale,visibility] duration-233 ease-[cubic-bezier(0.32,0.72,0,1)]",
-        !open && "invisible scale-0",
+        // It slides up from under the screen's foot and back down, whole, with
+        // no fade, so the blur behind it never snaps. The 12px is FOOT.
+        "transition-[translate,visibility] duration-233 ease-[cubic-bezier(0.32,0.72,0,1)]",
+        !open && "invisible translate-y-[calc(100%+12px)]",
       )}
     >
       {/* The top edge is the handle for its height. */}
@@ -295,7 +288,7 @@ export function LiveChat({
       {/* The title, who is here, and close, over a hairline. */}
       {/* Every item on one 20px line, so the title, the count and the close
           share a centre; the count sits with the close, a pair. */}
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line pr-2 pl-3">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3">
         {showPeople ? (
           <Button
             variant="bare"
@@ -320,7 +313,7 @@ export function LiveChat({
           variant="bare"
           aria-label={c.close}
           onClick={onClose}
-          className="flex size-5 items-center justify-center text-muted-foreground hover:text-foreground"
+          className="flex size-5 items-center justify-end text-muted-foreground hover:text-foreground"
         >
           {/* A pixel up: the words' glyphs ride above their line's centre, and
               the cross, drawn dead centre, read low beside them. */}

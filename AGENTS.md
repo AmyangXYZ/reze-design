@@ -22,8 +22,8 @@ gallery stage's and the scene viewer's. `text-billboard` (52px) is the same
 title on the gallery's spotlight, where the cover fills the top of the page, and
 heads its grid pages; the same face,
 upright at `text-masthead` (18px), sets the REZE DESIGN masthead.
-`text-figure` (10px) is the timeline's key counts beside a track's name,
-and nothing else. Never `text-[Npx]`.
+`text-figure` (10px) is the timeline's key counts beside a track's name and
+the number in an unread chip, and nothing else. Never `text-[Npx]`.
 Weights: `font-normal` and `font-medium`; `font-semibold` for page headings
 and tiny all-caps labels.
 
@@ -38,11 +38,12 @@ selected/active, as a fill or an underline · `amber-400` warning (it still work
 mark beside them, never their colour. A warning or an error is a `<Notice>`
 (`components/ui/notice.tsx`): ink words after an amber or red dot (a toast's
 icon is the same mark). A delete is red at rest: a Delete row in a right-click
-menu and the gallery's delete icon on your own cover. Any other destructive
-label (Sign out, a confirm's button) is ink, red only where the pointer is. A liked heart is red; its count is
-ink. The live chat's unread mark, a small dot on the online count, is red: the
-one red that is neither an error nor destructive, because that is the mark
-everyone reads as "new". No tinted boxes behind words. No
+menu and the gallery's delete icon on your own cover; so is the account menu's
+Sign out. Any other destructive label (a confirm's button) is ink, red only where the pointer is. A liked heart is red; its count is
+ink. The unread mark is red: a small dot on
+the avatar, a new message and the live chat's row, a chip with the count on the
+inbox's. It is the one red that is neither an error nor destructive, because that is the mark everyone
+reads as "new". No tinted boxes behind words. No
 lighter or darker shades, including on hover: a solid accent button hovers at
 `bg-blue-400/90`, and its text is `text-on-accent`, never `text-white`.
 Outlines are in the ink: a focus ring, a focused field's border, a picked
@@ -51,7 +52,7 @@ tile's or a drop target's bound are `foreground`, never an accent.
 **The cover.** The editor's resting chrome is type set straight on the canvas,
 no boxes: the scene's name and a mono line of facts (model · motion · music), a
 numbered index with the chosen pane beside it past a hairline, a top row of
-words with the centred wordmark as the file menu, and the transport as one line
+words led by the wordmark, and the transport as one line
 along the bottom. Mark such type `cover-type`; inside it, `<Cover>`
 (`components/ui/cover.tsx`) gives sliders their `hairline` look and tab bars
 their underlined words, and every overlay resets it. Its ink follows the

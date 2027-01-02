@@ -1,8 +1,9 @@
 "use client"
 
 // Every account's picture, in one style: the photo, or initials on the name's
-// swatch.
+// swatch, which also stand in for a photo its host no longer serves.
 
+import { useState } from "react"
 import { tagSwatch } from "@/components/editor/library-rail"
 import { cn } from "@/lib/utils"
 
@@ -23,9 +24,21 @@ export function UserAvatar({
   /** Size, and a text size for the initials when it is large. */
   className?: string
 }) {
-  if (image) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={image} alt="" className={cn("size-4 shrink-0 rounded-full object-cover", className)} />
+  const [broken, setBroken] = useState<string | null>(null)
+  if (image && image !== broken) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        // A server-rendered picture can fail before React is listening.
+        ref={(el) => {
+          if (el?.complete && el.naturalWidth === 0) setBroken(image)
+        }}
+        src={image}
+        alt=""
+        onError={() => setBroken(image)}
+        className={cn("size-4 shrink-0 rounded-full object-cover", className)}
+      />
+    )
   }
   return (
     <span

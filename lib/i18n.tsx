@@ -27,7 +27,7 @@ const en = {
   },
   // Export / import / reset all act on the same slice: the scene's look, not its files.
   scenes: {
-    title: "Projects",
+    title: "Local projects",
     used: (size: string) => `${size} used in this browser`,
     newEmpty: "New empty scene",
     newDemo: "New from demo",
@@ -74,6 +74,8 @@ const en = {
   },
   account: {
     label: "Account",
+    liveChat: "Live chat",
+    labelNew: "Account, something new",
     signIn: "Sign in",
     signOut: "Sign out",
     signInTitle: "Sign in to Reze Design",
@@ -109,6 +111,29 @@ const en = {
     // what you gave theirs. Two different sets, so two different rows.
     handleFixed: "Your name is set and can't be changed.",
     handleGeneric: "Pick a name of your own; artist-numbers are placeholders.",
+  },
+  /** The avatar menu's list: who liked or forked your work. */
+  notices: {
+    title: "Inbox",
+    news: "News",
+    people: "People",
+    back: "Back",
+    emptyNews: "No announcements yet",
+    emptyPeople: "Likes and forks of your work show up here",
+    /** A message's title: what kind it is, never its content. */
+    types: {
+      like: "New like",
+      fork: "New fork",
+    },
+    loading: "Loading…",
+    who: (name: string, more: number) => (more > 0 ? `${name} and ${more} ${more === 1 ? "other" : "others"}` : name),
+    ago: (min: number) => (min < 1 ? "now" : min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} d`),
+  },
+  feedback: {
+    title: "Feedback",
+    copy: "Copy the group number",
+    copied: "Copied",
+    qq: "QQ group",
   },
   gallery: {
     title: "Gallery",
@@ -1451,7 +1476,7 @@ const zh: Dictionary = {
     style: "渲染风格",
   },
   scenes: {
-    title: "我的项目",
+    title: "本地项目",
     used: (size: string) => `本浏览器已用 ${size}`,
     newEmpty: "新建空白场景",
     newDemo: "从示例新建",
@@ -1498,6 +1523,8 @@ const zh: Dictionary = {
   },
   account: {
     label: "账户",
+    liveChat: "聊天室",
+    labelNew: "账户，有新消息",
     signIn: "登录",
     signOut: "退出登录",
     signInTitle: "登录 Reze Design",
@@ -1531,6 +1558,27 @@ const zh: Dictionary = {
     likesEarned: "获赞",
     handleFixed: "用户名已设置，无法更改。",
     handleGeneric: "请起一个自己的名字，artist-数字只是占位名。",
+  },
+  notices: {
+    title: "消息",
+    news: "公告",
+    people: "互动",
+    back: "返回",
+    emptyNews: "还没有公告",
+    emptyPeople: "别人喜欢或复刻你的作品时，会显示在这里",
+    types: {
+      like: "新点赞",
+      fork: "新复刻",
+    },
+    loading: "正在加载…",
+    who: (name: string, more: number) => (more > 0 ? `${name} 等 ${more + 1} 人` : name),
+    ago: (min: number) => (min < 1 ? "刚刚" : min < 60 ? `${min} 分钟` : min < 1440 ? `${Math.floor(min / 60)} 小时` : `${Math.floor(min / 1440)} 天`),
+  },
+  feedback: {
+    title: "反馈",
+    copy: "复制群号",
+    copied: "已复制",
+    qq: "QQ 群",
   },
   gallery: {
     title: "画廊",

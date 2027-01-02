@@ -36,7 +36,7 @@ import { Cover } from "@/components/ui/cover"
 import { Input } from "@/components/ui/input"
 import { useLibraryStats } from "@/hooks/use-library-stats"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { SignInDialog } from "@/components/editor/account-panel"
+import { AccountButton, SignInDialog } from "@/components/editor/account-panel"
 import { useReport } from "@/hooks/use-report"
 import { setForkTarget } from "@/lib/fork"
 import { useSession } from "@/lib/auth-client"
@@ -674,11 +674,9 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
    *  its working scene with this one and publishing updates it in place. */
   const editScene = (s: GalleryScene) => {
     setForkTarget(s.id, undefined, true)
+    // No refresh after it: one in the same moment turns the push into a
+    // replace, and Back then skips the gallery.
     router.push("/")
-    // Already on the editor route, so the push is a no-op and nothing would
-    // re-read the handoff. Reloading is what makes it take.
-    router.refresh()
-    if (typeof window !== "undefined" && window.location.pathname === "/") window.location.reload()
   }
 
 
@@ -717,8 +715,6 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   const forkScene = (s: GalleryScene) => {
     setForkTarget(s.id)
     router.push("/")
-    router.refresh()
-    if (typeof window !== "undefined" && window.location.pathname === "/") window.location.reload()
   }
   // Signed in from the fork's own dialog, which already said whose files they
   // are: carry on to the editor.
@@ -938,27 +934,27 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
   // so a tall scene stands taller than its neighbours rather than narrower.
   // Each goes to the column that is shortest so far, which keeps the order
   // reading across and the columns level.
-  // The wall opens on the list it was left on, in this browser (a search is
-  // not kept). Your own two lists wait for the session they need.
+  // The wall opens on Trending or Latest, whichever was last picked in this
+  // browser. Your own lists, a tag and a maker are a visit, not a habit.
   const wallRestored = useRef(false)
   useEffect(() => {
     if (wallRestored.current) return
+    wallRestored.current = true
     let saved: string | null = null
     try {
       saved = localStorage.getItem(SAVED_WALL)
     } catch {}
-    const personal = saved === "yours" || saved === "liked"
-    if (personal && !session) return
-    wallRestored.current = true
-    if (saved && saved !== "hot" && !initialFacet && wallAt === "hot") pickWall(saved)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the session it may need is in
-  }, [session])
-  useEffect(() => {
-    if (!wallRestored.current || wallAt === "search") return
+    if (saved === "new" && !initialFacet && wallAt === "hot") pickWall(saved)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
+  }, [])
+  // Kept when it is picked, so coming back to Trending by closing another list
+  // is not a choice.
+  const keepWall = (key: string) => {
+    if (key !== "hot" && key !== "new") return
     try {
-      localStorage.setItem(SAVED_WALL, wallAt)
+      localStorage.setItem(SAVED_WALL, key)
     } catch {}
-  }, [wallAt])
+  }
   const { cols: wallCols, lead: wallLead } = useMemo(() => {
     if (!wallRows || wallW <= 0) return { cols: [] as GalleryRow[][], lead: 0 }
     const GAP = 12
@@ -1002,6 +998,7 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
 
   const onPageScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget
+    contentRef.current?.style.setProperty("--scrolled", `${el.scrollTop}px`)
     // Over the stage the bar stays clear, as it rests: it turns to a sheet
     // only once the wall's covers pass under it.
     setSolid(el.scrollTop > (tv ? el.clientHeight - wallPeek - 72 : 40))
@@ -1230,6 +1227,9 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
             />
             <kbd className="flex h-4 min-w-4 items-center justify-center rounded-chip border border-line px-1 font-mono text-2xs compact:hidden">F</kbd>
           </label>
+          <div className="-ml-3 flex h-8 shrink-0 items-center compact:-ml-2">
+            <AccountButton />
+          </div>
         </div>
 
         <div ref={scrollRef} onScroll={onPageScroll} className="no-scrollbar h-full overflow-x-hidden overflow-y-auto">
@@ -1293,7 +1293,10 @@ function GalleryContent({ initialFacet }: { initialFacet?: BrowseFacet }) {
                         <Button
                           key={tab.key}
                           variant="bare"
-                          onClick={() => pickWall(tab.key)}
+                          onClick={() => {
+                            pickWall(tab.key)
+                            keepWall(tab.key)
+                          }}
                           className={cn(
                             "relative shrink-0 py-1 text-xs after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px]",
                             wallAt === tab.key ? "text-foreground after:bg-blue-400" : "text-muted-foreground hover:text-foreground",
@@ -1640,46 +1643,50 @@ function Stage({
       ))}
       {/* The side the words stand on, and the foot the lane sits over. */}
       <div aria-hidden className="absolute inset-0 bg-linear-to-r from-black/80 via-black/35 via-40% to-transparent to-65%" />
-      <div aria-hidden className="absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-t from-black via-black/85 via-35% to-transparent" />
-      <Billboard
-        key={s.id}
-        s={s}
-        // Centred in the picture's open height, between the bar (4.25rem)
-        // and the wall (--wall-peek), and a little above that centre: the
-        // title is the block's weight, and dead centre reads low.
-        className="cover-enter absolute top-[calc(50%+0.875rem-var(--wall-peek)/2)] left-12 flex w-[min(68rem,72vw)] -translate-y-1/2 flex-col [text-shadow:var(--white-ink-shadow)]"
-        {...actions}
-      />
-      {/* Today's five, the one on the stage lifted and outlined; a pointer
-          over them holds the turn, a click picks one. */}
-      {feat.length > 1 && (
-        <div
-          onMouseEnter={() => onSpotHold(true)}
-          onMouseLeave={() => onSpotHold(false)}
-          className="absolute right-12 bottom-[calc(var(--wall-peek)+1.5rem)] z-10 flex gap-2"
-        >
-          {feat.map((f) => (
-            <Button
-              key={f.id}
-              variant="bare"
-              aria-label={f.name}
-              onClick={() => onSpot(f.id)}
-              className={cn(
-                // Dimmed by brightness, not opacity: a see-through cover runs
-                // into the scene behind it. Each is bounded by the hairline;
-                // the one on the stage is lit, lifted and in the ink.
-                "block aspect-video w-24 overflow-hidden rounded-chip border border-line-strong outline-offset-2 transition-[filter,outline-color,translate] duration-233",
-                f.id === s.id ? "-translate-y-0.5 outline-[1.5px] outline-foreground" : "outline-transparent brightness-45 hover:brightness-80",
-              )}
-            >
-              {f.poster && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={f.poster} alt="" decoding="async" className="size-full object-cover object-[50%_20%]" />
-              )}
-            </Button>
-          ))}
-        </div>
-      )}
+      <div aria-hidden className="absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-t from-black from-[6rem] via-black/80 via-40% to-transparent" />
+      {/* What stands on the picture dissolves as it scrolls up to the bar,
+          which is clear here: words would run through the bar's own. */}
+      <div className="gallery-stage-type pointer-events-none absolute inset-0">
+        <Billboard
+          key={s.id}
+          s={s}
+          // Centred in the picture's open height, between the bar (4.25rem)
+          // and the wall (--wall-peek), and a little above that centre: the
+          // title is the block's weight, and dead centre reads low.
+          className="cover-enter pointer-events-auto absolute top-[calc(50%+0.875rem-var(--wall-peek)/2)] left-12 flex w-[min(68rem,72vw)] -translate-y-1/2 flex-col [text-shadow:var(--white-ink-shadow)]"
+          {...actions}
+        />
+        {/* Today's five, the one on the stage lifted and outlined; a pointer
+            over them holds the turn, a click picks one. */}
+        {feat.length > 1 && (
+          <div
+            onMouseEnter={() => onSpotHold(true)}
+            onMouseLeave={() => onSpotHold(false)}
+            className="pointer-events-auto absolute right-12 bottom-[calc(var(--wall-peek)+1.5rem)] z-10 flex gap-2"
+          >
+            {feat.map((f) => (
+              <Button
+                key={f.id}
+                variant="bare"
+                aria-label={f.name}
+                onClick={() => onSpot(f.id)}
+                className={cn(
+                  // Dimmed by brightness, not opacity: a see-through cover runs
+                  // into the scene behind it. Each is bounded by the hairline;
+                  // the one on the stage is lit, lifted and in the ink.
+                  "block aspect-video w-24 overflow-hidden rounded-chip border border-line-strong outline-offset-2 transition-[filter,outline-color,translate] duration-233",
+                  f.id === s.id ? "-translate-y-0.5 outline-[1.5px] outline-foreground" : "outline-transparent brightness-45 hover:brightness-80",
+                )}
+              >
+                {f.poster && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={f.poster} alt="" decoding="async" className="size-full object-cover object-[50%_20%]" />
+                )}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
     </section>
   )
 }

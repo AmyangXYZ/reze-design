@@ -93,7 +93,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { AccountButton, HandleDialog, type LibraryDoor } from "@/components/editor/account-panel"
+import { AccountButton, Byline, HandleDialog } from "@/components/editor/account-panel"
 import { prefetchGallery } from "@/components/editor/scene-gallery"
 import { useRouter } from "next/navigation"
 import { useCoverInk } from "@/hooks/use-cover-ink"
@@ -264,7 +264,6 @@ import { communityItems, preloadCommunity } from "@/lib/community-store"
 import { syncMine } from "@/lib/mine-store"
 import { useDrafts } from "@/hooks/use-drafts"
 import { useSession } from "@/lib/auth-client"
-import { OnlineCount } from "@/components/editor/online-count"
 import { LiveChat } from "@/components/editor/live-chat"
 import { useChatRoom } from "@/hooks/use-chat-room"
 import { useSceneHistory } from "@/hooks/use-scene-history"
@@ -2491,6 +2490,13 @@ function arrowOverlay(
 
 /** The editor waits for the built-ins: auto-style, the look packs and the scene
  *  it opens on all name them (lib/stock). */
+/** How many scenes this browser keeps, the open one among them. */
+const countProjects = async () => {
+  const recs = await listDraftRecords()
+  const open = readOpenScene()
+  return recs.length + (open && recs.some((r) => r.id === open.id) ? 0 : 1)
+}
+
 export default function Page() {
   // Asked for at HTML parse rather than after the scripts, and the shelf's
   // fetch (lib/stock) then takes the preloaded response. Only the stamp: the
@@ -4075,24 +4081,12 @@ function Lab() {
   // land as one panel changing contents.
   const {
     facet: libraryFacet,
-    open: openBrowseSlot,
     close: closeBrowse,
     closeIf: closeBrowseIf,
     graphLibrary: graphLib,
     gradesOpen: gradeLibOpen,
     effectsOpen: effectLibOpen,
   } = useBrowseSurface()
-  // The libraries are a right-hand column too, so they take turns with the
-  // render, publish and art-director columns: opening one closes the others.
-  const openBrowse = useCallback(
-    (...args: Parameters<typeof openBrowseSlot>) => {
-      setExportOpen(false)
-      setShareOpen(false)
-      setAgentOpen(false)
-      openBrowseSlot(...args)
-    },
-    [openBrowseSlot, setAgentOpen, setExportOpen, setShareOpen],
-  )
   useEffect(() => {
     if (exportOpen || shareOpen || agentOpen) closeBrowse()
   }, [exportOpen, shareOpen, agentOpen, closeBrowse])
@@ -5464,23 +5458,6 @@ function Lab() {
       router.push(facet === "yours" || facet === "liked" ? `/gallery?facet=${facet}` : "/gallery")
     },
     [router],
-  )
-
-  /** The account panel's stat rows are doors: your scenes open the gallery, your
-   *  looks open their own library already filtered to yours — which is the whole
-   *  reason the slot carries a facet. Written out per kind rather than passed
-   *  through: each variant of the union is a different shape (a graph library
-   *  knows what group it applies to), and one of them is not a library at all. */
-  const openForAccount = useCallback(
-    (kind: LibraryDoor, facet: "yours" | "liked") => {
-      // The shelf matches the row that was clicked: a count of YOUR effects
-      // opens Yours, and the Liked row opens Liked. Passing the facet through
-      // rather than assuming "yours" is what lets one handler serve both.
-      if (kind === "scene") openGallery(facet)
-      else if (kind === "graph") openBrowse({ kind: "graph", groupId: null }, facet)
-      else openBrowse(kind === "grade" ? { kind: "grade" } : { kind: "effect" }, facet)
-    },
-    [openBrowse, openGallery],
   )
 
   // The session handlers are plain functions: nothing takes them as a
@@ -9159,7 +9136,7 @@ function Lab() {
 
   const agentBody = (
     <>
-            {/* Headed like the console's byline: a mono line, its actions as
+            {/* Headed by a mono line, its actions as
                 words, and the tab line as its rule. */}
             <div data-ink-zone className="flex h-5 shrink-0 items-center gap-4 px-4">
               <span className="min-w-0 flex-1 truncate text-sm font-medium">{t.lab.agent.title}</span>
@@ -9421,18 +9398,14 @@ function Lab() {
         // Type on the canvas, so its buttons wear the cover's look.
         <Cover>
         <div data-edge="top" data-ink-zone className="dock-backing pointer-events-none absolute top-5 right-7 left-7 flex items-start gap-2">
-          {/* The cover's top row: the wordmark (it is the file menu) and the
+          {/* The cover's top row: the wordmark and the
               ways out on the left, Export and Share on the right. */}
           <div className="cover-type pointer-events-auto flex h-8 items-center gap-7 text-xs">
             {/* The version stands by the wordmark, as an issue number
-                stands by a magazine's masthead; only the wordmark is the menu. */}
+                stands by a magazine's masthead. The scenes kept here
+                open from the account menu. */}
             <span className="flex items-center gap-4">
-              {/* The wordmark opens the scenes: every local scene and what they hold. */}
-              <Button variant="bare" onClick={openManager} aria-label={t.sceneFile.label} className="cursor-pointer rounded-chip">
-<span className={cn("flex items-center py-1", WORDMARK)}>
-                    Reze Design
-                  </span>
-              </Button>
+              <h1 className={cn("flex items-center py-1", WORDMARK)}>Reze Design</h1>
               <span className="font-mono text-2xs text-foreground">v{VERSION_LABEL}</span>
             </span>
             {/* The source, by the version it is the source of. */}
@@ -9478,12 +9451,13 @@ function Lab() {
           </div>
           <div className="cover-type ml-auto flex shrink-0 items-center gap-1">
             {/* The account menu hangs from this whole row, right edges aligned. */}
-            <AccountButton onOpenLibrary={openForAccount}>
-              {() => (
+            <AccountButton
+              newTab
+              live={{ online: chatRoom.online, unread: chatUnread, onOpen: () => setChatOpen(true) }}
+              projects={{ count: countProjects, onOpen: openManager }}
+            >
+              {(avatar) => (
             <div className="pointer-events-auto flex h-8 shrink-0 items-center gap-2">
-              {/* The frame rate, in its own fixed box; gone while a video
-                  renders, when the canvas is not drawing for the screen. */}
-              {!framing.exporting && <FpsReadout engineRef={engineRef} />}
               {/* The scene's frame: Fit or a ratio, saved with the scene, in a
                   fixed box, so nothing beside it moves. */}
               <AspectMenu aspect={settings.aspect} onChange={setSceneAspect} disabled={framing.exporting} />
@@ -9515,6 +9489,9 @@ function Lab() {
               >
                 {t.lab.share}
               </Button>
+              {/* You, at the row's end: your menu, and a dot when someone
+                  liked or forked your work. */}
+              <span className="ml-3 flex">{avatar}</span>
             </div>
               )}
             </AccountButton>
@@ -10235,10 +10212,10 @@ function Lab() {
                   </Button>
                 )}
               </div>
-              {/* The byline: who made it (the account, which is also its menu) and
-                  the day — a cover's credit and issue date. */}
+              {/* The byline: who made it and the day, a cover's credit and issue
+                  date. Type, not a menu: that is the avatar's. */}
               <p className={cn("mt-2 flex items-center gap-2 font-mono text-2xs tracking-wide text-muted-foreground uppercase", columnFolded && "hidden")}>
-                <AccountButton byline onOpenLibrary={openForAccount} />
+                <Byline />
                 <span>·</span>
                 <span>{new Intl.DateTimeFormat(uiLocale === "zh" ? "zh-CN" : "en-US", { year: "numeric", month: "short", day: "numeric" }).format(new Date())}</span>
               </p>
@@ -13263,11 +13240,12 @@ function Lab() {
           </span>
         </Button>
       )}
-      {/* How many accounts have the editor open now, where the frame rate
-          used to sit. Later the door to the live chat: give it onOpen. */}
-      {mounted && <OnlineCount online={chatRoom.online} unread={chatUnread} onOpen={() => setChatOpen((v) => !v)} />}
+      {/* The frame rate, in its own fixed box; gone while a video renders, when
+          the canvas is not drawing for the screen. */}
+      {mounted && !framing.exporting && <FpsReadout engineRef={engineRef} />}
 
-      {/* ── Live room ── a small window over the online count. No scrim: you
+      {/* ── Live room ── a small window in the bottom right corner, opened from
+          the account menu. No scrim: you
           keep working while you talk. */}
       {mounted && (
         <LiveChat

@@ -1,6 +1,6 @@
 "use client"
 
-// The frame rate, on the cover's top row left of the ratio: "60 FPS". Sampled
+// The frame rate, at the cover's bottom right: "60 FPS". Sampled
 // four times a second and shown once a second as that second's average, as a
 // game's overlay is: one steady figure, not one that creeps. A change of a
 // single frame is left unshown, so 59 and 60 don't flicker. Written straight
@@ -34,8 +34,10 @@ export function FpsReadout({ engineRef }: { engineRef: RefObject<Engine | null> 
     return () => clearInterval(timer)
   }, [engineRef])
   return (
-    <span ref={textRef} className="ml-3 flex h-8 w-[7ch] items-center justify-end font-mono text-2xs text-muted-foreground tabular-nums">
-      – FPS
-    </span>
+    <div data-edge="right" className="cover-type pointer-events-none absolute right-7 bottom-5 flex h-8 items-center">
+      <span ref={textRef} data-ink-zone className="w-[7ch] text-right font-mono text-2xs text-muted-foreground tabular-nums">
+        – FPS
+      </span>
+    </div>
   )
 }
