@@ -8,7 +8,7 @@
 
 import { useEffect, useState, type ReactNode } from "react"
 import { ArrowLeft, CircleUserRound, FolderOpen, Inbox, LogIn, LogOut, MessageCircle, MessageSquareWarning, WandSparkles } from "lucide-react"
-import { markRead, NewsList, PeopleList, PostView, useNotices } from "@/components/notices"
+import { markRead, startLook, NewsList, PeopleList, PostView, useNotices } from "@/components/notices"
 import { FeedbackLinks } from "@/components/feedback-links"
 import { UserAvatar } from "@/components/user-avatar"
 import { VerifiedBadge } from "@/components/verified-badge"
@@ -579,7 +579,9 @@ export function AccountButton({
   }, [reading, unreadHere])
   const onOpenChange = (o: boolean) => {
     setOpen(o)
-    if (o) setPane("menu")
+    if (!o) return
+    setPane("menu")
+    startLook()
   }
   const marked = notices.fresh > 0 || (live?.unread ?? 0) > 0
   const trigger = (
@@ -727,9 +729,9 @@ export function AccountButton({
               </div>
               <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">
                 {pane === "news" ? (
-                  <NewsList at={notices.at} onPost={setPane} />
+                  <NewsList at={notices.at} since={notices.since.news ?? notices.newsRead} onPost={setPane} />
                 ) : pane === "people" ? (
-                  <PeopleList list={notices.list} at={notices.at} newTab={newTab} onPick={() => onOpenChange(false)} />
+                  <PeopleList list={notices.list} at={notices.at} since={notices.since.people} newTab={newTab} onPick={() => onOpenChange(false)} />
                 ) : (
                   <PostView post={pane} />
                 )}

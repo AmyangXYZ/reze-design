@@ -14,6 +14,7 @@ import { useI18n, useT } from "@/lib/i18n"
 import { INBOX_POSTS, type InboxPost } from "@/lib/inbox-posts"
 import type { Notice } from "@/lib/notices"
 import { storageKey } from "@/lib/storage"
+import { cn } from "@/lib/utils"
 
 /** Asked again this often while the tab is in view, and when it comes back. */
 const REFRESH_MS = 60_000
@@ -29,8 +30,11 @@ const newsStored = () => {
   }
 }
 
-type State = { me: string | null; list: Notice[] | null; at: number; newsRead: string }
-const EMPTY: State = { me: null, list: null, at: 0, newsRead: "" }
+/** `since`: where each list had been read to before this look at the inbox. A
+ *  list counts as read the moment it is on screen, and what was new in it
+ *  stays marked until the menu is opened again. */
+type State = { me: string | null; list: Notice[] | null; at: number; newsRead: string; since: { news?: string; people?: string } }
+const EMPTY: State = { me: null, list: null, at: 0, newsRead: "", since: {} }
 let state: State = typeof window === "undefined" ? EMPTY : { ...EMPTY, newsRead: newsStored() }
 let askedAt = 0
 // The newest notice read here, and whether the server still has to hear of it:
@@ -68,7 +72,7 @@ async function read(me: string) {
   if (state.me !== me) {
     readTo = ""
     unsent = ""
-    set({ ...state, me, list: null, at: 0 })
+    set({ ...state, me, list: null, at: 0, since: {} })
   }
   try {
     if (unsent) await report()
@@ -99,7 +103,12 @@ export function useNotices(me: string | undefined) {
   const list = me && s.me === me ? s.list : null
   const people = list?.filter((x) => x.fresh).length ?? 0
   const news = me ? INBOX_POSTS.filter((p) => p.at > s.newsRead).length : 0
-  return { list, at: s.at, people, news, fresh: people + news }
+  return { list, at: s.at, people, news, fresh: people + news, since: s.since, newsRead: s.newsRead }
+}
+
+/** The menu opens: what was new at the last look is old now. */
+export function startLook() {
+  set({ ...state, since: {} })
 }
 
 /** A list is on screen: nothing in it is new any more, here at once, and for
@@ -110,25 +119,32 @@ export function markRead(which: "news" | "people") {
     try {
       window.localStorage.setItem(NEWS_KEY, newsRead)
     } catch {}
-    return set({ ...state, newsRead })
+    return set({ ...state, newsRead, since: { ...state.since, news: state.since.news ?? state.newsRead } })
   }
   if (!state.list?.some((x) => x.fresh)) return
   readTo = unsent = state.list[0].at
-  set({ ...state, list: settle(state.list) })
+  const people = state.since.people ?? state.list.find((x) => !x.fresh)?.at ?? ""
+  set({ ...state, list: settle(state.list), since: { ...state.since, people } })
   void report().catch(() => {})
 }
 
 const ROW =
-  "mx-1.5 flex w-[calc(100%-0.75rem)] items-center gap-3 rounded-interior px-2.5 py-2 text-left text-xs text-foreground outline-none hover:bg-foreground/[0.07] focus-visible:bg-foreground/[0.07]"
+  "mx-1.5 my-0.5 flex w-[calc(100%-0.75rem)] items-center gap-3 rounded-interior px-2.5 py-2 text-left text-xs text-foreground outline-none hover:bg-foreground/[0.07] focus-visible:bg-foreground/[0.07]"
+/** A new line stands on a tint with its title in medium and the red dot; a read
+ *  one is plain type. */
+const ROW_NEW = "bg-foreground/[0.1] hover:bg-foreground/[0.14] focus-visible:bg-foreground/[0.14]"
 
-function RowBody({ mark, title, line, ago }: { mark: React.ReactNode; title: string; line: string; ago: string }) {
+function RowBody({ mark, title, line, ago, isNew }: { mark: React.ReactNode; title: string; line: string; ago: string; isNew: boolean }) {
   return (
     <>
       <span className="shrink-0">{mark}</span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-baseline gap-4">
-          <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
-          <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">{ago}</span>
+          <span className={cn("min-w-0 flex-1 truncate", isNew && "font-medium")}>{title}</span>
+          <span className="flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground tabular-nums">
+            {isNew && <span aria-hidden className="size-1.5 rounded-full bg-red-400" />}
+            {ago}
+          </span>
         </span>
         <span className="truncate text-xs text-muted-foreground">{line}</span>
       </span>
@@ -141,13 +157,14 @@ const minutes = (now: number, at: string) => Math.max(0, Math.floor((now - Date.
 const Empty = ({ children }: { children: string }) => <p className="px-6 py-10 text-center text-xs text-muted-foreground">{children}</p>
 
 /** Announcements, newest first. */
-export function NewsList({ at, onPost }: { at: number; onPost: (p: InboxPost) => void }) {
+export function NewsList({ at, since, onPost }: { at: number; since: string; onPost: (p: InboxPost) => void }) {
   const { t, locale } = useI18n()
   const n = t.notices
   if (!INBOX_POSTS.length) return <Empty>{n.emptyNews}</Empty>
   return INBOX_POSTS.map((p) => (
-    <Button key={p.id} variant="bare" onClick={() => onPost(p)} className={ROW}>
+    <Button key={p.id} variant="bare" onClick={() => onPost(p)} className={cn(ROW, p.at > since && ROW_NEW)}>
       <RowBody
+        isNew={p.at > since}
         mark={
           <span className="flex size-7 items-center justify-center rounded-full bg-reze/15 text-reze">
             <WandSparkles className="size-3.5" strokeWidth={1.5} />
@@ -191,12 +208,14 @@ export function PostView({ post }: { post: InboxPost }) {
 }
 
 /** What people did with your work, item by item. */
-export function PeopleList({ list, at, newTab, onPick }: { list: Notice[] | null; at: number; newTab: boolean; onPick: () => void }) {
+export function PeopleList({ list, at, since, newTab, onPick }: { list: Notice[] | null; at: number; since?: string; newTab: boolean; onPick: () => void }) {
   const n = useT().notices
   if (!list?.length) return <Empty>{list ? n.emptyPeople : n.loading}</Empty>
+  const isNew = (x: Notice) => x.fresh || (since !== undefined && x.at > since)
   return list.map((x) => (
-    <Link key={x.id} href={x.href} target={newTab ? "_blank" : undefined} onClick={onPick} className={ROW}>
+    <Link key={x.id} href={x.href} target={newTab ? "_blank" : undefined} onClick={onPick} className={cn(ROW, isNew(x) && ROW_NEW)}>
       <RowBody
+        isNew={isNew(x)}
         mark={<UserAvatar name={x.people[0].name} image={x.people[0].image} solid className="size-7" />}
         title={n.types[x.type]}
         line={`${n.who(x.people[0].label ?? x.people[0].name, x.people.length - 1)} · ${x.item}`}
